@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
 #include "GameplayTagAssetInterface.h"
 #include "UWPrimitive.generated.h"
 
@@ -33,6 +34,18 @@ struct UEWORLDSCORE_API FUWSignalPayload
 
 	UPROPERTY(BlueprintReadWrite)
 	AActor* RelatedActor = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bBoolValue = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FGameplayTagContainer Tags;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TMap<FName, float> CustomFloats;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TMap<FName, FString> CustomStrings;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWPrimitiveStateChangedDelegate, AUWPrimitive*, Primitive, EUWPrimitiveState, NewState);
