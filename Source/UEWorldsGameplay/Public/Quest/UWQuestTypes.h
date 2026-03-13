@@ -269,3 +269,110 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FUWObjectiveProgressDelegate, UUWQ
 
 /** Delegate for quest rewards */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWQuestRewardDelegate, UUWQuestComponent*, QuestComponent, const FUWQuestReward&, Reward);
+
+// ========== Quest Generation Types ==========
+
+/**
+ * Objective type for quest generation templates.
+ * Maps to EUWObjectiveType but used in generation context.
+ */
+UENUM(BlueprintType)
+enum class EUWQuestObjectiveType : uint8
+{
+	Kill,
+	Collect,
+	GoTo,
+	Interact,
+	Survive,
+	Escort,
+	Custom
+};
+
+/**
+ * Template for generating quest objectives.
+ * Defines ranges and constraints for procedural quest creation.
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSGAMEPLAY_API FUWQuestObjectiveTemplate
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EUWQuestObjectiveType Type = EUWQuestObjectiveType::Custom;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText DescriptionTemplate;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FGameplayTag TargetTag;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MinCount = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MaxCount = 5;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FGameplayTagContainer RequiredWorldTags;
+};
+
+/**
+ * UWQuestData - Generated quest data asset.
+ * Holds the results of procedural quest generation.
+ */
+UCLASS(BlueprintType)
+class UEWORLDSGAMEPLAY_API UUWQuestData : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	FName QuestID;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	FText QuestName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	FText QuestDescription;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	FGameplayTag QuestType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	int32 Difficulty = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	TArray<FUWQuestObjectiveTemplate> Objectives;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	FGameplayTagContainer RewardTags;
+};
+
+/**
+ * UWQuestTemplateData - Template for procedural quest generation.
+ * Defines the parameters and constraints for generating quests.
+ */
+UCLASS(BlueprintType)
+class UEWORLDSGAMEPLAY_API UUWQuestTemplateData : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	FGameplayTag QuestType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	TArray<FUWQuestObjectiveTemplate> ObjectiveTemplates;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	FGameplayTagContainer RequiredWorldTags;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	int32 MinDifficulty = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	int32 MaxDifficulty = 5;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
+	TArray<FGameplayTag> PossibleRewards;
+};

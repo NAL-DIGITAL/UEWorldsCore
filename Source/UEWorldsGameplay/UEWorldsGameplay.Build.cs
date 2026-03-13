@@ -20,7 +20,8 @@ public class UEWorldsGameplay : ModuleRules
 			"ALS",  // For AAlsCharacter base class
 			"VaRest",  // For HTTP API requests
 			"Json",
-			"JsonUtilities"
+			"JsonUtilities",
+			"AIModule"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

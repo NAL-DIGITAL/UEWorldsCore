@@ -21,6 +21,8 @@ public class UWFlowNodes : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"GameplayAbilities", // ApplyEffect node
+			"UWCommonUI"         // Notification node (HUD subsystem)
 		});
 	}
 }
