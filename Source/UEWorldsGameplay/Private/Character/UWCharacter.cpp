@@ -270,8 +270,13 @@ void AUWCharacter::HandleDeath(AActor* Killer)
 	// Start ragdoll via ALS
 	StartRagdolling();
 
-	OnDeath.Broadcast(this, Killer);
-	K2_OnDeath(Killer);
+	// Build death context from killer info
+	FUWDeathContext DeathContext;
+	DeathContext.Killer = Killer;
+	DeathContext.FinalDamage = 0.0f; // Could be set from last damage event
+
+	OnDeath.Broadcast(this, DeathContext);
+	K2_OnDeath(DeathContext);
 
 	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWCharacter %s: Died (killer: %s)"),
 		*GetName(), Killer ? *Killer->GetName() : TEXT("None"));

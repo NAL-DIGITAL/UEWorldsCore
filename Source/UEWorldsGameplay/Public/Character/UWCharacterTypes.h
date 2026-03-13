@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "Types/UWDamageTypes.h"
 #include "UWCharacterTypes.generated.h"
 
 /**
@@ -175,7 +176,7 @@ struct UEWORLDSGAMEPLAY_API FUWMetricChangeInfo
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWMetricChangedDelegate, class AUWCharacter*, Character, const FUWMetricChangeInfo&, ChangeInfo);
 
 /** Delegate for death */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWCharacterDeathDelegate, class AUWCharacter*, Character, AActor*, Killer);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWCharacterDeathDelegate, class AUWCharacter*, Character, const FUWDeathContext&, DeathContext);
 
 /** Delegate for modifier applied/removed */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWModifierDelegate, class AUWCharacter*, Character, const FUWActiveModifier&, Modifier);

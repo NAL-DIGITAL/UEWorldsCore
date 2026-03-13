@@ -236,7 +236,7 @@ protected:
 	void K2_OnMetricChanged(FName MetricName, float OldValue, float NewValue);
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Death"))
-	void K2_OnDeath(AActor* Killer);
+	void K2_OnDeath(const FUWDeathContext& DeathContext);
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Respawn"))
 	void K2_OnRespawn();
