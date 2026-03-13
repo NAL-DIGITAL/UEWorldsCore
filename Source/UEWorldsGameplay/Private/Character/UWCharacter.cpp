@@ -170,7 +170,7 @@ void AUWCharacter::Internal_ModifyMetric(FUWCharacterMetric& Metric, float Delta
 		ChangeInfo.bWasDamage = bIsDamage;
 
 		OnMetricChanged.Broadcast(this, ChangeInfo);
-		K2_OnMetricChanged(Metric.MetricName, OldValue, Metric.CurrentValue);
+		K2_OnMetricChanged(ChangeInfo);
 
 		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Metric %s changed %.1f -> %.1f (delta: %.1f)"),
 			*GetName(), *Metric.MetricName.ToString(), OldValue, Metric.CurrentValue, Delta);

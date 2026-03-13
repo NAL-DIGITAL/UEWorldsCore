@@ -233,7 +233,7 @@ protected:
 	// ========== Blueprint Events ==========
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Metric Changed"))
-	void K2_OnMetricChanged(FName MetricName, float OldValue, float NewValue);
+	void K2_OnMetricChanged(const FUWMetricChangeInfo& ChangeInfo);
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Death"))
 	void K2_OnDeath(const FUWDeathContext& DeathContext);

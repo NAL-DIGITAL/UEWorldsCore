@@ -29,6 +29,22 @@ struct UEWORLDSCORE_API FUWSavedMetric
 	/** Max value (may have been modified) */
 	UPROPERTY(SaveGame, BlueprintReadWrite)
 	float MaxValue = 100.0f;
+
+	/** Min value */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float MinValue = 0.0f;
+
+	/** Regeneration rate per second */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float RegenRate = 0.0f;
+
+	/** Delay before regeneration starts after damage */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float RegenDelay = 0.0f;
+
+	/** Whether this metric is replicated */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	bool bReplicated = false;
 };
 
 /**
