@@ -153,6 +153,9 @@ protected:
 	void K2_OnSignalReceived(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload);
 
 private:
+	/** Max signal propagation depth before breaking loop */
+	static constexpr int32 MaxSignalDepth = 64;
+
 	/** Cached reference to UWSubsystem */
 	UPROPERTY()
 	TObjectPtr<UUWSubsystem> CachedSubsystem;

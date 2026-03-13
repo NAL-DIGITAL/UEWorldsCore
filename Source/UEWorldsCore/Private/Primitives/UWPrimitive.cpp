@@ -5,6 +5,10 @@
 #include "Net/UnrealNetwork.h"
 #include "UEWorldsCore.h"
 
+// Game-thread-only signal cycle detection (not thread_local — UE game thread only)
+static TSet<const AUWPrimitive*> GSignalVisitedSet;
+static int32 GSignalDepth = 0;
+
 AUWPrimitive::AUWPrimitive()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -99,6 +103,16 @@ void AUWPrimitive::Disable()
 
 void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 {
+	if (GSignalVisitedSet.Contains(this) || GSignalDepth >= MaxSignalDepth)
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Signal cycle detected on %s (depth %d). Breaking loop."),
+			*PrimitiveID.ToString(), GSignalDepth);
+		return;
+	}
+
+	GSignalVisitedSet.Add(this);
+	GSignalDepth++;
+
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive %s sending signal: %s"), *PrimitiveID.ToString(), *SignalName.ToString());
 
 	for (const TSoftObjectPtr<AUWPrimitive>& SoftPrimitive : ConnectedPrimitives)
@@ -107,6 +121,12 @@ void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 		{
 			ConnectedPrimitive->ReceiveSignal(this, SignalName, Payload);
 		}
+	}
+
+	GSignalDepth--;
+	if (GSignalDepth == 0)
+	{
+		GSignalVisitedSet.Reset();
 	}
 }
 
