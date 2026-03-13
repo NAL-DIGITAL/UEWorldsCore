@@ -20,13 +20,13 @@ public:
 
 	// ========== Team ==========
 
-	/** Get team ID */
+	/** Get team ID (0=None, 1-254=valid, 255=Spectator) */
 	UFUNCTION(BlueprintPure, Category = "UW|Team")
-	EUWTeamId GetTeamId() const { return TeamId; }
+	int32 GetTeamId() const { return TeamId; }
 
 	/** Set team ID */
 	UFUNCTION(BlueprintCallable, Category = "UW|Team")
-	void SetTeamId(EUWTeamId NewTeamId);
+	void SetTeamId(int32 NewTeamId);
 
 	/** Is on same team as other player? */
 	UFUNCTION(BlueprintPure, Category = "UW|Team")
@@ -34,7 +34,7 @@ public:
 
 	/** Is on a team? */
 	UFUNCTION(BlueprintPure, Category = "UW|Team")
-	bool IsOnTeam() const { return TeamId != EUWTeamId::None && TeamId != EUWTeamId::Spectator; }
+	bool IsOnTeam() const { return UWTeam::IsValidTeam(TeamId); }
 
 	// ========== Stats ==========
 
@@ -103,7 +103,7 @@ public:
 	FUWScoreChangedDelegate OnScoreChanged;
 
 	/** Called when team changes */
-	DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWTeamChangedDelegate, AUWPlayerState*, PlayerState, EUWTeamId, NewTeamId);
+	DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWTeamChangedDelegate, AUWPlayerState*, PlayerState, int32, NewTeamId);
 	UPROPERTY(BlueprintAssignable, Category = "UW|Events")
 	FUWTeamChangedDelegate OnTeamChanged;
 
@@ -118,9 +118,9 @@ protected:
 	void OnRep_Stats();
 
 private:
-	/** Player's team */
+	/** Player's team (0=None, 1-254=valid, 255=Spectator) */
 	UPROPERTY(ReplicatedUsing = OnRep_TeamId)
-	EUWTeamId TeamId = EUWTeamId::None;
+	int32 TeamId = UWTeam::None;
 
 	/** Player stats */
 	UPROPERTY(ReplicatedUsing = OnRep_Stats)

@@ -119,21 +119,25 @@ public:
 
 	// ========== Equipment ==========
 
-	/** Get equipped item in slot */
+	/** Get equipped item by slot tag (UW.Slot.MainHand, etc.) */
 	UFUNCTION(BlueprintPure, Category = "UW Inventory|Equipment")
-	FUWItemStack GetEquippedItem(EUWEquipmentSlot Slot) const;
+	FUWItemStack GetEquippedItem(FGameplayTag SlotTag) const;
 
 	/** Equip item from inventory slot */
 	UFUNCTION(BlueprintCallable, Category = "UW Inventory|Equipment")
 	bool EquipItem(int32 InventorySlot);
 
-	/** Unequip item from equipment slot */
+	/** Unequip item from equipment slot tag */
 	UFUNCTION(BlueprintCallable, Category = "UW Inventory|Equipment")
-	bool UnequipItem(EUWEquipmentSlot Slot);
+	bool UnequipItem(FGameplayTag SlotTag);
 
-	/** Check if equipment slot is filled */
+	/** Check if equipment slot tag is filled */
 	UFUNCTION(BlueprintPure, Category = "UW Inventory|Equipment")
-	bool IsSlotEquipped(EUWEquipmentSlot Slot) const;
+	bool IsSlotEquipped(FGameplayTag SlotTag) const;
+
+	/** Get all equipped entries */
+	UFUNCTION(BlueprintPure, Category = "UW Inventory|Equipment")
+	const TArray<FUWEquipmentEntry>& GetEquippedItems() const { return EquippedItems; }
 
 	// ========== Events ==========
 

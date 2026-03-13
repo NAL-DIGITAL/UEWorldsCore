@@ -8,90 +8,97 @@
 
 class AUWPlayerState;
 
+/** Team ID constants. Use int32 instead of enum for extensibility.
+ *  0 = No team, 255 = Spectator, 1-254 = valid team IDs. */
+namespace UWTeam
+{
+	inline constexpr int32 None = 0;
+	inline constexpr int32 Spectator = 255;
+
+	/** Convenience aliases for common 2/4 team setups */
+	inline constexpr int32 Team1 = 1;
+	inline constexpr int32 Team2 = 2;
+	inline constexpr int32 Team3 = 3;
+	inline constexpr int32 Team4 = 4;
+
+	/** Is this a valid playable team? */
+	inline bool IsValidTeam(int32 Id) { return Id > None && Id < Spectator; }
+}
+
 /**
  * Score event type
+ * @deprecated Use FGameplayTag with UWTags::Score_* tags instead (e.g. UWTags::Score_Kill).
  */
-UENUM(BlueprintType)
+UENUM(BlueprintType, meta = (DeprecatedNode, DeprecationMessage = "Use FGameplayTag EventType on FUWScoreEventData instead."))
 enum class EUWScoreEvent : uint8
 {
-	/** Kill an enemy */
-	Kill,
-	/** Assist in a kill */
-	Assist,
-	/** Death */
-	Death,
-	/** Suicide */
-	Suicide,
-	/** Teamkill */
-	Teamkill,
-	/** Headshot kill */
-	Headshot,
-	/** Multi-kill (double, triple, etc) */
-	MultiKill,
-	/** Kill streak bonus */
-	KillStreak,
-	/** First blood */
-	FirstBlood,
-	/** Objective captured */
-	ObjectiveCapture,
-	/** Objective defended */
-	ObjectiveDefend,
-	/** Flag captured */
-	FlagCapture,
-	/** Flag returned */
-	FlagReturn,
-	/** Custom event */
-	Custom
+	Kill        UMETA(Hidden),
+	Assist      UMETA(Hidden),
+	Death       UMETA(Hidden),
+	Suicide     UMETA(Hidden),
+	Teamkill    UMETA(Hidden),
+	Headshot    UMETA(Hidden),
+	MultiKill   UMETA(Hidden),
+	KillStreak  UMETA(Hidden),
+	FirstBlood  UMETA(Hidden),
+	ObjectiveCapture UMETA(Hidden),
+	ObjectiveDefend  UMETA(Hidden),
+	FlagCapture UMETA(Hidden),
+	FlagReturn  UMETA(Hidden),
+	Custom      UMETA(Hidden)
 };
 
 /**
  * Team identifier
+ * @deprecated Use int32 TeamId with UWTeam:: constants instead.
  */
-UENUM(BlueprintType)
+UENUM(BlueprintType, meta = (DeprecatedNode, DeprecationMessage = "Use int32 TeamId with UWTeam:: constants instead."))
 enum class EUWTeamId : uint8
 {
-	None = 0,
-	Team1 = 1,
-	Team2 = 2,
-	Team3 = 3,
-	Team4 = 4,
-	Spectator = 255
+	None = 0      UMETA(Hidden),
+	Team1 = 1     UMETA(Hidden),
+	Team2 = 2     UMETA(Hidden),
+	Team3 = 3     UMETA(Hidden),
+	Team4 = 4     UMETA(Hidden),
+	Spectator = 255 UMETA(Hidden)
 };
 
 /**
- * Score event data
+ * Score event data — tag-driven, extensible.
+ * EventType is a GameplayTag (UW.Score.Kill, UW.Score.Objective, etc.).
+ * ContextTags carry additional detail (UW.Context.Kill.Headshot, etc.).
  */
 USTRUCT(BlueprintType)
 struct UEWORLDSGAMEPLAY_API FUWScoreEventData
 {
 	GENERATED_BODY()
 
-	/** Event type */
-	UPROPERTY(BlueprintReadWrite)
-	EUWScoreEvent EventType = EUWScoreEvent::Custom;
+	/** Event type tag (UW.Score.Kill, UW.Score.Assist, UW.Score.Death, etc.) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Score")
+	FGameplayTag EventType;
 
-	/** Custom event tag (for Custom type) */
-	UPROPERTY(BlueprintReadWrite)
-	FGameplayTag CustomEventTag;
-
-	/** Points awarded */
-	UPROPERTY(BlueprintReadWrite)
+	/** Points awarded/deducted */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Score")
 	int32 Points = 0;
 
 	/** Instigator player */
-	UPROPERTY(BlueprintReadWrite)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Score")
 	TWeakObjectPtr<APlayerState> Instigator;
 
 	/** Victim player (if applicable) */
-	UPROPERTY(BlueprintReadWrite)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Score")
 	TWeakObjectPtr<APlayerState> Victim;
 
+	/** Context tags — additional qualifiers (UW.Context.Kill.Headshot, UW.Context.Kill.Teamkill, etc.) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Score")
+	FGameplayTagContainer ContextTags;
+
 	/** Additional multiplier (e.g., for combo) */
-	UPROPERTY(BlueprintReadWrite)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Score")
 	float Multiplier = 1.0f;
 
 	/** Timestamp */
-	UPROPERTY(BlueprintReadWrite)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Score")
 	float Timestamp = 0.0f;
 };
 
@@ -179,9 +186,9 @@ struct UEWORLDSGAMEPLAY_API FUWTeamStats
 {
 	GENERATED_BODY()
 
-	/** Team ID */
+	/** Team ID (0=None, 1-254=valid teams, 255=Spectator) */
 	UPROPERTY(BlueprintReadOnly)
-	EUWTeamId TeamId = EUWTeamId::None;
+	int32 TeamId = UWTeam::None;
 
 	/** Team score */
 	UPROPERTY(BlueprintReadOnly)
@@ -265,6 +272,11 @@ struct UEWORLDSGAMEPLAY_API FUWScoreConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 ObjectiveDefendPoints = 100;
 
+	/** Tag-based point overrides: maps EventType tag -> point value.
+	 *  Checked before built-in point values for extensibility. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TMap<FGameplayTag, int32> TagPointOverrides;
+
 	FUWScoreConfig()
 	{
 		// Default streak bonuses
@@ -284,5 +296,5 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWScoreEventDelegate, const FUWScor
 /** Delegate for kill events */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWKillDelegate, APlayerState*, Killer, APlayerState*, Victim, bool, bHeadshot);
 
-/** Delegate for team score changes */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWTeamScoreChangedDelegate, EUWTeamId, TeamId, int32, NewScore, int32, Delta);
+/** Delegate for team score changes (now uses int32 TeamId) */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWTeamScoreChangedDelegate, int32, TeamId, int32, NewScore, int32, Delta);

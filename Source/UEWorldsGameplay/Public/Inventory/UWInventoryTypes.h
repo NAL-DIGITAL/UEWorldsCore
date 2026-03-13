@@ -51,22 +51,23 @@ enum class EUWItemRarity : uint8
 
 /**
  * Equipment slot type
+ * @deprecated Use FGameplayTag with UWTags::Slot_* tags instead (e.g. UWTags::Slot_MainHand).
  */
-UENUM(BlueprintType)
+UENUM(BlueprintType, meta = (DeprecatedNode, DeprecationMessage = "Use FGameplayTag SlotTag with UWTags::Slot_* tags instead."))
 enum class EUWEquipmentSlot : uint8
 {
-	None,
-	MainHand,
-	OffHand,
-	TwoHanded,
-	Head,
-	Chest,
-	Hands,
-	Legs,
-	Feet,
-	Accessory1,
-	Accessory2,
-	Back
+	None        UMETA(Hidden),
+	MainHand    UMETA(Hidden),
+	OffHand     UMETA(Hidden),
+	TwoHanded   UMETA(Hidden),
+	Head        UMETA(Hidden),
+	Chest       UMETA(Hidden),
+	Hands       UMETA(Hidden),
+	Legs        UMETA(Hidden),
+	Feet        UMETA(Hidden),
+	Accessory1  UMETA(Hidden),
+	Accessory2  UMETA(Hidden),
+	Back        UMETA(Hidden)
 };
 
 /**
@@ -131,24 +132,25 @@ struct UEWORLDSGAMEPLAY_API FUWInventorySlot
 };
 
 /**
- * Equipment slot entry (for replication - TMap not supported)
+ * Equipment slot entry (for replication - TMap not supported).
+ * Uses FGameplayTag SlotTag for extensible slot identification.
  */
 USTRUCT(BlueprintType)
 struct UEWORLDSGAMEPLAY_API FUWEquipmentEntry
 {
 	GENERATED_BODY()
 
-	/** Equipment slot */
-	UPROPERTY(BlueprintReadOnly)
-	EUWEquipmentSlot Slot = EUWEquipmentSlot::None;
+	/** Equipment slot tag (UW.Slot.MainHand, UW.Slot.Head, etc.) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FGameplayTag SlotTag;
 
 	/** Equipped item stack */
 	UPROPERTY(BlueprintReadOnly)
 	FUWItemStack ItemStack;
 
 	FUWEquipmentEntry() {}
-	FUWEquipmentEntry(EUWEquipmentSlot InSlot, const FUWItemStack& InStack)
-		: Slot(InSlot), ItemStack(InStack) {}
+	FUWEquipmentEntry(FGameplayTag InSlotTag, const FUWItemStack& InStack)
+		: SlotTag(InSlotTag), ItemStack(InStack) {}
 };
 
 /**
@@ -207,5 +209,5 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWInventoryChangedDelegate, UUWI
 /** Delegate for item used */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWItemUsedDelegate, UUWInventoryComponent*, Inventory, UUWItem*, Item, AActor*, User);
 
-/** Delegate for item equipped */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FUWItemEquippedDelegate, UUWInventoryComponent*, Inventory, UUWItem*, Item, EUWEquipmentSlot, Slot, bool, bEquipped);
+/** Delegate for item equipped (now uses FGameplayTag for slot) */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FUWItemEquippedDelegate, UUWInventoryComponent*, Inventory, UUWItem*, Item, FGameplayTag, SlotTag, bool, bEquipped);

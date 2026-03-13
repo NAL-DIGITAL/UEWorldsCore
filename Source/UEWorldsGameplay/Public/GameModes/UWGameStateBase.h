@@ -72,27 +72,27 @@ public:
 
 	/** Get team stats */
 	UFUNCTION(BlueprintPure, Category = "UW|Teams")
-	FUWTeamStats GetTeamStats(EUWTeamId TeamId) const;
+	FUWTeamStats GetTeamStats(int32 TeamId) const;
 
 	/** Get team score */
 	UFUNCTION(BlueprintPure, Category = "UW|Teams")
-	int32 GetTeamScore(EUWTeamId TeamId) const;
+	int32 GetTeamScore(int32 TeamId) const;
 
 	/** Add team score (server only) */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "UW|Teams")
-	void AddTeamScore(EUWTeamId TeamId, int32 Amount);
+	void AddTeamScore(int32 TeamId, int32 Amount);
 
 	/** Get players on team */
 	UFUNCTION(BlueprintPure, Category = "UW|Teams")
-	TArray<AUWPlayerState*> GetPlayersOnTeam(EUWTeamId TeamId) const;
+	TArray<AUWPlayerState*> GetPlayersOnTeam(int32 TeamId) const;
 
 	/** Get player count on team */
 	UFUNCTION(BlueprintPure, Category = "UW|Teams")
-	int32 GetPlayerCountOnTeam(EUWTeamId TeamId) const;
+	int32 GetPlayerCountOnTeam(int32 TeamId) const;
 
 	/** Get best team by score */
 	UFUNCTION(BlueprintPure, Category = "UW|Teams")
-	EUWTeamId GetLeadingTeam() const;
+	int32 GetLeadingTeam() const;
 
 	// ========== Players ==========
 

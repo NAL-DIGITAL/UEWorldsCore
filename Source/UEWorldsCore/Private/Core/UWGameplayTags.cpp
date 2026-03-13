@@ -16,8 +16,22 @@ namespace UWTags
     UE_DEFINE_GAMEPLAY_TAG(Score_Kill, "UW.Score.Kill");
     UE_DEFINE_GAMEPLAY_TAG(Score_Assist, "UW.Score.Assist");
     UE_DEFINE_GAMEPLAY_TAG(Score_Death, "UW.Score.Death");
+    UE_DEFINE_GAMEPLAY_TAG(Score_Suicide, "UW.Score.Suicide");
+    UE_DEFINE_GAMEPLAY_TAG(Score_Teamkill, "UW.Score.Teamkill");
+    UE_DEFINE_GAMEPLAY_TAG(Score_Headshot, "UW.Score.Headshot");
+    UE_DEFINE_GAMEPLAY_TAG(Score_MultiKill, "UW.Score.MultiKill");
+    UE_DEFINE_GAMEPLAY_TAG(Score_KillStreak, "UW.Score.KillStreak");
+    UE_DEFINE_GAMEPLAY_TAG(Score_FirstBlood, "UW.Score.FirstBlood");
+    UE_DEFINE_GAMEPLAY_TAG(Score_ObjectiveCapture, "UW.Score.ObjectiveCapture");
+    UE_DEFINE_GAMEPLAY_TAG(Score_ObjectiveDefend, "UW.Score.ObjectiveDefend");
+    UE_DEFINE_GAMEPLAY_TAG(Score_FlagCapture, "UW.Score.FlagCapture");
+    UE_DEFINE_GAMEPLAY_TAG(Score_FlagReturn, "UW.Score.FlagReturn");
     UE_DEFINE_GAMEPLAY_TAG(Score_Objective, "UW.Score.Objective");
     UE_DEFINE_GAMEPLAY_TAG(Score_Custom, "UW.Score.Custom");
+
+    UE_DEFINE_GAMEPLAY_TAG(Context_Kill_Headshot, "UW.Context.Kill.Headshot");
+    UE_DEFINE_GAMEPLAY_TAG(Context_Kill_Teamkill, "UW.Context.Kill.Teamkill");
+    UE_DEFINE_GAMEPLAY_TAG(Context_Kill_FirstBlood, "UW.Context.Kill.FirstBlood");
 
     UE_DEFINE_GAMEPLAY_TAG(Slot_MainHand, "UW.Slot.MainHand");
     UE_DEFINE_GAMEPLAY_TAG(Slot_OffHand, "UW.Slot.OffHand");

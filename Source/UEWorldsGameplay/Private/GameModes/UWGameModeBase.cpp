@@ -6,6 +6,7 @@
 #include "Character/UWCharacter.h"
 #include "Spawn/UWPlayerStart.h"
 #include "UI/UWScoreHUD.h"
+#include "Core/UWGameplayTags.h"
 #include "GameFramework/PlayerStart.h"
 #include "EngineUtils.h"
 
@@ -44,7 +45,7 @@ void AUWGameModeBase::PostLogin(APlayerController* NewPlayer)
 	// Assign to team if team game
 	if (IsTeamGame())
 	{
-		EUWTeamId Team = ChooseTeamForPlayer(NewPlayer);
+		int32 Team = ChooseTeamForPlayer(NewPlayer);
 		AssignPlayerToTeam(NewPlayer, Team);
 	}
 
@@ -153,39 +154,38 @@ void AUWGameModeBase::RestartMatch()
 	}
 }
 
-EUWTeamId AUWGameModeBase::ChooseTeamForPlayer(AController* Player)
+int32 AUWGameModeBase::ChooseTeamForPlayer(AController* Player)
 {
 	if (!IsTeamGame())
 	{
-		return EUWTeamId::None;
+		return UWTeam::None;
 	}
 
 	AUWGameStateBase* UWGS = GetUWGameState();
 	if (!UWGS)
 	{
-		return EUWTeamId::Team1;
+		return UWTeam::Team1;
 	}
 
 	// Find team with fewest players
-	EUWTeamId BestTeam = EUWTeamId::Team1;
+	int32 BestTeam = UWTeam::Team1;
 	int32 MinPlayers = INT_MAX;
 
 	for (int32 i = 1; i <= NumTeams; ++i)
 	{
-		EUWTeamId TeamId = static_cast<EUWTeamId>(i);
-		int32 PlayerCount = UWGS->GetPlayerCountOnTeam(TeamId);
+		int32 PlayerCount = UWGS->GetPlayerCountOnTeam(i);
 
 		if (PlayerCount < MinPlayers)
 		{
 			MinPlayers = PlayerCount;
-			BestTeam = TeamId;
+			BestTeam = i;
 		}
 	}
 
 	return BestTeam;
 }
 
-void AUWGameModeBase::AssignPlayerToTeam(AController* Player, EUWTeamId TeamId)
+void AUWGameModeBase::AssignPlayerToTeam(AController* Player, int32 TeamId)
 {
 	if (!Player)
 	{
@@ -256,7 +256,7 @@ void AUWGameModeBase::RespawnPlayer(AController* Player)
 	}
 }
 
-void AUWGameModeBase::OnPlayerKilled(AController* Killer, AController* Victim, bool bHeadshot)
+void AUWGameModeBase::OnGameEvent(const FUWScoreEventData& Event)
 {
 	AUWGameStateBase* UWGS = GetUWGameState();
 	if (!UWGS)
@@ -264,12 +264,36 @@ void AUWGameModeBase::OnPlayerKilled(AController* Killer, AController* Victim, b
 		return;
 	}
 
-	AUWPlayerState* KillerPS = Killer ? Cast<AUWPlayerState>(Killer->PlayerState) : nullptr;
-	AUWPlayerState* VictimPS = Victim ? Cast<AUWPlayerState>(Victim->PlayerState) : nullptr;
+	// Route kill events to the existing ProcessKill pipeline
+	if (Event.EventType.MatchesTag(UWTags::Score_Kill))
+	{
+		AUWPlayerState* KillerPS = Event.Instigator.IsValid()
+			? Cast<AUWPlayerState>(Event.Instigator.Get()) : nullptr;
+		AUWPlayerState* VictimPS = Event.Victim.IsValid()
+			? Cast<AUWPlayerState>(Event.Victim.Get()) : nullptr;
 
-	// Process kill in game state
-	UWGS->ProcessKill(KillerPS, VictimPS, bHeadshot);
+		const bool bHeadshot = Event.ContextTags.HasTag(UWTags::Context_Kill_Headshot);
+		UWGS->ProcessKill(KillerPS, VictimPS, bHeadshot);
+	}
+	// Subclasses can override to handle additional event types (Objective, Custom, etc.)
 }
+
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+void AUWGameModeBase::OnPlayerKilled(AController* Killer, AController* Victim, bool bHeadshot)
+{
+	// Deprecated wrapper — build an FUWScoreEventData and route through OnGameEvent.
+	FUWScoreEventData Event;
+	Event.EventType = UWTags::Score_Kill;
+	Event.Instigator = Killer ? Killer->PlayerState : nullptr;
+	Event.Victim = Victim ? Victim->PlayerState : nullptr;
+	Event.Timestamp = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	if (bHeadshot)
+	{
+		Event.ContextTags.AddTag(UWTags::Context_Kill_Headshot);
+	}
+	OnGameEvent(Event);
+}
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
 
 void AUWGameModeBase::OnPlayerDeath(AController* Player, AActor* Killer)
 {

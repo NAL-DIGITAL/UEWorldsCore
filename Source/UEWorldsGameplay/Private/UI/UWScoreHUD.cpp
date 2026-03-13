@@ -225,8 +225,8 @@ void AUWScoreHUD::DrawTeamScores()
 	float Y = 80.0f;
 
 	// Team 1 vs Team 2
-	int32 Team1Score = GS->GetTeamScore(EUWTeamId::Team1);
-	int32 Team2Score = GS->GetTeamScore(EUWTeamId::Team2);
+	int32 Team1Score = GS->GetTeamScore(UWTeam::Team1);
+	int32 Team2Score = GS->GetTeamScore(UWTeam::Team2);
 
 	FString TeamScoreText = FString::Printf(TEXT("%d  -  %d"), Team1Score, Team2Score);
 	float Width = 0.0f;

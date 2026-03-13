@@ -76,12 +76,12 @@ void AUWGameStateBase::InitializeTeams(int32 InNumTeams)
 	for (int32 i = 1; i <= NumTeams; ++i)
 	{
 		FUWTeamStats NewTeam;
-		NewTeam.TeamId = static_cast<EUWTeamId>(i);
+		NewTeam.TeamId = i;
 		TeamStats.Add(NewTeam);
 	}
 }
 
-FUWTeamStats AUWGameStateBase::GetTeamStats(EUWTeamId TeamId) const
+FUWTeamStats AUWGameStateBase::GetTeamStats(int32 TeamId) const
 {
 	for (const FUWTeamStats& Team : TeamStats)
 	{
@@ -93,12 +93,12 @@ FUWTeamStats AUWGameStateBase::GetTeamStats(EUWTeamId TeamId) const
 	return FUWTeamStats();
 }
 
-int32 AUWGameStateBase::GetTeamScore(EUWTeamId TeamId) const
+int32 AUWGameStateBase::GetTeamScore(int32 TeamId) const
 {
 	return GetTeamStats(TeamId).Score;
 }
 
-void AUWGameStateBase::AddTeamScore(EUWTeamId TeamId, int32 Amount)
+void AUWGameStateBase::AddTeamScore(int32 TeamId, int32 Amount)
 {
 	for (FUWTeamStats& Team : TeamStats)
 	{
@@ -111,7 +111,7 @@ void AUWGameStateBase::AddTeamScore(EUWTeamId TeamId, int32 Amount)
 	}
 }
 
-TArray<AUWPlayerState*> AUWGameStateBase::GetPlayersOnTeam(EUWTeamId TeamId) const
+TArray<AUWPlayerState*> AUWGameStateBase::GetPlayersOnTeam(int32 TeamId) const
 {
 	TArray<AUWPlayerState*> Result;
 	for (APlayerState* PS : PlayerArray)
@@ -127,14 +127,14 @@ TArray<AUWPlayerState*> AUWGameStateBase::GetPlayersOnTeam(EUWTeamId TeamId) con
 	return Result;
 }
 
-int32 AUWGameStateBase::GetPlayerCountOnTeam(EUWTeamId TeamId) const
+int32 AUWGameStateBase::GetPlayerCountOnTeam(int32 TeamId) const
 {
 	return GetPlayersOnTeam(TeamId).Num();
 }
 
-EUWTeamId AUWGameStateBase::GetLeadingTeam() const
+int32 AUWGameStateBase::GetLeadingTeam() const
 {
-	EUWTeamId BestTeam = EUWTeamId::None;
+	int32 BestTeam = UWTeam::None;
 	int32 BestScore = INT_MIN;
 
 	for (const FUWTeamStats& Team : TeamStats)

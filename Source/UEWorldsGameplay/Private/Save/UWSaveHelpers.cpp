@@ -141,22 +141,18 @@ FUWSavedInventory UUWSaveHelpers::SaveInventoryData(UUWInventoryComponent* Inven
 		SavedData.Slots.Add(SavedSlot);
 	}
 
-	// Save equipment
-	for (uint8 SlotIdx = static_cast<uint8>(EUWEquipmentSlot::MainHand);
-		 SlotIdx <= static_cast<uint8>(EUWEquipmentSlot::Back); ++SlotIdx)
+	// Save equipment — iterate actual equipped entries (tag-based, no enum)
+	for (const FUWEquipmentEntry& Entry : Inventory->GetEquippedItems())
 	{
-		EUWEquipmentSlot EquipSlot = static_cast<EUWEquipmentSlot>(SlotIdx);
-		FUWItemStack Equipped = Inventory->GetEquippedItem(EquipSlot);
-
-		if (Equipped.Item)
+		if (Entry.ItemStack.Item)
 		{
 			FUWSavedEquipment SavedEquip;
-			SavedEquip.Slot = SlotIdx;
-			SavedEquip.ItemStack.ItemPath = FSoftObjectPath(Equipped.Item);
-			SavedEquip.ItemStack.Count = Equipped.Count;
-			SavedEquip.ItemStack.InstanceID = Equipped.InstanceID;
-			SavedEquip.ItemStack.Durability = Equipped.Durability;
-			SavedEquip.ItemStack.CustomData = Equipped.CustomData;
+			SavedEquip.SlotTag = Entry.SlotTag;
+			SavedEquip.ItemStack.ItemPath = FSoftObjectPath(Entry.ItemStack.Item);
+			SavedEquip.ItemStack.Count = Entry.ItemStack.Count;
+			SavedEquip.ItemStack.InstanceID = Entry.ItemStack.InstanceID;
+			SavedEquip.ItemStack.Durability = Entry.ItemStack.Durability;
+			SavedEquip.ItemStack.CustomData = Entry.ItemStack.CustomData;
 			SavedData.Equipment.Add(SavedEquip);
 		}
 	}

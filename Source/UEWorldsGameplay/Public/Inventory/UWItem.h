@@ -53,9 +53,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Classification")
 	EUWItemRarity Rarity = EUWItemRarity::Common;
 
-	/** Equipment slot (for equippable items) */
+	/** Equipment slot tag (for equippable items).
+	 *  Empty = not equippable. Use UWTags::Slot_MainHand, Slot_Head, etc. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Classification")
-	EUWEquipmentSlot EquipmentSlot = EUWEquipmentSlot::None;
+	FGameplayTag SlotTag;
 
 	// ========== Stacking ==========
 
@@ -112,11 +113,11 @@ public:
 	// ========== Equipment ==========
 
 	/** Effects when equipped */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Equipment", meta = (EditCondition = "EquipmentSlot != EUWEquipmentSlot::None"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Equipment")
 	TArray<FUWItemEffect> EquipEffects;
 
 	/** Requirements to equip */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Equipment", meta = (EditCondition = "EquipmentSlot != EUWEquipmentSlot::None"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Equipment")
 	TArray<FUWItemRequirement> EquipRequirements;
 
 	// ========== Crafting ==========
@@ -136,7 +137,7 @@ public:
 
 	/** Check if item is equippable */
 	UFUNCTION(BlueprintPure, Category = "UW Item")
-	bool IsEquippable() const { return EquipmentSlot != EUWEquipmentSlot::None; }
+	bool IsEquippable() const { return SlotTag.IsValid(); }
 
 	/** Check if actor meets requirements to use this item */
 	UFUNCTION(BlueprintPure, Category = "UW Item")

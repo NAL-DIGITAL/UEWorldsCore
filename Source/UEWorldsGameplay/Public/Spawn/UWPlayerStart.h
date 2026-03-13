@@ -18,9 +18,9 @@ class UEWORLDSGAMEPLAY_API AUWPlayerStart : public APlayerStart
 public:
 	AUWPlayerStart(const FObjectInitializer& ObjectInitializer);
 
-	/** Team that can spawn here (None = any team) */
+	/** Team that can spawn here (UWTeam::None = any team) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Spawn")
-	EUWTeamId TeamId = EUWTeamId::None;
+	int32 TeamId = UWTeam::None;
 
 	/** Priority (higher = preferred) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Spawn")

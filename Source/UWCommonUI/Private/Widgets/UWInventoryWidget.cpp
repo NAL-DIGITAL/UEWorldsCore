@@ -75,7 +75,7 @@ void UUWInventoryWidget::OnRefreshInventory_Implementation()
 	// Blueprint should override to update entire inventory display
 }
 
-void UUWInventoryWidget::OnItemEquipped_Implementation(UUWItem* Item, EUWEquipmentSlot EquipSlot, bool bEquipped)
+void UUWInventoryWidget::OnItemEquipped_Implementation(UUWItem* Item, FGameplayTag SlotTag, bool bEquipped)
 {
 	// Blueprint should override to update equipment display
 }
@@ -85,7 +85,7 @@ void UUWInventoryWidget::HandleInventoryChanged(UUWInventoryComponent* Inventory
 	OnInventorySlotChanged(SlotIndex, ItemStack);
 }
 
-void UUWInventoryWidget::HandleItemEquipped(UUWInventoryComponent* Inventory, UUWItem* Item, EUWEquipmentSlot EquipSlot, bool bEquipped)
+void UUWInventoryWidget::HandleItemEquipped(UUWInventoryComponent* Inventory, UUWItem* Item, FGameplayTag SlotTag, bool bEquipped)
 {
-	OnItemEquipped(Item, EquipSlot, bEquipped);
+	OnItemEquipped(Item, SlotTag, bEquipped);
 }

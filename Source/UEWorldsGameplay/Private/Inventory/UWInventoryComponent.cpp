@@ -586,11 +586,11 @@ void UUWInventoryComponent::ApplyItemEffects(UUWItem* Item, AActor* User)
 
 // ========== Equipment ==========
 
-FUWItemStack UUWInventoryComponent::GetEquippedItem(EUWEquipmentSlot Slot) const
+FUWItemStack UUWInventoryComponent::GetEquippedItem(FGameplayTag SlotTag) const
 {
 	for (const FUWEquipmentEntry& Entry : EquippedItems)
 	{
-		if (Entry.Slot == Slot)
+		if (Entry.SlotTag == SlotTag)
 		{
 			return Entry.ItemStack;
 		}
@@ -622,19 +622,19 @@ bool UUWInventoryComponent::EquipItem(int32 InventorySlot)
 		return false;
 	}
 
-	const EUWEquipmentSlot EquipSlot = Item->EquipmentSlot;
+	const FGameplayTag EquipSlotTag = Item->SlotTag;
 
 	// Unequip current item if any
-	if (IsSlotEquipped(EquipSlot))
+	if (IsSlotEquipped(EquipSlotTag))
 	{
-		UnequipItem(EquipSlot);
+		UnequipItem(EquipSlotTag);
 	}
 
 	// Move item to equipment
 	FUWItemStack EquipStack = Slot.ItemStack;
 	EquipStack.Count = 1;
 
-	EquippedItems.Add(FUWEquipmentEntry(EquipSlot, EquipStack));
+	EquippedItems.Add(FUWEquipmentEntry(EquipSlotTag, EquipStack));
 
 	// Remove from inventory
 	Slot.ItemStack.Count--;
@@ -646,22 +646,22 @@ bool UUWInventoryComponent::EquipItem(int32 InventorySlot)
 	NotifySlotChanged(InventorySlot);
 	ApplyEquipmentEffects(Item, true);
 
-	OnItemEquipped.Broadcast(this, Item, EquipSlot, true);
+	OnItemEquipped.Broadcast(this, Item, EquipSlotTag, true);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Equipped %s to slot %d"),
-		*GetOwner()->GetName(), *Item->DisplayName.ToString(), (int32)EquipSlot);
+	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Equipped %s to slot %s"),
+		*GetOwner()->GetName(), *Item->DisplayName.ToString(), *EquipSlotTag.ToString());
 
 	return true;
 }
 
-bool UUWInventoryComponent::UnequipItem(EUWEquipmentSlot Slot)
+bool UUWInventoryComponent::UnequipItem(FGameplayTag SlotTag)
 {
 	int32 FoundIndex = -1;
 	FUWItemStack EquippedStack;
 
 	for (int32 i = 0; i < EquippedItems.Num(); i++)
 	{
-		if (EquippedItems[i].Slot == Slot)
+		if (EquippedItems[i].SlotTag == SlotTag)
 		{
 			FoundIndex = i;
 			EquippedStack = EquippedItems[i].ItemStack;
@@ -687,19 +687,19 @@ bool UUWInventoryComponent::UnequipItem(EUWEquipmentSlot Slot)
 	EquippedItems.RemoveAt(FoundIndex);
 	ApplyEquipmentEffects(Item, false);
 
-	OnItemEquipped.Broadcast(this, Item, Slot, false);
+	OnItemEquipped.Broadcast(this, Item, SlotTag, false);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Unequipped %s from slot %d"),
-		*GetOwner()->GetName(), *Item->DisplayName.ToString(), (int32)Slot);
+	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Unequipped %s from slot %s"),
+		*GetOwner()->GetName(), *Item->DisplayName.ToString(), *SlotTag.ToString());
 
 	return true;
 }
 
-bool UUWInventoryComponent::IsSlotEquipped(EUWEquipmentSlot Slot) const
+bool UUWInventoryComponent::IsSlotEquipped(FGameplayTag SlotTag) const
 {
 	for (const FUWEquipmentEntry& Entry : EquippedItems)
 	{
-		if (Entry.Slot == Slot)
+		if (Entry.SlotTag == SlotTag)
 		{
 			return true;
 		}

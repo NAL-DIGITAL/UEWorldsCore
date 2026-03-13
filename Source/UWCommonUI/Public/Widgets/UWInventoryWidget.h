@@ -49,7 +49,7 @@ protected:
 
 	// Called when item is equipped/unequipped
 	UFUNCTION(BlueprintNativeEvent, Category = "UW|Inventory")
-	void OnItemEquipped(UUWItem* Item, EUWEquipmentSlot EquipSlot, bool bEquipped);
+	void OnItemEquipped(UUWItem* Item, FGameplayTag SlotTag, bool bEquipped);
 
 	// Handle inventory change notification
 	UFUNCTION()
@@ -57,7 +57,7 @@ protected:
 
 	// Handle item equipped notification
 	UFUNCTION()
-	void HandleItemEquipped(UUWInventoryComponent* Inventory, UUWItem* Item, EUWEquipmentSlot EquipSlot, bool bEquipped);
+	void HandleItemEquipped(UUWInventoryComponent* Inventory, UUWItem* Item, FGameplayTag SlotTag, bool bEquipped);
 
 private:
 	UPROPERTY()

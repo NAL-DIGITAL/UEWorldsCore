@@ -22,7 +22,7 @@ bool AUWPlayerStart::IsAvailable(AController* Player) const
 	}
 
 	// Check team restriction
-	if (TeamId != EUWTeamId::None)
+	if (TeamId != UWTeam::None)
 	{
 		if (AUWPlayerState* PS = Cast<AUWPlayerState>(Player->PlayerState))
 		{
@@ -52,7 +52,7 @@ float AUWPlayerStart::GetSpawnScore(AController* Player) const
 		return Score;
 	}
 
-	EUWTeamId PlayerTeam = EUWTeamId::None;
+	int32 PlayerTeam = UWTeam::None;
 	if (Player)
 	{
 		if (AUWPlayerState* PS = Cast<AUWPlayerState>(Player->PlayerState))
@@ -73,7 +73,7 @@ float AUWPlayerStart::GetSpawnScore(AController* Player) const
 
 		// Check if enemy
 		bool bIsEnemy = true;
-		if (PlayerTeam != EUWTeamId::None)
+		if (UWTeam::IsValidTeam(PlayerTeam))
 		{
 			if (AUWPlayerState* OtherPS = Cast<AUWPlayerState>(OtherPawn->GetPlayerState()))
 			{

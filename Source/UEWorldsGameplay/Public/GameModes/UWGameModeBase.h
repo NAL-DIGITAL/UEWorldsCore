@@ -46,11 +46,11 @@ public:
 
 	/** Get best team for player (auto-balance) */
 	UFUNCTION(BlueprintCallable, Category = "UW|Teams")
-	virtual EUWTeamId ChooseTeamForPlayer(AController* Player);
+	virtual int32 ChooseTeamForPlayer(AController* Player);
 
 	/** Assign player to team */
 	UFUNCTION(BlueprintCallable, Category = "UW|Teams")
-	virtual void AssignPlayerToTeam(AController* Player, EUWTeamId TeamId);
+	virtual void AssignPlayerToTeam(AController* Player, int32 TeamId);
 
 	// ========== Spawning ==========
 
@@ -61,10 +61,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW|Spawn")
 	virtual void RespawnPlayer(AController* Player);
 
+	// ========== Events ==========
+
+	/** Tag-driven game event handler. Replaces specific event methods like OnPlayerKilled.
+	 *  Override to handle custom event types via EventType tags. */
+	UFUNCTION(BlueprintCallable, Category = "UW GameMode|Events")
+	virtual void OnGameEvent(const FUWScoreEventData& Event);
+
 	// ========== Kill/Death ==========
 
-	/** Called when a kill happens */
-	UFUNCTION(BlueprintCallable, Category = "UW|Combat")
+	/** Called when a kill happens
+	 *  @deprecated Use OnGameEvent with UWTags::Score_Kill EventType instead. */
+	UE_DEPRECATED(5.7, "Use OnGameEvent with UWTags::Score_Kill EventType instead.")
+	UFUNCTION(BlueprintCallable, Category = "UW|Combat", meta = (DeprecatedFunction, DeprecationMessage = "Use OnGameEvent with a Score_Kill FUWScoreEventData instead."))
 	virtual void OnPlayerKilled(AController* Killer, AController* Victim, bool bHeadshot = false);
 
 	/** Called when player dies (any cause) */

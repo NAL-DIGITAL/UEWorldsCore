@@ -21,8 +21,23 @@ namespace UWTags
     UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Kill);
     UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Assist);
     UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Death);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Suicide);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Teamkill);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Headshot);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_MultiKill);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_KillStreak);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_FirstBlood);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_ObjectiveCapture);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_ObjectiveDefend);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_FlagCapture);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_FlagReturn);
     UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Objective);
     UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Custom);
+
+    // Score Context Tags (for ContextTags on FUWScoreEventData)
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Context_Kill_Headshot);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Context_Kill_Teamkill);
+    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Context_Kill_FirstBlood);
 
     // Equipment Slots (replaces EUWEquipmentSlot)
     UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_MainHand);

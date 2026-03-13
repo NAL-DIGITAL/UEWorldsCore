@@ -89,9 +89,9 @@ struct UEWORLDSCORE_API FUWSavedEquipment
 {
 	GENERATED_BODY()
 
-	/** Equipment slot (as uint8 for serialization) */
+	/** Equipment slot tag (UW.Slot.MainHand, etc.) */
 	UPROPERTY(SaveGame, BlueprintReadWrite)
-	uint8 Slot = 0;
+	FGameplayTag SlotTag;
 
 	/** Equipped item */
 	UPROPERTY(SaveGame, BlueprintReadWrite)

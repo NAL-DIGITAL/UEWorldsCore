@@ -27,7 +27,7 @@ void AUWPlayerState::CopyProperties(APlayerState* PlayerState)
 	}
 }
 
-void AUWPlayerState::SetTeamId(EUWTeamId NewTeamId)
+void AUWPlayerState::SetTeamId(int32 NewTeamId)
 {
 	if (TeamId != NewTeamId)
 	{
