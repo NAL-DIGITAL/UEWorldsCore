@@ -116,6 +116,18 @@ void AUWCharacter::ModifyMetric(FName MetricName, float Delta, AActor* Causer, b
 		return;
 	}
 
+	// Reject health modifications on dead characters
+	if (MetricName == FName("Health") && DeathState == EUWDeathState::Dead)
+	{
+		return;
+	}
+
+	// Reject damage on dying characters (allow heals during Dying for "second wind" mechanics)
+	if (bIsDamage && DeathState == EUWDeathState::Dying)
+	{
+		return;
+	}
+
 	if (FUWCharacterMetric* Metric = FindMetricMutable(MetricName))
 	{
 		Internal_ModifyMetric(*Metric, Delta, Causer, bIsDamage);
@@ -254,20 +266,28 @@ void AUWCharacter::HandleDeath(AActor* Killer)
 	// Start ragdoll via ALS
 	StartRagdolling();
 
-	DeathState = EUWDeathState::Dead;
-
 	OnDeath.Broadcast(this, Killer);
 	K2_OnDeath(Killer);
 
 	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWCharacter %s: Died (killer: %s)"),
 		*GetName(), Killer ? *Killer->GetName() : TEXT("None"));
 
-	// Auto respawn if configured
-	if (RespawnDelay >= 0.0f)
+	// Defer to Dead state to allow Dying animations/effects
+	FTimerHandle DyingTimerHandle;
+	GetWorld()->GetTimerManager().SetTimer(DyingTimerHandle, [this]()
 	{
-		GetWorld()->GetTimerManager().SetTimer(RespawnTimerHandle,
-			this, &AUWCharacter::StartRespawn, RespawnDelay, false);
-	}
+		if (DeathState == EUWDeathState::Dying)
+		{
+			DeathState = EUWDeathState::Dead;
+
+			// Auto respawn if configured
+			if (RespawnDelay >= 0.0f)
+			{
+				GetWorld()->GetTimerManager().SetTimer(RespawnTimerHandle,
+					this, &AUWCharacter::StartRespawn, RespawnDelay, false);
+			}
+		}
+	}, DyingDuration, false);
 }
 
 void AUWCharacter::StartRespawn()

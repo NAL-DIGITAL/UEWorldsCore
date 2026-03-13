@@ -101,6 +101,10 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "UW Character|Death", ReplicatedUsing = OnRep_DeathState)
 	EUWDeathState DeathState = EUWDeathState::Alive;
 
+	/** Duration to remain in Dying state before transitioning to Dead (allows death animations/effects) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Death")
+	float DyingDuration = 2.0f;
+
 	/** Time to wait before respawn (-1 = no auto respawn) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Death")
 	float RespawnDelay = 5.0f;
