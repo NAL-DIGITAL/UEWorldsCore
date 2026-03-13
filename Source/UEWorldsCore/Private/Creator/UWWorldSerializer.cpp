@@ -1,0 +1,835 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#include "Creator/UWWorldSerializer.h"
+#include "Creator/UWWorldFormat.h"
+#include "Primitives/UWPrimitive.h"
+#include "EngineUtils.h"
+#include "JsonObjectConverter.h"
+#include "Misc/FileHelper.h"
+#include "Engine/Engine.h"
+#include "UObject/UnrealType.h"
+#include "UObject/EnumProperty.h"
+#include "GameplayTagContainer.h"
+
+// ============================================================================
+// Property Filter
+// ============================================================================
+
+bool UUWWorldSerializer::ShouldSerializeProperty(FProperty* Prop)
+{
+	if (!Prop)
+	{
+		return false;
+	}
+
+	// Must be editor-visible (EditAnywhere / EditDefaultsOnly / EditInstanceOnly)
+	if (!Prop->HasAnyPropertyFlags(CPF_Edit))
+	{
+		return false;
+	}
+
+	// Skip transient or deprecated properties
+	if (Prop->HasAnyPropertyFlags(CPF_Transient | CPF_Deprecated))
+	{
+		return false;
+	}
+
+	return true;
+}
+
+// ============================================================================
+// Property -> FUWPropertyValue
+// ============================================================================
+
+bool UUWWorldSerializer::PropertyToValue(FProperty* Prop, const void* ValuePtr, FUWPropertyValue& OutValue)
+{
+	if (!Prop || !ValuePtr)
+	{
+		return false;
+	}
+
+	// --- Bool ---
+	if (const FBoolProperty* BoolProp = CastField<FBoolProperty>(Prop))
+	{
+		OutValue = FUWPropertyValue::FromBool(BoolProp->GetPropertyValue(ValuePtr));
+		return true;
+	}
+
+	// --- Int ---
+	if (const FIntProperty* IntProp = CastField<FIntProperty>(Prop))
+	{
+		OutValue = FUWPropertyValue::FromInt(IntProp->GetPropertyValue(ValuePtr));
+		return true;
+	}
+
+	// --- Int64 (store as string to avoid truncation) ---
+	if (const FInt64Property* Int64Prop = CastField<FInt64Property>(Prop))
+	{
+		const int64 Val = Int64Prop->GetPropertyValue(ValuePtr);
+		OutValue.Type = TEXT("int");
+		OutValue.StringValue = FString::Printf(TEXT("%lld"), Val);
+		return true;
+	}
+
+	// --- Float ---
+	if (const FFloatProperty* FloatProp = CastField<FFloatProperty>(Prop))
+	{
+		OutValue = FUWPropertyValue::FromFloat(FloatProp->GetPropertyValue(ValuePtr));
+		return true;
+	}
+
+	// --- Double (downcast to float for storage) ---
+	if (const FDoubleProperty* DoubleProp = CastField<FDoubleProperty>(Prop))
+	{
+		OutValue = FUWPropertyValue::FromFloat(static_cast<float>(DoubleProp->GetPropertyValue(ValuePtr)));
+		return true;
+	}
+
+	// --- FString ---
+	if (const FStrProperty* StrProp = CastField<FStrProperty>(Prop))
+	{
+		OutValue = FUWPropertyValue::FromString(StrProp->GetPropertyValue(ValuePtr));
+		return true;
+	}
+
+	// --- FName ---
+	if (const FNameProperty* NameProp = CastField<FNameProperty>(Prop))
+	{
+		OutValue = FUWPropertyValue::FromString(NameProp->GetPropertyValue(ValuePtr).ToString());
+		OutValue.Type = TEXT("name");
+		return true;
+	}
+
+	// --- FText ---
+	if (const FTextProperty* TextProp = CastField<FTextProperty>(Prop))
+	{
+		OutValue = FUWPropertyValue::FromString(TextProp->GetPropertyValue(ValuePtr).ToString());
+		OutValue.Type = TEXT("text");
+		return true;
+	}
+
+	// --- Struct types ---
+	if (const FStructProperty* StructProp = CastField<FStructProperty>(Prop))
+	{
+		const FName StructName = StructProp->Struct->GetFName();
+
+		if (StructName == NAME_Vector)
+		{
+			OutValue = FUWPropertyValue::FromVector(*static_cast<const FVector*>(ValuePtr));
+			return true;
+		}
+		if (StructName == NAME_Rotator)
+		{
+			OutValue = FUWPropertyValue::FromRotator(*static_cast<const FRotator*>(ValuePtr));
+			return true;
+		}
+		if (StructName == TEXT("Color"))
+		{
+			const FColor& Color = *static_cast<const FColor*>(ValuePtr);
+			OutValue = FUWPropertyValue::FromString(Color.ToHex());
+			OutValue.Type = TEXT("color");
+			return true;
+		}
+		if (StructName == TEXT("LinearColor"))
+		{
+			const FLinearColor& Color = *static_cast<const FLinearColor*>(ValuePtr);
+			OutValue = FUWPropertyValue::FromString(Color.ToString());
+			OutValue.Type = TEXT("linearColor");
+			return true;
+		}
+		if (StructName == TEXT("GameplayTag"))
+		{
+			OutValue = FUWPropertyValue::FromTag(*static_cast<const FGameplayTag*>(ValuePtr));
+			return true;
+		}
+		if (StructName == TEXT("GameplayTagContainer"))
+		{
+			const FGameplayTagContainer& Container = *static_cast<const FGameplayTagContainer*>(ValuePtr);
+			TArray<FString> TagStrings;
+			for (const FGameplayTag& Tag : Container)
+			{
+				TagStrings.Add(Tag.GetTagName().ToString());
+			}
+			OutValue.Type = TEXT("tagContainer");
+			OutValue.StringValue = FString::Join(TagStrings, TEXT(","));
+			return true;
+		}
+
+		// Generic struct fallback — use UE's built-in text export
+		FString ExportedText;
+		Prop->ExportText_Direct(ExportedText, ValuePtr, ValuePtr, nullptr, 0);
+		OutValue.Type = TEXT("struct");
+		OutValue.StringValue = ExportedText;
+		return true;
+	}
+
+	// --- Enum ---
+	if (const FEnumProperty* EnumProp = CastField<FEnumProperty>(Prop))
+	{
+		const FNumericProperty* UnderlyingProp = EnumProp->GetUnderlyingProperty();
+		const int64 EnumValue = UnderlyingProp->GetSignedIntPropertyValue(ValuePtr);
+		const FString EnumName = EnumProp->GetEnum()->GetNameStringByValue(EnumValue);
+		OutValue = FUWPropertyValue::FromString(EnumName);
+		OutValue.Type = TEXT("enum");
+		return true;
+	}
+
+	// --- Byte enum (legacy UE enum pattern) ---
+	if (const FByteProperty* ByteProp = CastField<FByteProperty>(Prop))
+	{
+		if (ByteProp->Enum)
+		{
+			const uint8 ByteVal = ByteProp->GetPropertyValue(ValuePtr);
+			const FString EnumName = ByteProp->Enum->GetNameStringByValue(static_cast<int64>(ByteVal));
+			OutValue = FUWPropertyValue::FromString(EnumName);
+			OutValue.Type = TEXT("enum");
+			return true;
+		}
+		// Plain byte — treat as int
+		OutValue = FUWPropertyValue::FromInt(static_cast<int32>(ByteProp->GetPropertyValue(ValuePtr)));
+		return true;
+	}
+
+	// --- Object reference ---
+	if (const FObjectProperty* ObjProp = CastField<FObjectProperty>(Prop))
+	{
+		const UObject* Object = ObjProp->GetObjectPropertyValue(ValuePtr);
+		OutValue = FUWPropertyValue::FromClass(Object ? Object->GetPathName() : TEXT(""));
+		OutValue.Type = TEXT("object");
+		return true;
+	}
+
+	// --- Soft object reference ---
+	if (const FSoftObjectProperty* SoftObjProp = CastField<FSoftObjectProperty>(Prop))
+	{
+		const FSoftObjectPtr& SoftPtr = *static_cast<const FSoftObjectPtr*>(ValuePtr);
+		OutValue = FUWPropertyValue::FromClass(SoftPtr.ToString());
+		OutValue.Type = TEXT("object");
+		return true;
+	}
+
+	// --- Soft class reference ---
+	if (CastField<FSoftClassProperty>(Prop))
+	{
+		const FSoftObjectPtr& SoftPtr = *static_cast<const FSoftObjectPtr*>(ValuePtr);
+		OutValue = FUWPropertyValue::FromClass(SoftPtr.ToString());
+		return true;
+	}
+
+	// --- Class reference ---
+	if (const FClassProperty* ClassProp = CastField<FClassProperty>(Prop))
+	{
+		const UClass* Class = Cast<UClass>(ClassProp->GetObjectPropertyValue(ValuePtr));
+		OutValue = FUWPropertyValue::FromClass(Class ? Class->GetPathName() : TEXT(""));
+		return true;
+	}
+
+	// --- Generic fallback via ExportText ---
+	FString ExportedText;
+	Prop->ExportText_Direct(ExportedText, ValuePtr, ValuePtr, nullptr, 0);
+	OutValue.Type = TEXT("string");
+	OutValue.StringValue = ExportedText;
+	return true;
+}
+
+// ============================================================================
+// FUWPropertyValue -> Property
+// ============================================================================
+
+bool UUWWorldSerializer::ValueToProperty(FProperty* Prop, void* ValuePtr, const FUWPropertyValue& Value)
+{
+	if (!Prop || !ValuePtr)
+	{
+		return false;
+	}
+
+	// --- Bool ---
+	if (FBoolProperty* BoolProp = CastField<FBoolProperty>(Prop))
+	{
+		BoolProp->SetPropertyValue(ValuePtr, Value.GetBool());
+		return true;
+	}
+
+	// --- Int ---
+	if (FIntProperty* IntProp = CastField<FIntProperty>(Prop))
+	{
+		IntProp->SetPropertyValue(ValuePtr, Value.GetInt());
+		return true;
+	}
+
+	// --- Int64 ---
+	if (FInt64Property* Int64Prop = CastField<FInt64Property>(Prop))
+	{
+		Int64Prop->SetPropertyValue(ValuePtr, FCString::Atoi64(*Value.StringValue));
+		return true;
+	}
+
+	// --- Float ---
+	if (FFloatProperty* FloatProp = CastField<FFloatProperty>(Prop))
+	{
+		FloatProp->SetPropertyValue(ValuePtr, Value.GetFloat());
+		return true;
+	}
+
+	// --- Double ---
+	if (FDoubleProperty* DoubleProp = CastField<FDoubleProperty>(Prop))
+	{
+		DoubleProp->SetPropertyValue(ValuePtr, static_cast<double>(Value.GetFloat()));
+		return true;
+	}
+
+	// --- FString ---
+	if (FStrProperty* StrProp = CastField<FStrProperty>(Prop))
+	{
+		StrProp->SetPropertyValue(ValuePtr, Value.GetString());
+		return true;
+	}
+
+	// --- FName ---
+	if (FNameProperty* NameProp = CastField<FNameProperty>(Prop))
+	{
+		NameProp->SetPropertyValue(ValuePtr, FName(*Value.GetString()));
+		return true;
+	}
+
+	// --- FText ---
+	if (FTextProperty* TextProp = CastField<FTextProperty>(Prop))
+	{
+		TextProp->SetPropertyValue(ValuePtr, FText::FromString(Value.GetString()));
+		return true;
+	}
+
+	// --- Struct types ---
+	if (const FStructProperty* StructProp = CastField<FStructProperty>(Prop))
+	{
+		const FName StructName = StructProp->Struct->GetFName();
+
+		if (StructName == NAME_Vector)
+		{
+			*static_cast<FVector*>(ValuePtr) = Value.GetVector();
+			return true;
+		}
+		if (StructName == NAME_Rotator)
+		{
+			*static_cast<FRotator*>(ValuePtr) = Value.GetRotator();
+			return true;
+		}
+		if (StructName == TEXT("Color"))
+		{
+			FColor& Color = *static_cast<FColor*>(ValuePtr);
+			Color = FColor::FromHex(Value.GetString());
+			return true;
+		}
+		if (StructName == TEXT("LinearColor"))
+		{
+			FLinearColor& Color = *static_cast<FLinearColor*>(ValuePtr);
+			Color.InitFromString(Value.GetString());
+			return true;
+		}
+		if (StructName == TEXT("GameplayTag"))
+		{
+			*static_cast<FGameplayTag*>(ValuePtr) = Value.GetTag();
+			return true;
+		}
+		if (StructName == TEXT("GameplayTagContainer"))
+		{
+			FGameplayTagContainer& Container = *static_cast<FGameplayTagContainer*>(ValuePtr);
+			Container.Reset();
+			TArray<FString> TagStrings;
+			Value.StringValue.ParseIntoArray(TagStrings, TEXT(","), true);
+			for (const FString& TagStr : TagStrings)
+			{
+				const FString Trimmed = TagStr.TrimStartAndEnd();
+				if (!Trimmed.IsEmpty())
+				{
+					Container.AddTag(FGameplayTag::RequestGameplayTag(FName(*Trimmed), false));
+				}
+			}
+			return true;
+		}
+
+		// Generic struct fallback — use UE's built-in text import
+		Prop->ImportText_Direct(*Value.GetString(), ValuePtr, nullptr, 0);
+		return true;
+	}
+
+	// --- Enum ---
+	if (CastField<FEnumProperty>(Prop))
+	{
+		Prop->ImportText_Direct(*Value.GetString(), ValuePtr, nullptr, 0);
+		return true;
+	}
+
+	// --- Byte enum ---
+	if (const FByteProperty* ByteProp = CastField<FByteProperty>(Prop))
+	{
+		if (ByteProp->Enum)
+		{
+			Prop->ImportText_Direct(*Value.GetString(), ValuePtr, nullptr, 0);
+			return true;
+		}
+		ByteProp->SetPropertyValue(ValuePtr, static_cast<uint8>(Value.GetInt()));
+		return true;
+	}
+
+	// --- Object reference ---
+	if (FObjectProperty* ObjProp = CastField<FObjectProperty>(Prop))
+	{
+		const FString& Path = Value.StringValue;
+		if (Path.IsEmpty())
+		{
+			ObjProp->SetObjectPropertyValue(ValuePtr, nullptr);
+		}
+		else
+		{
+			UObject* LoadedObj = StaticLoadObject(ObjProp->PropertyClass, nullptr, *Path);
+			ObjProp->SetObjectPropertyValue(ValuePtr, LoadedObj);
+		}
+		return true;
+	}
+
+	// --- Soft object reference ---
+	if (CastField<FSoftObjectProperty>(Prop))
+	{
+		FSoftObjectPtr& SoftPtr = *static_cast<FSoftObjectPtr*>(ValuePtr);
+		SoftPtr = FSoftObjectPath(Value.StringValue);
+		return true;
+	}
+
+	// --- Soft class / Class reference ---
+	if (CastField<FSoftClassProperty>(Prop) || CastField<FClassProperty>(Prop))
+	{
+		Prop->ImportText_Direct(*Value.StringValue, ValuePtr, nullptr, 0);
+		return true;
+	}
+
+	// --- Generic fallback ---
+	Prop->ImportText_Direct(*Value.StringValue, ValuePtr, nullptr, 0);
+	return true;
+}
+
+// ============================================================================
+// Extract All Serializable Properties
+// ============================================================================
+
+TMap<FString, FUWPropertyValue> UUWWorldSerializer::ExtractProperties(UObject* Object)
+{
+	TMap<FString, FUWPropertyValue> Result;
+
+	if (!Object)
+	{
+		return Result;
+	}
+
+	for (TFieldIterator<FProperty> It(Object->GetClass()); It; ++It)
+	{
+		FProperty* Prop = *It;
+		if (!ShouldSerializeProperty(Prop))
+		{
+			continue;
+		}
+
+		const void* ValuePtr = Prop->ContainerPtrToValuePtr<void>(Object);
+		FUWPropertyValue Value;
+		if (PropertyToValue(Prop, ValuePtr, Value))
+		{
+			Result.Add(Prop->GetName(), Value);
+		}
+	}
+
+	return Result;
+}
+
+// ============================================================================
+// Apply Property Map to Object
+// ============================================================================
+
+void UUWWorldSerializer::ApplyProperties(UObject* Object, const TMap<FString, FUWPropertyValue>& Properties)
+{
+	if (!Object)
+	{
+		return;
+	}
+
+	UClass* Class = Object->GetClass();
+	for (const auto& Pair : Properties)
+	{
+		FProperty* Prop = Class->FindPropertyByName(FName(*Pair.Key));
+		if (!Prop)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("UWWorldSerializer: Property '%s' not found on class '%s'"),
+				*Pair.Key, *Class->GetName());
+			continue;
+		}
+
+		void* ValuePtr = Prop->ContainerPtrToValuePtr<void>(Object);
+		if (!ValueToProperty(Prop, ValuePtr, Pair.Value))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("UWWorldSerializer: Failed to apply property '%s' on '%s'"),
+				*Pair.Key, *Object->GetName());
+		}
+	}
+}
+
+// ============================================================================
+// Actor -> Record
+// ============================================================================
+
+FUWActorRecord UUWWorldSerializer::ActorToRecord(AActor* Actor)
+{
+	FUWActorRecord Record;
+
+	if (!Actor)
+	{
+		return Record;
+	}
+
+	Record.ActorID = Actor->GetActorNameOrLabel();
+	Record.DisplayName = Actor->GetActorNameOrLabel();
+	Record.ClassPath = Actor->GetClass()->GetPathName();
+	Record.Location = Actor->GetActorLocation();
+	Record.Rotation = Actor->GetActorRotation();
+	Record.Scale = Actor->GetActorScale3D();
+	Record.Properties = ExtractProperties(Actor);
+
+	// Extract folder path for editor organization
+	Record.FolderPath = Actor->GetFolderPath().ToString();
+
+	// Primitive-specific overrides
+	if (const AUWPrimitive* Primitive = Cast<AUWPrimitive>(Actor))
+	{
+		Record.Tags = Primitive->PrimitiveTags;
+		Record.ActorID = Primitive->PrimitiveID.ToString();
+		Record.DisplayName = Primitive->DisplayName.ToString();
+	}
+
+	// Serialize components
+	TInlineComponentArray<UActorComponent*> Components;
+	Actor->GetComponents(Components);
+	for (UActorComponent* Component : Components)
+	{
+		// Skip default subobjects — only serialize added/modified components
+		if (Component->CreationMethod == EComponentCreationMethod::Native)
+		{
+			continue;
+		}
+
+		FUWComponentRecord CompRecord;
+		CompRecord.ComponentName = Component->GetName();
+		CompRecord.ComponentClass = Component->GetClass()->GetPathName();
+		CompRecord.Properties = ExtractProperties(Component);
+		Record.Components.Add(CompRecord);
+	}
+
+	return Record;
+}
+
+// ============================================================================
+// Record -> Actor
+// ============================================================================
+
+AActor* UUWWorldSerializer::RecordToActor(UWorld* World, const FUWActorRecord& Record)
+{
+	if (!World)
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::RecordToActor — null World"));
+		return nullptr;
+	}
+
+	UClass* ActorClass = StaticLoadClass(AActor::StaticClass(), nullptr, *Record.ClassPath);
+	if (!ActorClass)
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::RecordToActor — failed to load class '%s'"),
+			*Record.ClassPath);
+		return nullptr;
+	}
+
+	FTransform SpawnTransform;
+	SpawnTransform.SetLocation(Record.Location);
+	SpawnTransform.SetRotation(FQuat(Record.Rotation));
+	SpawnTransform.SetScale3D(Record.Scale);
+
+	AActor* Actor = World->SpawnActorDeferred<AActor>(ActorClass, SpawnTransform);
+	if (!Actor)
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::RecordToActor — SpawnActorDeferred failed for '%s'"),
+			*Record.ClassPath);
+		return nullptr;
+	}
+
+	// Apply property overrides before finishing spawn
+	ApplyProperties(Actor, Record.Properties);
+
+	// Set primitive-specific fields
+	if (AUWPrimitive* Primitive = Cast<AUWPrimitive>(Actor))
+	{
+		Primitive->PrimitiveID = FName(*Record.ActorID);
+		Primitive->PrimitiveTags = Record.Tags;
+		if (!Record.DisplayName.IsEmpty())
+		{
+			Primitive->DisplayName = FText::FromString(Record.DisplayName);
+		}
+	}
+
+	// Set actor label for editor identification
+	Actor->SetActorLabel(Record.DisplayName.IsEmpty() ? Record.ActorID : Record.DisplayName);
+
+	// Set folder path for editor organization
+	if (!Record.FolderPath.IsEmpty())
+	{
+		Actor->SetFolderPath(FName(*Record.FolderPath));
+	}
+
+	Actor->FinishSpawning(SpawnTransform);
+
+	// Spawn additional components from record
+	for (const FUWComponentRecord& CompRecord : Record.Components)
+	{
+		UClass* CompClass = StaticLoadClass(UActorComponent::StaticClass(), nullptr, *CompRecord.ComponentClass);
+		if (!CompClass)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("UWWorldSerializer: Failed to load component class '%s'"),
+				*CompRecord.ComponentClass);
+			continue;
+		}
+
+		UActorComponent* NewComp = NewObject<UActorComponent>(Actor, CompClass, FName(*CompRecord.ComponentName));
+		if (NewComp)
+		{
+			ApplyProperties(NewComp, CompRecord.Properties);
+
+			// If it's a scene component, attach it to the root
+			if (USceneComponent* SceneComp = Cast<USceneComponent>(NewComp))
+			{
+				SceneComp->SetupAttachment(Actor->GetRootComponent());
+			}
+
+			NewComp->RegisterComponent();
+		}
+	}
+
+	return Actor;
+}
+
+// ============================================================================
+// World -> Document
+// ============================================================================
+
+FUWWorldDocument UUWWorldSerializer::WorldToDocument(const UObject* WorldContextObject)
+{
+	FUWWorldDocument Document;
+
+	UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull);
+	if (!World)
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::WorldToDocument — failed to get world from context object"));
+		return Document;
+	}
+
+	// Populate metadata
+	Document.Metadata.WorldName = World->GetMapName();
+	Document.Metadata.CreatedAt = FDateTime::UtcNow().ToIso8601();
+	Document.Metadata.ModifiedAt = Document.Metadata.CreatedAt;
+	Document.Metadata.FormatVersion = 1;
+
+	// Serialize all relevant actors
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Actor = *It;
+
+		// Skip transient actors (preview actors, editor helpers, etc.)
+		if (Actor->HasAnyFlags(RF_Transient))
+		{
+			continue;
+		}
+
+		// Serialize UWPrimitive subclasses and any labeled actor
+		const bool bIsPrimitive = Actor->IsA<AUWPrimitive>();
+		const bool bHasLabel = !Actor->GetActorNameOrLabel().IsEmpty();
+		if (bIsPrimitive || bHasLabel)
+		{
+			Document.Actors.Add(ActorToRecord(Actor));
+		}
+	}
+
+	// Extract connections from primitives
+	for (TActorIterator<AUWPrimitive> It(World); It; ++It)
+	{
+		const AUWPrimitive* Source = *It;
+		for (const TSoftObjectPtr<AUWPrimitive>& ConnPtr : Source->ConnectedPrimitives)
+		{
+			if (const AUWPrimitive* Target = ConnPtr.Get())
+			{
+				FUWConnectionRecord Conn;
+				Conn.SourceActorID = Source->PrimitiveID.ToString();
+				Conn.TargetActorID = Target->PrimitiveID.ToString();
+				Conn.SignalName = TEXT("Default");
+				Document.Connections.Add(Conn);
+			}
+		}
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("UWWorldSerializer: Serialized %d actors and %d connections from world '%s'"),
+		Document.Actors.Num(), Document.Connections.Num(), *Document.Metadata.WorldName);
+
+	return Document;
+}
+
+// ============================================================================
+// Document -> World
+// ============================================================================
+
+bool UUWWorldSerializer::DocumentToWorld(const UObject* WorldContextObject, const FUWWorldDocument& Document)
+{
+	UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull);
+	if (!World)
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::DocumentToWorld — failed to get world from context object"));
+		return false;
+	}
+
+	// Phase 1: Destroy existing managed primitives so we start fresh
+	TArray<AActor*> ActorsToDestroy;
+	for (TActorIterator<AUWPrimitive> It(World); It; ++It)
+	{
+		ActorsToDestroy.Add(*It);
+	}
+	for (AActor* Actor : ActorsToDestroy)
+	{
+		Actor->Destroy();
+	}
+
+	// Phase 2: Spawn actors from records, building ID -> Actor lookup
+	TMap<FString, AActor*> SpawnedActors;
+	SpawnedActors.Reserve(Document.Actors.Num());
+
+	for (const FUWActorRecord& Record : Document.Actors)
+	{
+		AActor* SpawnedActor = RecordToActor(World, Record);
+		if (SpawnedActor)
+		{
+			SpawnedActors.Add(Record.ActorID, SpawnedActor);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("UWWorldSerializer: Failed to spawn actor '%s' (class: %s)"),
+				*Record.ActorID, *Record.ClassPath);
+		}
+	}
+
+	// Phase 3: Re-establish parent-child attachments
+	for (const FUWActorRecord& Record : Document.Actors)
+	{
+		if (Record.ParentActorID.IsEmpty())
+		{
+			continue;
+		}
+
+		AActor** ChildPtr = SpawnedActors.Find(Record.ActorID);
+		AActor** ParentPtr = SpawnedActors.Find(Record.ParentActorID);
+		if (ChildPtr && ParentPtr && *ChildPtr && *ParentPtr)
+		{
+			(*ChildPtr)->AttachToActor(*ParentPtr, FAttachmentTransformRules::KeepWorldTransform);
+		}
+	}
+
+	// Phase 4: Re-establish primitive connections
+	for (const FUWConnectionRecord& Conn : Document.Connections)
+	{
+		AActor** SourcePtr = SpawnedActors.Find(Conn.SourceActorID);
+		AActor** TargetPtr = SpawnedActors.Find(Conn.TargetActorID);
+		if (!SourcePtr || !TargetPtr || !*SourcePtr || !*TargetPtr)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("UWWorldSerializer: Connection '%s' -> '%s' references missing actor(s)"),
+				*Conn.SourceActorID, *Conn.TargetActorID);
+			continue;
+		}
+
+		AUWPrimitive* SourcePrim = Cast<AUWPrimitive>(*SourcePtr);
+		AUWPrimitive* TargetPrim = Cast<AUWPrimitive>(*TargetPtr);
+		if (SourcePrim && TargetPrim)
+		{
+			SourcePrim->ConnectedPrimitives.AddUnique(TargetPrim);
+		}
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("UWWorldSerializer: Loaded %d actors and %d connections into world"),
+		SpawnedActors.Num(), Document.Connections.Num());
+
+	return true;
+}
+
+// ============================================================================
+// Document <-> JSON String
+// ============================================================================
+
+FString UUWWorldSerializer::DocumentToJson(const FUWWorldDocument& Document)
+{
+	FString JsonString;
+	if (!FJsonObjectConverter::UStructToJsonObjectString(Document, JsonString, 0, 0))
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::DocumentToJson — failed to convert document to JSON"));
+		return FString();
+	}
+	return JsonString;
+}
+
+bool UUWWorldSerializer::JsonToDocument(const FString& JsonString, FUWWorldDocument& OutDocument)
+{
+	if (JsonString.IsEmpty())
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::JsonToDocument — empty JSON string"));
+		return false;
+	}
+
+	if (!FJsonObjectConverter::JsonObjectStringToUStruct(JsonString, &OutDocument, 0, 0))
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::JsonToDocument — failed to parse JSON to document"));
+		return false;
+	}
+
+	return true;
+}
+
+// ============================================================================
+// Document <-> File
+// ============================================================================
+
+bool UUWWorldSerializer::SaveDocumentToFile(const FUWWorldDocument& Document, const FString& FilePath)
+{
+	const FString JsonString = DocumentToJson(Document);
+	if (JsonString.IsEmpty())
+	{
+		return false;
+	}
+
+	if (!FFileHelper::SaveStringToFile(JsonString, *FilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::SaveDocumentToFile — failed to write to '%s'"), *FilePath);
+		return false;
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("UWWorldSerializer: Saved document to '%s' (%d bytes)"),
+		*FilePath, JsonString.Len());
+	return true;
+}
+
+bool UUWWorldSerializer::LoadDocumentFromFile(const FString& FilePath, FUWWorldDocument& OutDocument)
+{
+	FString JsonString;
+	if (!FFileHelper::LoadFileToString(JsonString, *FilePath))
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::LoadDocumentFromFile — failed to read '%s'"), *FilePath);
+		return false;
+	}
+
+	if (!JsonToDocument(JsonString, OutDocument))
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::LoadDocumentFromFile — failed to parse '%s'"), *FilePath);
+		return false;
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("UWWorldSerializer: Loaded document from '%s' (%d actors)"),
+		*FilePath, OutDocument.Actors.Num());
+	return true;
+}
