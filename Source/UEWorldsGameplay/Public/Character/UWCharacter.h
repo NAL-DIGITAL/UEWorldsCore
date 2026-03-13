@@ -4,9 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "AlsCharacter.h"
+#include "AbilitySystemInterface.h"
 #include "GameplayTagAssetInterface.h"
 #include "Character/UWCharacterTypes.h"
 #include "Core/UWGameplayTags.h"
+#include "GAS/UWAbilitySystemComponent.h"
+#include "GAS/UWAttributeSet.h"
 #include "UWCharacter.generated.h"
 
 class AUWPrimitive;
@@ -21,7 +24,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWActiveModifiersReplicatedDelegate);
  * Combines ALS locomotion with UW systems (metrics, modifiers, interactions).
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWCharacter : public AAlsCharacter, public IGameplayTagAssetInterface
+class UEWORLDSGAMEPLAY_API AUWCharacter : public AAlsCharacter, public IGameplayTagAssetInterface, public IAbilitySystemInterface
 {
 	GENERATED_BODY()
 
@@ -30,6 +33,9 @@ public:
 
 	// ========== IGameplayTagAssetInterface ==========
 	virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override;
+
+	// ========== IAbilitySystemInterface ==========
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 	// ========== Identity ==========
 
@@ -225,6 +231,20 @@ public:
 	FUWActiveModifiersReplicatedDelegate OnActiveModifiersReplicated;
 
 protected:
+	// ========== GAS ==========
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|GAS")
+	TObjectPtr<UUWAbilitySystemComponent> AbilitySystemComponent;
+
+	UPROPERTY()
+	TObjectPtr<UUWAttributeSet> AttributeSet;
+
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void OnRep_PlayerState() override;
+	void InitializeAbilitySystem();
+
+	// ========== Lifecycle ==========
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaTime) override;

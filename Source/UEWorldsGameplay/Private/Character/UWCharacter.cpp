@@ -32,11 +32,55 @@ AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 
 	// Default life state
 	CharacterLifeState = UWTags::State_Character_Alive;
+
+	// GAS
+	AbilitySystemComponent = CreateDefaultSubobject<UUWAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
+	AbilitySystemComponent->SetIsReplicated(true);
+
+	AttributeSet = CreateDefaultSubobject<UUWAttributeSet>(TEXT("AttributeSet"));
 }
 
 void AUWCharacter::GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const
 {
 	TagContainer = CharacterTags;
+}
+
+// ========== IAbilitySystemInterface ==========
+
+UAbilitySystemComponent* AUWCharacter::GetAbilitySystemComponent() const
+{
+	return AbilitySystemComponent;
+}
+
+// ========== GAS Initialization ==========
+
+void AUWCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	InitializeAbilitySystem();
+}
+
+void AUWCharacter::OnRep_PlayerState()
+{
+	Super::OnRep_PlayerState();
+	InitializeAbilitySystem();
+}
+
+void AUWCharacter::InitializeAbilitySystem()
+{
+	if (AbilitySystemComponent)
+	{
+		AbilitySystemComponent->InitAbilityActorInfo(this, this);
+
+		// Sync initial values from legacy metrics to GAS attributes
+		if (AttributeSet)
+		{
+			AttributeSet->InitHealth(Health.CurrentValue);
+			AttributeSet->InitMaxHealth(Health.MaxValue);
+			AttributeSet->InitStamina(Stamina.CurrentValue);
+			AttributeSet->InitMaxStamina(Stamina.MaxValue);
+		}
+	}
 }
 
 void AUWCharacter::BeginPlay()
