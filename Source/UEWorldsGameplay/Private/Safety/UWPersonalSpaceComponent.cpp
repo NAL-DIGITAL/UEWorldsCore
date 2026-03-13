@@ -452,10 +452,9 @@ bool UUWPersonalSpaceComponent::ShouldAffectPlayer(AActor* PlayerActor, const FS
 
 	case EUWPersonalSpaceTarget::NonTrusted:
 		{
-			FName TrustRank = GetPlayerTrustRank(PlayerID);
+			EUWTrustRank TrustRank = GetPlayerTrustRank(PlayerID);
 			// Check if they meet the minimum trust rank
-			// For simplicity, this is a basic check
-			return TrustRank != Settings.MinTrustRank;
+			return TrustRank < Settings.MinTrustRank;
 		}
 
 	case EUWPersonalSpaceTarget::Custom:
@@ -584,7 +583,7 @@ bool UUWPersonalSpaceComponent::IsPlayerFriend(const FString& PlayerID) const
 	return false;
 }
 
-FName UUWPersonalSpaceComponent::GetPlayerTrustRank(const FString& PlayerID) const
+EUWTrustRank UUWPersonalSpaceComponent::GetPlayerTrustRank(const FString& PlayerID) const
 {
 	UGameInstance* GI = GetWorld()->GetGameInstance();
 	if (GI)
@@ -594,7 +593,7 @@ FName UUWPersonalSpaceComponent::GetPlayerTrustRank(const FString& PlayerID) con
 			return Moderation->GetPlayerTrustRank(PlayerID);
 		}
 	}
-	return NAME_None;
+	return EUWTrustRank::Visitor;
 }
 
 void UUWPersonalSpaceComponent::OnTriggerBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,

@@ -619,29 +619,20 @@ bool UUWWorldPermissions::MeetsTrustRequirement(const FString& PlayerID, FName R
 		return false;
 	}
 
-	// Get player's trust rank
-	FString PlayerRank = Moderation->GetPlayerTrustRank(PlayerID).ToString();
-	FString RequiredRankStr = RequiredRank.ToString();
+	// Get player's trust rank and compare directly using enum ordering
+	EUWTrustRank PlayerTrustRank = Moderation->GetPlayerTrustRank(PlayerID);
 
-	// Define trust hierarchy
-	TArray<FString> TrustHierarchy = {
-		TEXT("Visitor"),
-		TEXT("New User"),
-		TEXT("User"),
-		TEXT("Known User"),
-		TEXT("Trusted User"),
-		TEXT("Veteran")
-	};
+	// Map RequiredRank FName to EUWTrustRank
+	EUWTrustRank RequiredTrustRank = EUWTrustRank::Visitor;
+	if (RequiredRank == FName("Visitor")) RequiredTrustRank = EUWTrustRank::Visitor;
+	else if (RequiredRank == FName("New User")) RequiredTrustRank = EUWTrustRank::NewUser;
+	else if (RequiredRank == FName("User")) RequiredTrustRank = EUWTrustRank::User;
+	else if (RequiredRank == FName("Known User")) RequiredTrustRank = EUWTrustRank::Known;
+	else if (RequiredRank == FName("Trusted User")) RequiredTrustRank = EUWTrustRank::Trusted;
+	else if (RequiredRank == FName("Veteran")) RequiredTrustRank = EUWTrustRank::Veteran;
+	else if (RequiredRank == FName("Developer")) RequiredTrustRank = EUWTrustRank::Developer;
 
-	int32 PlayerLevel = TrustHierarchy.IndexOfByKey(PlayerRank);
-	int32 RequiredLevel = TrustHierarchy.IndexOfByKey(RequiredRankStr);
-
-	if (PlayerLevel == INDEX_NONE || RequiredLevel == INDEX_NONE)
-	{
-		return false;
-	}
-
-	return PlayerLevel >= RequiredLevel;
+	return PlayerTrustRank >= RequiredTrustRank;
 }
 
 bool UUWWorldPermissions::HasRequiredGamePass(const FString& PlayerID, const TArray<FString>& GamePasses) const

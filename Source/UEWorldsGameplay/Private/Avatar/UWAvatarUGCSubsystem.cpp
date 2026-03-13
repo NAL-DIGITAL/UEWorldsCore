@@ -212,13 +212,11 @@ FUWAvatarValidationResult UUWAvatarUGCSubsystem::ValidateAvatarBlueprint(TSubcla
 	Result.PerformanceStats.MaterialRating = GetRatingForMaterials(TotalMaterials);
 	Result.PerformanceStats.TextureRating = GetRatingForTextures(TotalTextureMemory);
 
-	// Overall rating is worst of all
-	Result.PerformanceStats.OverallRating = FMath::Max({
-		Result.PerformanceStats.TriangleRating,
-		Result.PerformanceStats.BoneRating,
-		Result.PerformanceStats.MaterialRating,
-		Result.PerformanceStats.TextureRating
-	});
+	// Overall rating is worst of all (highest enum value = worst)
+	Result.PerformanceStats.OverallRating = static_cast<EUWAvatarPerformanceRating>(FMath::Max(
+		FMath::Max(static_cast<uint8>(Result.PerformanceStats.TriangleRating), static_cast<uint8>(Result.PerformanceStats.BoneRating)),
+		FMath::Max(static_cast<uint8>(Result.PerformanceStats.MaterialRating), static_cast<uint8>(Result.PerformanceStats.TextureRating))
+	));
 
 	// Run validation checks similar to mesh validation
 	if (TotalTriangles > PerformanceLimits.TrianglesMax)
@@ -704,12 +702,10 @@ FUWAvatarPerformanceStats UUWAvatarUGCSubsystem::CalculatePerformanceStats(USkel
 	Stats.TextureRating = GetRatingForTextures(Stats.TextureMemoryMB);
 
 	// Overall is worst rating
-	Stats.OverallRating = FMath::Max({
-		Stats.TriangleRating,
-		Stats.BoneRating,
-		Stats.MaterialRating,
-		Stats.TextureRating
-	});
+	Stats.OverallRating = static_cast<EUWAvatarPerformanceRating>(FMath::Max(
+		FMath::Max(static_cast<uint8>(Stats.TriangleRating), static_cast<uint8>(Stats.BoneRating)),
+		FMath::Max(static_cast<uint8>(Stats.MaterialRating), static_cast<uint8>(Stats.TextureRating))
+	));
 
 	return Stats;
 }

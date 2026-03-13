@@ -79,7 +79,6 @@ void AUWWorldGate::RefreshWorldInfo()
 
 	if (bShowFeaturedWorld)
 	{
-		// TODO: Fetch featured world from service
 		WorldID = TEXT("featured");
 	}
 
@@ -97,45 +96,16 @@ void AUWWorldGate::FetchWorldInfo_Implementation(const FString& WorldID)
 		{
 			if (bShowFeaturedWorld)
 			{
-				// Fetch featured world
-				LevelService->GetFeaturedLevels(1, FUWLevelSearchDelegate::CreateLambda(
-					[this](bool bSuccess, const FUWLevelSearchResult& Result)
-					{
-						if (bSuccess && Result.Worlds.Num() > 0)
-						{
-							OnWorldInfoReceived(Result.Worlds[0]);
-						}
-						else
-						{
-							// Fallback to placeholder
-							FUWWorldInfo Info;
-							Info.WorldID = TEXT("featured");
-							Info.WorldName = NSLOCTEXT("UWWorldGate", "NoFeatured", "No Featured World");
-							Info.Status = EUWWorldStatus::Offline;
-							OnWorldInfoReceived(Info);
-						}
-					}));
+				FUWLevelSearchDelegate SearchCallback;
+				SearchCallback.BindDynamic(this, &AUWWorldGate::OnFeaturedSearchComplete);
+				LevelService->GetFeaturedLevels(1, SearchCallback);
 			}
 			else
 			{
-				// Fetch specific world info
-				LevelService->GetLevelInfo(WorldID, FUWLevelInfoDelegate::CreateLambda(
-					[this, WorldID](bool bSuccess, const FUWWorldInfo& Info)
-					{
-						if (bSuccess)
-						{
-							OnWorldInfoReceived(Info);
-						}
-						else
-						{
-							// Fallback to placeholder
-							FUWWorldInfo PlaceholderInfo;
-							PlaceholderInfo.WorldID = WorldID;
-							PlaceholderInfo.WorldName = FText::FromString(FString::Printf(TEXT("World %s"), *WorldID));
-							PlaceholderInfo.Status = EUWWorldStatus::Unknown;
-							OnWorldInfoReceived(PlaceholderInfo);
-						}
-					}));
+				PendingWorldID = WorldID;
+				FUWLevelInfoDelegate InfoCallback;
+				InfoCallback.BindDynamic(this, &AUWWorldGate::OnWorldInfoFetchComplete);
+				LevelService->GetLevelInfo(WorldID, InfoCallback);
 			}
 			return;
 		}
@@ -236,6 +206,10 @@ void AUWWorldGate::ExecuteWorldTravel_Implementation(AActor* Traveler, const FSt
 		return;
 	}
 
+	// Store pending travel state for callbacks
+	PendingTraveler = Traveler;
+	PendingWorldID = WorldID;
+
 	// Check if level is a user-created world (needs downloading/mounting)
 	UUWLevelService* LevelService = GameInstance->GetSubsystem<UUWLevelService>();
 	UUWLevelLoader* LevelLoader = GameInstance->GetSubsystem<UUWLevelLoader>();
@@ -260,53 +234,15 @@ void AUWWorldGate::ExecuteWorldTravel_Implementation(AActor* Traveler, const FSt
 	// Check if level needs to be downloaded first
 	if (LevelService && !LevelService->IsLevelCached(WorldID))
 	{
-		// Download the level first
 		UE_LOG(LogUEWorldsGameplay, Log, TEXT("WorldGate %s: Downloading world %s"), *GetName(), *WorldID);
 
-		LevelService->DownloadLevel(WorldID,
-			FUWLevelDownloadProgressDelegate::CreateLambda([this, WorldID](const FUWLevelDownloadProgress& Progress)
-			{
-				UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("WorldGate %s: Download progress %.1f%%"), *GetName(), Progress.Progress * 100.0f);
-			}),
-			FUWLevelDownloadCompleteDelegate::CreateLambda([this, Traveler, WorldID](bool bSuccess, const FString& LocalPath)
-			{
-				if (bSuccess)
-				{
-					// Mount and load the level
-					UGameInstance* GI = UGameplayStatics::GetGameInstance(this);
-					if (GI)
-					{
-						UUWLevelLoader* Loader = GI->GetSubsystem<UUWLevelLoader>();
-						if (Loader)
-						{
-							Loader->MountLevel(LocalPath, FUWLevelMountDelegate::CreateLambda(
-								[this, Traveler, WorldID](bool bMounted, const FString& MountedWorldID)
-								{
-									if (bMounted)
-									{
-										UGameInstance* GI2 = UGameplayStatics::GetGameInstance(this);
-										if (GI2)
-										{
-											UUWLevelLoader* Loader2 = GI2->GetSubsystem<UUWLevelLoader>();
-											if (Loader2)
-											{
-												Loader2->LoadLevel(WorldID);
-											}
-										}
-									}
-									else
-									{
-										OnTravelFailed.Broadcast(this, Traveler, WorldID);
-									}
-								}));
-						}
-					}
-				}
-				else
-				{
-					OnTravelFailed.Broadcast(this, Traveler, WorldID);
-				}
-			}));
+		FUWLevelDownloadProgressDelegate ProgressCallback;
+		ProgressCallback.BindDynamic(this, &AUWWorldGate::OnDownloadProgress);
+
+		FUWLevelDownloadCompleteDelegate CompleteCallback;
+		CompleteCallback.BindDynamic(this, &AUWWorldGate::OnDownloadComplete);
+
+		LevelService->DownloadLevel(WorldID, ProgressCallback, CompleteCallback);
 		return;
 	}
 
@@ -314,41 +250,25 @@ void AUWWorldGate::ExecuteWorldTravel_Implementation(AActor* Traveler, const FSt
 	if (LevelService && LevelLoader && LevelService->IsLevelCached(WorldID))
 	{
 		FString CachedPath = LevelService->GetCachedLevelPath(WorldID);
-		LevelLoader->MountLevel(CachedPath, FUWLevelMountDelegate::CreateLambda(
-			[this, Traveler, WorldID](bool bMounted, const FString& MountedWorldID)
-			{
-				if (bMounted)
-				{
-					UGameInstance* GI = UGameplayStatics::GetGameInstance(this);
-					if (GI)
-					{
-						UUWLevelLoader* Loader = GI->GetSubsystem<UUWLevelLoader>();
-						if (Loader)
-						{
-							Loader->LoadLevel(WorldID);
-						}
-					}
-				}
-				else
-				{
-					OnTravelFailed.Broadcast(this, Traveler, WorldID);
-				}
-			}));
+
+		FUWLevelMountDelegate MountCallback;
+		MountCallback.BindDynamic(this, &AUWWorldGate::OnMountComplete);
+		LevelLoader->MountLevel(CachedPath, MountCallback);
 		return;
 	}
 
 	// Fallback: treat as server address for non-user-created worlds
-	if (APlayerController* PC = Cast<APlayerController>(Cast<APawn>(Traveler)->GetController()))
+	APawn* TravelerPawn = Cast<APawn>(Traveler);
+	if (TravelerPawn)
 	{
-		// Build travel URL
-		FString TravelURL = WorldID;
+		if (APlayerController* PC = Cast<APlayerController>(TravelerPawn->GetController()))
+		{
+			FString TravelURL = WorldID;
+			TravelURL += TEXT("?game=NALWorlds");
 
-		// Add options
-		TravelURL += TEXT("?game=NALWorlds");
-
-		PC->ClientTravel(TravelURL, ETravelType::TRAVEL_Absolute);
-
-		UE_LOG(LogUEWorldsGameplay, Log, TEXT("WorldGate %s: Traveling to world %s"), *GetName(), *WorldID);
+			PC->ClientTravel(TravelURL, ETravelType::TRAVEL_Absolute);
+			UE_LOG(LogUEWorldsGameplay, Log, TEXT("WorldGate %s: Traveling to world %s"), *GetName(), *WorldID);
+		}
 	}
 }
 
@@ -369,9 +289,85 @@ void AUWWorldGate::OnWorldInfoReceived(const FUWWorldInfo& WorldInfo)
 void AUWWorldGate::UpdateDisplay()
 {
 	// TODO: Update 3D UI/hologram display with world info
-	// This would typically involve:
-	// - Updating text components with world name, description
-	// - Showing player count
-	// - Displaying preview image
-	// - Showing status indicator
+}
+
+// ========== Dynamic delegate callbacks ==========
+
+void AUWWorldGate::OnFeaturedSearchComplete(bool bSuccess, const FUWLevelSearchResult& Result)
+{
+	if (bSuccess && Result.Worlds.Num() > 0)
+	{
+		OnWorldInfoReceived(Result.Worlds[0]);
+	}
+	else
+	{
+		FUWWorldInfo Info;
+		Info.WorldID = TEXT("featured");
+		Info.WorldName = NSLOCTEXT("UWWorldGate", "NoFeatured", "No Featured World");
+		Info.Status = EUWWorldStatus::Offline;
+		OnWorldInfoReceived(Info);
+	}
+}
+
+void AUWWorldGate::OnWorldInfoFetchComplete(bool bSuccess, const FUWWorldInfo& Info)
+{
+	if (bSuccess)
+	{
+		OnWorldInfoReceived(Info);
+	}
+	else
+	{
+		FUWWorldInfo PlaceholderInfo;
+		PlaceholderInfo.WorldID = PendingWorldID;
+		PlaceholderInfo.WorldName = FText::FromString(FString::Printf(TEXT("World %s"), *PendingWorldID));
+		PlaceholderInfo.Status = EUWWorldStatus::Unknown;
+		OnWorldInfoReceived(PlaceholderInfo);
+	}
+}
+
+void AUWWorldGate::OnDownloadProgress(const FUWLevelDownloadProgress& Progress)
+{
+	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("WorldGate %s: Download progress %.1f%%"), *GetName(), Progress.Progress * 100.0f);
+}
+
+void AUWWorldGate::OnDownloadComplete(bool bSuccess, const FString& LocalPath)
+{
+	if (bSuccess)
+	{
+		UGameInstance* GI = UGameplayStatics::GetGameInstance(this);
+		if (GI)
+		{
+			UUWLevelLoader* Loader = GI->GetSubsystem<UUWLevelLoader>();
+			if (Loader)
+			{
+				FUWLevelMountDelegate MountCallback;
+				MountCallback.BindDynamic(this, &AUWWorldGate::OnMountComplete);
+				Loader->MountLevel(LocalPath, MountCallback);
+				return;
+			}
+		}
+	}
+
+	AActor* Traveler = PendingTraveler.Get();
+	OnTravelFailed.Broadcast(this, Traveler, PendingWorldID);
+}
+
+void AUWWorldGate::OnMountComplete(bool bMounted, const FString& MountedWorldID)
+{
+	if (bMounted)
+	{
+		UGameInstance* GI = UGameplayStatics::GetGameInstance(this);
+		if (GI)
+		{
+			UUWLevelLoader* Loader = GI->GetSubsystem<UUWLevelLoader>();
+			if (Loader)
+			{
+				Loader->LoadLevel(PendingWorldID);
+				return;
+			}
+		}
+	}
+
+	AActor* Traveler = PendingTraveler.Get();
+	OnTravelFailed.Broadcast(this, Traveler, PendingWorldID);
 }

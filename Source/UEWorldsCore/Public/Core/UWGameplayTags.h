@@ -4,67 +4,69 @@
 
 #include "NativeGameplayTags.h"
 
+// UE_DECLARE_GAMEPLAY_TAG_EXTERN does not include module API macro,
+// which breaks cross-module linking on Windows. Use explicit declarations.
 namespace UWTags
 {
     // Character Life States (replaces EUWDeathState)
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Character_Alive);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Character_Dying);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Character_Dead);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Character_Respawning);
+    extern UEWORLDSCORE_API FNativeGameplayTag State_Character_Alive;
+    extern UEWORLDSCORE_API FNativeGameplayTag State_Character_Dying;
+    extern UEWORLDSCORE_API FNativeGameplayTag State_Character_Dead;
+    extern UEWORLDSCORE_API FNativeGameplayTag State_Character_Respawning;
 
     // Primitive States (replaces EUWPrimitiveState)
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Primitive_Inactive);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Primitive_Active);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Primitive_Disabled);
+    extern UEWORLDSCORE_API FNativeGameplayTag State_Primitive_Inactive;
+    extern UEWORLDSCORE_API FNativeGameplayTag State_Primitive_Active;
+    extern UEWORLDSCORE_API FNativeGameplayTag State_Primitive_Disabled;
 
     // Score Event Types (replaces EUWScoreEvent)
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Kill);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Assist);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Death);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Suicide);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Teamkill);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Headshot);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_MultiKill);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_KillStreak);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_FirstBlood);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_ObjectiveCapture);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_ObjectiveDefend);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_FlagCapture);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_FlagReturn);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Objective);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Score_Custom);
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_Kill;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_Assist;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_Death;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_Suicide;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_Teamkill;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_Headshot;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_MultiKill;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_KillStreak;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_FirstBlood;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_ObjectiveCapture;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_ObjectiveDefend;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_FlagCapture;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_FlagReturn;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_Objective;
+    extern UEWORLDSCORE_API FNativeGameplayTag Score_Custom;
 
     // Score Context Tags (for ContextTags on FUWScoreEventData)
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Context_Kill_Headshot);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Context_Kill_Teamkill);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Context_Kill_FirstBlood);
+    extern UEWORLDSCORE_API FNativeGameplayTag Context_Kill_Headshot;
+    extern UEWORLDSCORE_API FNativeGameplayTag Context_Kill_Teamkill;
+    extern UEWORLDSCORE_API FNativeGameplayTag Context_Kill_FirstBlood;
 
     // Equipment Slots (replaces EUWEquipmentSlot)
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_MainHand);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_OffHand);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_TwoHanded);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_Head);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_Chest);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_Hands);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_Legs);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_Feet);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_Accessory1);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_Accessory2);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Slot_Back);
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_MainHand;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_OffHand;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_TwoHanded;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_Head;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_Chest;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_Hands;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_Legs;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_Feet;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_Accessory1;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_Accessory2;
+    extern UEWORLDSCORE_API FNativeGameplayTag Slot_Back;
 
     // Damage Types
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Physical);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Fire);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Poison);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Fall);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Environment);
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Physical;
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Fire;
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Poison;
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Fall;
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Environment;
 
     // Modifier Operations
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Modifier_Op_Additive);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Modifier_Op_Multiplicative);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Modifier_Op_Override);
+    extern UEWORLDSCORE_API FNativeGameplayTag Modifier_Op_Additive;
+    extern UEWORLDSCORE_API FNativeGameplayTag Modifier_Op_Multiplicative;
+    extern UEWORLDSCORE_API FNativeGameplayTag Modifier_Op_Override;
 
     // Team IDs
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Team_None);
-    UE_DECLARE_GAMEPLAY_TAG_EXTERN(Team_Spectator);
+    extern UEWORLDSCORE_API FNativeGameplayTag Team_None;
+    extern UEWORLDSCORE_API FNativeGameplayTag Team_Spectator;
 }

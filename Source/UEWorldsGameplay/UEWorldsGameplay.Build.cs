@@ -36,7 +36,9 @@ public class UEWorldsGameplay : ModuleRules
 			"SlateCore",
 			"UMG",  // For nameplate widgets
 			"LevelSequence",  // For UWCinematicTrigger
+			"MovieScene",  // For UMovieSceneSequencePlayer
 			"GeometryCollectionEngine",  // For UWDestructibleObject
+			"CoreOnline",  // For FUniqueNetIdWrapper
 			"OnlineSubsystem",
 			"OnlineSubsystemUtils"
 		});

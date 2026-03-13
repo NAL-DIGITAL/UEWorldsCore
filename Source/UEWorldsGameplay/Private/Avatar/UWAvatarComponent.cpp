@@ -354,7 +354,7 @@ void UUWAvatarComponent::ApplyFaceCustomization()
 	// Apply face morph targets
 	for (const auto& Pair : Face.MorphTargets)
 	{
-		MasterMeshComponent->SetMorphTarget(Pair.Key, Pair.Value);
+		MasterMeshComponent->SetMorphTarget(Pair.Name, Pair.Value);
 	}
 
 	// Apply face colors through material parameters
@@ -519,7 +519,7 @@ void UUWAvatarComponent::UpdateSlotMaterial(EUWAvatarSlot Slot, const FUWEquippe
 				// Apply custom parameters
 				for (const auto& Pair : EquippedItem.CustomParameters)
 				{
-					DynMaterial->SetScalarParameterValue(Pair.Key, Pair.Value);
+					DynMaterial->SetScalarParameterValue(Pair.Name, Pair.Value);
 				}
 
 				(*MeshComp)->SetMaterial(0, DynMaterial);

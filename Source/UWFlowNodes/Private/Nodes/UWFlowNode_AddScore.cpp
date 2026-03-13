@@ -45,7 +45,7 @@ void UUWFlowNode_AddScore::ExecuteInput(const FName& PinName)
 
 	// Team score — UUWTeamSubsystem is being created in parallel — resolve at runtime
 	UWorldSubsystem* TeamSubsystem = nullptr;
-	for (auto It = World->GetSubsystemArray<UWorldSubsystem>().CreateConstIterator(); It; ++It)
+	for (auto It = World->GetSubsystemArrayCopy<UWorldSubsystem>().CreateConstIterator(); It; ++It)
 	{
 		if ((*It)->GetClass()->GetName().Contains(TEXT("UWTeamSubsystem")))
 		{

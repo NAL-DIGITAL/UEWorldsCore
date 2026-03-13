@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "GAS/UWAttributeSet.h"
+#include "GameplayEffectExtension.h"
 #include "Net/UnrealNetwork.h"
 #include "Character/UWCharacter.h"
 

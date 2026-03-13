@@ -8,6 +8,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Camera/CameraComponent.h"
 #include "Net/UnrealNetwork.h"
 
@@ -355,7 +356,7 @@ void UUWNameplateComponent::ApplyLocalSettings()
 	// This affects how we show OTHER player's nameplates
 }
 
-UUWNameplateWidget* UUWNameplateComponent::GetNameplateWidget() const
+UUserWidget* UUWNameplateComponent::GetNameplateWidget() const
 {
 	if (WidgetComponent)
 	{
@@ -398,7 +399,7 @@ void UUWNameplateComponent::CreateWidgetComponent()
 
 void UUWNameplateComponent::UpdateWidget()
 {
-	if (UUWNameplateWidget* Widget = GetNameplateWidget())
+	if (UUWNameplateWidget* Widget = Cast<UUWNameplateWidget>(GetNameplateWidget()))
 	{
 		Widget->UpdateNameplateData(NameplateData);
 		Widget->SetDisplayMode(GetCurrentDisplayMode());

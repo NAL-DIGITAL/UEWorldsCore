@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
-#include "UWWorldGate.h"
+#include "Metaverse/UWMetaverseTypes.h"
 #include "UWLevelService.generated.h"
 
 class UVaRestRequestJSON;

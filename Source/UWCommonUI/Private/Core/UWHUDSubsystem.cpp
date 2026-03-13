@@ -1,5 +1,6 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 #include "Core/UWHUDSubsystem.h"
+#include "Blueprint/UserWidget.h"
 
 void UUWHUDSubsystem::RegisterHUDWidget(FGameplayTag SlotTag, TSubclassOf<UUserWidget> WidgetClass)
 {

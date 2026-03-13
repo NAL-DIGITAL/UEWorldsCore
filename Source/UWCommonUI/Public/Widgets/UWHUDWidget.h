@@ -6,6 +6,7 @@
 #include "CommonActivatableWidget.h"
 #include "CommonUserWidget.h"
 #include "Character/UWCharacterTypes.h"
+#include "Types/UWDamageTypes.h"
 #include "UWHUDWidget.generated.h"
 
 class AUWCharacter;
@@ -50,7 +51,7 @@ protected:
 
 	// Called when character dies
 	UFUNCTION(BlueprintNativeEvent, Category = "UW|HUD")
-	void OnCharacterDeath(AActor* Killer);
+	void OnCharacterDeath(const FUWDeathContext& DeathContext);
 
 	// Called every tick for continuous updates (e.g., stamina regen)
 	UFUNCTION(BlueprintNativeEvent, Category = "UW|HUD")
@@ -62,7 +63,7 @@ protected:
 
 	// Handle death
 	UFUNCTION()
-	void HandleDeath(AUWCharacter* Character, AActor* Killer);
+	void HandleDeath(AUWCharacter* Character, const FUWDeathContext& DeathContext);
 
 private:
 	UPROPERTY()

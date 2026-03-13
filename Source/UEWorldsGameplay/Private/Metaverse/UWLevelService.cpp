@@ -220,15 +220,8 @@ void UUWLevelService::UploadLevel(const FUWLevelUploadParams& Params, const FUWL
 	Body->SetNumberField(TEXT("required_level"), Params.WorldInfo.RequiredLevel);
 	Body->SetBoolField(TEXT("featured"), Params.WorldInfo.bFeatured);
 
-	// Tags as array - use VaRest JSON values
-	TArray<UVaRestJsonValue*> TagsArray;
-	for (const FString& Tag : Params.WorldInfo.Tags)
-	{
-		UVaRestJsonValue* TagValue = NewObject<UVaRestJsonValue>();
-		TagValue->SetStringValue(Tag);
-		TagsArray.Add(TagValue);
-	}
-	Body->SetArrayField(TEXT("tags"), TagsArray);
+	// Tags as string array
+	Body->SetStringArrayField(TEXT("tags"), Params.WorldInfo.Tags);
 
 	Request->SetRequestObject(Body);
 
@@ -309,15 +302,8 @@ void UUWLevelService::UpdateLevelInfo(const FString& WorldID, const FUWWorldInfo
 	Body->SetNumberField(TEXT("required_level"), NewInfo.RequiredLevel);
 	Body->SetBoolField(TEXT("featured"), NewInfo.bFeatured);
 
-	// Tags as array
-	TArray<UVaRestJsonValue*> TagsArray;
-	for (const FString& Tag : NewInfo.Tags)
-	{
-		UVaRestJsonValue* TagValue = NewObject<UVaRestJsonValue>();
-		TagValue->SetStringValue(Tag);
-		TagsArray.Add(TagValue);
-	}
-	Body->SetArrayField(TEXT("tags"), TagsArray);
+	// Tags as string array
+	Body->SetStringArrayField(TEXT("tags"), NewInfo.Tags);
 
 	Request->SetRequestObject(Body);
 
@@ -432,14 +418,14 @@ void UUWLevelService::StartDownloadAfterInfoFetch(bool bSuccess, const FUWWorldI
 
 	(*DownloadPtr)->HttpRequest = HttpRequest;
 
-	HttpRequest->OnRequestProgress().BindLambda([this, WorldID](FHttpRequestPtr Request, int32 BytesSent, int32 BytesReceived)
+	HttpRequest->OnRequestProgress64().BindLambda([this, WorldID](FHttpRequestPtr Request, uint64 BytesSent, uint64 BytesReceived)
 	{
 		int64 TotalSize = 0;
 		if (Request->GetResponse().IsValid())
 		{
 			TotalSize = Request->GetResponse()->GetContentLength();
 		}
-		HandleDownloadProgress(WorldID, BytesReceived, TotalSize);
+		HandleDownloadProgress(WorldID, static_cast<int64>(BytesReceived), TotalSize);
 	});
 
 	HttpRequest->OnProcessRequestComplete().BindLambda([this, WorldID](FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)

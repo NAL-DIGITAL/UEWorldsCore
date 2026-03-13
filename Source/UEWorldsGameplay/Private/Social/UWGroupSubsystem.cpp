@@ -219,9 +219,9 @@ EUWGroupRole UUWGroupSubsystem::GetMyRoleInGroup(const FString& GroupID) const
 
 TArray<FUWGroupMember> UUWGroupSubsystem::GetGroupMembers(const FString& GroupID) const
 {
-	if (const TArray<FUWGroupMember>* Members = GroupMembersCache.Find(GroupID))
+	if (const FUWGroupMemberArray* MemberArray = GroupMembersCache.Find(GroupID))
 	{
-		return *Members;
+		return MemberArray->Members;
 	}
 	return TArray<FUWGroupMember>();
 }
@@ -545,9 +545,9 @@ bool UUWGroupSubsystem::IsGoingToEvent(const FString& EventID) const
 
 TArray<FUWEventRSVP> UUWGroupSubsystem::GetEventAttendees(const FString& EventID) const
 {
-	if (const TArray<FUWEventRSVP>* Attendees = EventAttendeesCache.Find(EventID))
+	if (const FUWEventRSVPArray* RSVPArray = EventAttendeesCache.Find(EventID))
 	{
-		return *Attendees;
+		return RSVPArray->RSVPs;
 	}
 	return TArray<FUWEventRSVP>();
 }

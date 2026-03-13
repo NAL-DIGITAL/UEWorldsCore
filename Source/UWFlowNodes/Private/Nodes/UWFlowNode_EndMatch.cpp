@@ -2,10 +2,8 @@
 
 #include "Nodes/UWFlowNode_EndMatch.h"
 #include "Engine/World.h"
+#include "Network/UWMatchFlowSubsystem.h"
 #include "UWFlowNodes.h"
-
-// Forward-declared subsystem — include when available
-// #include "Match/UWMatchFlowSubsystem.h"
 
 UUWFlowNode_EndMatch::UUWFlowNode_EndMatch(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -27,36 +25,15 @@ void UUWFlowNode_EndMatch::ExecuteInput(const FName& PinName)
 		return;
 	}
 
-	// UUWMatchFlowSubsystem is being created in parallel — resolve at runtime
-	UWorldSubsystem* MatchSubsystem = nullptr;
-	for (auto It = World->GetSubsystemArray<UWorldSubsystem>().CreateConstIterator(); It; ++It)
-	{
-		if ((*It)->GetClass()->GetName().Contains(TEXT("UWMatchFlowSubsystem")))
-		{
-			MatchSubsystem = *It;
-			break;
-		}
-	}
-
+	UUWMatchFlowSubsystem* MatchSubsystem = World->GetSubsystem<UUWMatchFlowSubsystem>();
 	if (!MatchSubsystem)
 	{
-		UE_LOG(LogUWFlowNodes, Warning, TEXT("EndMatch: UWMatchFlowSubsystem not found — subsystem may not be created yet"));
+		UE_LOG(LogUWFlowNodes, Warning, TEXT("EndMatch: UWMatchFlowSubsystem not found"));
 		TriggerOutput(TEXT("Ended"), true);
 		return;
 	}
 
-	// Call TransitionTo(EUWMatchPhase::PostMatch) via reflection
-	UFunction* TransitionFunc = MatchSubsystem->FindFunction(FName("TransitionTo"));
-	if (TransitionFunc)
-	{
-		// EUWMatchPhase::PostMatch is expected to be value 2
-		uint8 PostMatchPhase = 2;
-		MatchSubsystem->ProcessEvent(TransitionFunc, &PostMatchPhase);
-	}
-	else
-	{
-		UE_LOG(LogUWFlowNodes, Warning, TEXT("EndMatch: TransitionTo function not found on subsystem"));
-	}
+	MatchSubsystem->TransitionTo(EUWMatchPhase::PostMatch);
 
 	TriggerOutput(TEXT("Ended"), true);
 }

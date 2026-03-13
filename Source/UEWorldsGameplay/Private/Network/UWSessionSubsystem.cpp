@@ -4,6 +4,7 @@
 #include "Online.h"
 #include "OnlineSubsystem.h"
 #include "OnlineSessionSettings.h"
+#include "Online/OnlineSessionNames.h"
 
 void UUWSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -146,7 +147,7 @@ void UUWSessionSubsystem::FindSessions(int32 MaxResults, bool bIsLAN)
 	SessionSearch = MakeShared<FOnlineSessionSearch>();
 	SessionSearch->MaxSearchResults = FMath::Max(MaxResults, 1);
 	SessionSearch->bIsLanQuery = bIsLAN;
-	SessionSearch->QuerySettings.Set(SEARCH_PRESENCE, true, EOnlineComparisonOp::Equals);
+	// Presence-based filtering is handled by bUsesPresence on session settings; no query param needed in UE 5.7+
 
 	SessionInterface->FindSessions(0, SessionSearch.ToSharedRef());
 }

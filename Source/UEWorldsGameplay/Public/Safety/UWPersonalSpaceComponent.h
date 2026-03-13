@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Moderation/UWModerationTypes.h"
 #include "UWPersonalSpaceComponent.generated.h"
 
 class USphereComponent;
@@ -55,7 +56,7 @@ struct UEWORLDSGAMEPLAY_API FUWPersonalSpaceSettings
 
 	// Minimum trust rank not affected (if Target == NonTrusted)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PersonalSpace")
-	FName MinTrustRank = FName("Known User");
+	EUWTrustRank MinTrustRank = EUWTrustRank::Known;
 
 	// Show visual indicator
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PersonalSpace")
@@ -287,7 +288,7 @@ protected:
 	bool IsPlayerFriend(const FString& PlayerID) const;
 
 	// Get player trust rank
-	FName GetPlayerTrustRank(const FString& PlayerID) const;
+	EUWTrustRank GetPlayerTrustRank(const FString& PlayerID) const;
 
 	// Trigger overlap callbacks
 	UFUNCTION()

@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "UObject/NoExportTypes.h"
-#include "UWWorldGate.h"
+#include "Metaverse/UWMetaverseTypes.h"
 #include "UWLevelPackager.generated.h"
 
 UENUM(BlueprintType)

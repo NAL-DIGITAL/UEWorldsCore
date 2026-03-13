@@ -2,6 +2,7 @@
 
 #include "Widgets/UWHUDWidget.h"
 #include "Character/UWCharacter.h"
+#include "Types/UWDamageTypes.h"
 #include "UWCommonUI.h"
 
 // ========== UUWHUDWidget ==========
@@ -80,7 +81,7 @@ void UUWHUDWidget::OnMetricChanged_Implementation(const FUWMetricChangeInfo& Cha
 	// Blueprint should override
 }
 
-void UUWHUDWidget::OnCharacterDeath_Implementation(AActor* Killer)
+void UUWHUDWidget::OnCharacterDeath_Implementation(const FUWDeathContext& DeathContext)
 {
 	// Blueprint should override
 }
@@ -95,9 +96,9 @@ void UUWHUDWidget::HandleMetricChanged(AUWCharacter* Character, const FUWMetricC
 	OnMetricChanged(ChangeInfo);
 }
 
-void UUWHUDWidget::HandleDeath(AUWCharacter* Character, AActor* Killer)
+void UUWHUDWidget::HandleDeath(AUWCharacter* Character, const FUWDeathContext& DeathContext)
 {
-	OnCharacterDeath(Killer);
+	OnCharacterDeath(DeathContext);
 }
 
 // ========== UUWMetricBarWidget ==========

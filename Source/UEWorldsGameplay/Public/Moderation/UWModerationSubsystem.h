@@ -10,7 +10,7 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnTrustRankChanged, EUWTrustRank, NewRank);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnReportSubmitted, const FString&, ReportID);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPunishmentReceived, const FUWPunishment&, Punishment);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerKicked, const FString&, Reason);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWModerationPlayerKicked, const FString&, Reason);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPlayerTrustChanged, const FString&, PlayerID, EUWTrustRank, NewRank);
 
 /**
@@ -179,7 +179,7 @@ public:
 	FOnPunishmentReceived OnPunishmentReceived;
 
 	UPROPERTY(BlueprintAssignable, Category = "Moderation|Events")
-	FOnPlayerKicked OnPlayerKicked;
+	FUWModerationPlayerKicked OnPlayerKicked;
 
 	UPROPERTY(BlueprintAssignable, Category = "Moderation|Events")
 	FOnPlayerTrustChanged OnPlayerTrustChanged;

@@ -4,72 +4,10 @@
 
 #include "CoreMinimal.h"
 #include "Primitives/UWPrimitive.h"
+#include "Metaverse/UWMetaverseTypes.h"
+#include "Metaverse/UWLevelService.h"
+#include "Metaverse/UWLevelLoader.h"
 #include "UWWorldGate.generated.h"
-
-UENUM(BlueprintType)
-enum class EUWWorldStatus : uint8
-{
-	Unknown,
-	Online,
-	Offline,
-	Maintenance,
-	Full,
-	Private
-};
-
-USTRUCT(BlueprintType)
-struct FUWWorldInfo
-{
-	GENERATED_BODY()
-
-	/** Unique world identifier */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FString WorldID;
-
-	/** Display name */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FText WorldName;
-
-	/** Description */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FText Description;
-
-	/** World creator/owner */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FString OwnerID;
-
-	/** Current player count */
-	UPROPERTY(BlueprintReadOnly)
-	int32 PlayerCount = 0;
-
-	/** Maximum players */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	int32 MaxPlayers = 100;
-
-	/** World status */
-	UPROPERTY(BlueprintReadOnly)
-	EUWWorldStatus Status = EUWWorldStatus::Unknown;
-
-	/** World tags (for search/filter) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	TArray<FString> Tags;
-
-	/** Preview image URL or asset */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FString PreviewImageURL;
-
-	/** World version */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FString Version;
-
-	/** Is this a featured world */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	bool bFeatured = false;
-
-	/** Minimum required level */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	int32 RequiredLevel = 0;
-};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWWorldGateInfoDelegate, AUWWorldGate*, Gate, const FUWWorldInfo&, WorldInfo);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWWorldGateTravelDelegate, AUWWorldGate*, Gate, AActor*, Traveler, const FString&, WorldID);
@@ -231,9 +169,30 @@ private:
 	/** Is currently fetching info */
 	bool bIsFetching = false;
 
+	/** Pending travel state */
+	TWeakObjectPtr<AActor> PendingTraveler;
+	FString PendingWorldID;
+
 	/** Update display based on world info */
 	void UpdateDisplay();
 
 	/** Handle world info received from service */
 	void OnWorldInfoReceived(const FUWWorldInfo& WorldInfo);
+
+	// ========== Dynamic delegate callbacks ==========
+
+	UFUNCTION()
+	void OnFeaturedSearchComplete(bool bSuccess, const FUWLevelSearchResult& Result);
+
+	UFUNCTION()
+	void OnWorldInfoFetchComplete(bool bSuccess, const FUWWorldInfo& Info);
+
+	UFUNCTION()
+	void OnDownloadProgress(const FUWLevelDownloadProgress& Progress);
+
+	UFUNCTION()
+	void OnDownloadComplete(bool bSuccess, const FString& LocalPath);
+
+	UFUNCTION()
+	void OnMountComplete(bool bMounted, const FString& MountedWorldID);
 };
