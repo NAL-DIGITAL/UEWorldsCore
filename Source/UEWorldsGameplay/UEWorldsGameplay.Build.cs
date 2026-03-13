@@ -13,7 +13,9 @@ public class UEWorldsGameplay : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"GameplayAbilities",
 			"GameplayTags",
+			"GameplayTasks",
 			"UEWorldsCore",
 			"ALS",  // For AAlsCharacter base class
 			"VaRest",  // For HTTP API requests
