@@ -76,6 +76,7 @@ void AUWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(AUWCharacter, Stamina);
 	DOREPLIFETIME(AUWCharacter, DeathState);
 	DOREPLIFETIME(AUWCharacter, CustomMetrics);
+	DOREPLIFETIME_CONDITION(AUWCharacter, ActiveModifiers, COND_OwnerOnly);
 }
 
 // ========== Metrics ==========
@@ -515,6 +516,11 @@ void AUWCharacter::OnRep_DeathState()
 void AUWCharacter::OnRep_CustomMetrics()
 {
 	OnCustomMetricsReplicated.Broadcast();
+}
+
+void AUWCharacter::OnRep_ActiveModifiers()
+{
+	OnActiveModifiersReplicated.Broadcast();
 }
 
 // ========== Subsystem ==========

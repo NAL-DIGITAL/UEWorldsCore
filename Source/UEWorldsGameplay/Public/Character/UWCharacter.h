@@ -13,6 +13,7 @@ class AUWInteraction;
 class UUWSubsystem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWCustomMetricsReplicatedDelegate);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWActiveModifiersReplicatedDelegate);
 
 /**
  * UWCharacter - Base character class for UE Worlds.
@@ -119,7 +120,7 @@ public:
 	// ========== Modifiers ==========
 
 	/** Currently active modifiers */
-	UPROPERTY(BlueprintReadOnly, Category = "UW Character|Modifiers")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_ActiveModifiers, Category = "UW Character|Modifiers")
 	TArray<FUWActiveModifier> ActiveModifiers;
 
 	/** Apply a modifier */
@@ -194,6 +195,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
 	FUWCustomMetricsReplicatedDelegate OnCustomMetricsReplicated;
 
+	/** Called when ActiveModifiers array replicates to clients */
+	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
+	FUWActiveModifiersReplicatedDelegate OnActiveModifiersReplicated;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -230,6 +235,9 @@ protected:
 
 	UFUNCTION()
 	void OnRep_CustomMetrics();
+
+	UFUNCTION()
+	void OnRep_ActiveModifiers();
 
 	// ========== Internal ==========
 
