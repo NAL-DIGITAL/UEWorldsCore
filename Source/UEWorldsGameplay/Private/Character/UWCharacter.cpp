@@ -3,6 +3,7 @@
 #include "Character/UWCharacter.h"
 #include "Net/UnrealNetwork.h"
 #include "Core/UWSubsystem.h"
+#include "Core/UWGameplayTags.h"
 #include "Primitives/UWInteraction.h"
 #include "UEWorldsGameplay.h"
 #include "Kismet/GameplayStatics.h"
@@ -28,6 +29,9 @@ AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	Stamina.RegenRate = 10.0f;
 	Stamina.RegenDelay = 1.0f;
 	Stamina.bReplicated = true;
+
+	// Default life state
+	CharacterLifeState = UWTags::State_Character_Alive;
 }
 
 void AUWCharacter::GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const
@@ -59,7 +63,7 @@ void AUWCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (DeathState == EUWDeathState::Alive)
+	if (IsAlive())
 	{
 		UpdateMetricRegeneration(DeltaTime);
 		UpdateModifiers(DeltaTime);
@@ -74,7 +78,7 @@ void AUWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(AUWCharacter, CharacterDisplayName);
 	DOREPLIFETIME(AUWCharacter, Health);
 	DOREPLIFETIME(AUWCharacter, Stamina);
-	DOREPLIFETIME(AUWCharacter, DeathState);
+	DOREPLIFETIME(AUWCharacter, CharacterLifeState);
 	DOREPLIFETIME(AUWCharacter, CustomMetrics);
 	DOREPLIFETIME_CONDITION(AUWCharacter, ActiveModifiers, COND_OwnerOnly);
 }
@@ -117,13 +121,13 @@ void AUWCharacter::ModifyMetric(FName MetricName, float Delta, AActor* Causer, b
 	}
 
 	// Reject health modifications on dead characters
-	if (MetricName == FName("Health") && DeathState == EUWDeathState::Dead)
+	if (MetricName == FName("Health") && IsDead())
 	{
 		return;
 	}
 
 	// Reject damage on dying characters (allow heals during Dying for "second wind" mechanics)
-	if (bIsDamage && DeathState == EUWDeathState::Dying)
+	if (bIsDamage && IsDying())
 	{
 		return;
 	}
@@ -172,7 +176,7 @@ void AUWCharacter::Internal_ModifyMetric(FUWCharacterMetric& Metric, float Delta
 			*GetName(), *Metric.MetricName.ToString(), OldValue, Metric.CurrentValue, Delta);
 
 		// Check for death
-		if (Metric.MetricName == Health.MetricName && Metric.IsEmpty() && DeathState == EUWDeathState::Alive)
+		if (Metric.MetricName == Health.MetricName && Metric.IsEmpty() && IsAlive())
 		{
 			HandleDeath(Causer);
 		}
@@ -250,7 +254,7 @@ void AUWCharacter::Kill(AActor* Killer)
 {
 	if (!HasAuthority()) return;  // Kill is server-only, no client RPC
 
-	if (DeathState != EUWDeathState::Alive)
+	if (!IsAlive())
 	{
 		return;
 	}
@@ -261,7 +265,7 @@ void AUWCharacter::Kill(AActor* Killer)
 
 void AUWCharacter::HandleDeath(AActor* Killer)
 {
-	DeathState = EUWDeathState::Dying;
+	CharacterLifeState = UWTags::State_Character_Dying;
 
 	// Start ragdoll via ALS
 	StartRagdolling();
@@ -276,9 +280,9 @@ void AUWCharacter::HandleDeath(AActor* Killer)
 	FTimerHandle DyingTimerHandle;
 	GetWorld()->GetTimerManager().SetTimer(DyingTimerHandle, [this]()
 	{
-		if (DeathState == EUWDeathState::Dying)
+		if (IsDying())
 		{
-			DeathState = EUWDeathState::Dead;
+			CharacterLifeState = UWTags::State_Character_Dead;
 
 			// Auto respawn if configured
 			if (RespawnDelay >= 0.0f)
@@ -292,12 +296,12 @@ void AUWCharacter::HandleDeath(AActor* Killer)
 
 void AUWCharacter::StartRespawn()
 {
-	if (DeathState != EUWDeathState::Dead)
+	if (!IsDead())
 	{
 		return;
 	}
 
-	DeathState = EUWDeathState::Respawning;
+	CharacterLifeState = UWTags::State_Character_Respawning;
 
 	// Stop ragdoll
 	StopRagdolling();
@@ -307,7 +311,7 @@ void AUWCharacter::StartRespawn()
 
 void AUWCharacter::FinishRespawn()
 {
-	if (DeathState != EUWDeathState::Respawning)
+	if (CharacterLifeState != UWTags::State_Character_Respawning)
 	{
 		return;
 	}
@@ -326,7 +330,7 @@ void AUWCharacter::FinishRespawn()
 	ActiveModifiers.Empty();
 	RegenDelayTimers.Empty();
 
-	DeathState = EUWDeathState::Alive;
+	CharacterLifeState = UWTags::State_Character_Alive;
 
 	K2_OnRespawn();
 
@@ -462,8 +466,7 @@ void AUWCharacter::UpdateModifiers(float DeltaTime)
 
 bool AUWCharacter::CanInteract() const
 {
-	return DeathState == EUWDeathState::Alive &&
-		   InteractionCapability == EUWInteractionCapability::Full;
+	return IsAlive() && InteractionCapability == EUWInteractionCapability::Full;
 }
 
 bool AUWCharacter::TryInteract()
@@ -519,7 +522,7 @@ float AUWCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 {
 	const float ActualDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
-	if (ActualDamage > 0.0f && DeathState == EUWDeathState::Alive)
+	if (ActualDamage > 0.0f && IsAlive())
 	{
 		ModifyMetric(FName("Health"), -ActualDamage, DamageCauser, true);
 	}
@@ -539,16 +542,24 @@ void AUWCharacter::OnRep_Stamina()
 	// Stamina replicated
 }
 
-void AUWCharacter::OnRep_DeathState()
+void AUWCharacter::OnRep_CharacterLifeState()
 {
-	// Handle death state change on client
-	if (DeathState == EUWDeathState::Dead)
+	// Handle life state change on client
+	if (IsDead())
 	{
 		StartRagdolling();
 	}
-	else if (DeathState == EUWDeathState::Respawning)
+	else if (CharacterLifeState == UWTags::State_Character_Respawning)
 	{
 		StopRagdolling();
+	}
+}
+
+void AUWCharacter::SetCharacterLifeState(FGameplayTag NewState)
+{
+	if (HasAuthority())
+	{
+		CharacterLifeState = NewState;
 	}
 }
 

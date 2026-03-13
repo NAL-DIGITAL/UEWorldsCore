@@ -100,14 +100,15 @@ enum class EUWInteractionCapability : uint8
 
 /**
  * Character death state
+ * @deprecated Use FGameplayTag CharacterLifeState with UWTags::State_Character_* instead
  */
-UENUM(BlueprintType)
+UENUM(BlueprintType, meta=(DeprecatedNode, DeprecationMessage="Use FGameplayTag CharacterLifeState instead"))
 enum class EUWDeathState : uint8
 {
-	Alive,
-	Dying,
-	Dead,
-	Respawning
+	Alive       UMETA(Hidden),
+	Dying       UMETA(Hidden),
+	Dead        UMETA(Hidden),
+	Respawning  UMETA(Hidden)
 };
 
 /**

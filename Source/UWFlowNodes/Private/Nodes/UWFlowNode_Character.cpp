@@ -2,6 +2,7 @@
 
 #include "Nodes/UWFlowNode_Character.h"
 #include "Character/UWCharacter.h"
+#include "Core/UWGameplayTags.h"
 #include "UWFlowNodes.h"
 
 // ========== Base ==========
@@ -314,22 +315,25 @@ void UUWFlowNode_CheckDeathState::ExecuteInput(const FName& PinName)
 		return;
 	}
 
-	switch (Character->DeathState)
+	const FGameplayTag& LifeState = Character->CharacterLifeState;
+	if (Character->IsAlive())
 	{
-	case EUWDeathState::Alive:
 		TriggerOutput(TEXT("Alive"), true);
-		break;
-	case EUWDeathState::Dying:
+	}
+	else if (Character->IsDying())
+	{
 		TriggerOutput(TEXT("Dying"), true);
-		break;
-	case EUWDeathState::Dead:
+	}
+	else if (Character->IsDead())
+	{
 		TriggerOutput(TEXT("Dead"), true);
-		break;
-	case EUWDeathState::Respawning:
+	}
+	else if (LifeState == UWTags::State_Character_Respawning)
+	{
 		TriggerOutput(TEXT("Respawning"), true);
-		break;
-	default:
+	}
+	else
+	{
 		TriggerOutput(TEXT("NoCharacter"), true);
-		break;
 	}
 }

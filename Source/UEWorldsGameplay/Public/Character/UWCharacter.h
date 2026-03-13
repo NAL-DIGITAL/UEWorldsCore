@@ -6,6 +6,7 @@
 #include "AlsCharacter.h"
 #include "GameplayTagAssetInterface.h"
 #include "Character/UWCharacterTypes.h"
+#include "Core/UWGameplayTags.h"
 #include "UWCharacter.generated.h"
 
 class AUWPrimitive;
@@ -85,8 +86,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
 	float GetHealthPercent() const { return Health.GetPercent(); }
 
-	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
-	bool IsAlive() const { return DeathState == EUWDeathState::Alive; }
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW Character|State")
+	bool IsAlive() const { return CharacterLifeState == UWTags::State_Character_Alive || !CharacterLifeState.IsValid(); }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW Character|State")
+	bool IsDead() const { return CharacterLifeState == UWTags::State_Character_Dead; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW Character|State")
+	bool IsDying() const { return CharacterLifeState == UWTags::State_Character_Dying; }
+
+	UFUNCTION(BlueprintCallable, Category = "UW Character|State")
+	void SetCharacterLifeState(FGameplayTag NewState);
 
 	/** Shortcut for stamina */
 	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
@@ -97,9 +107,9 @@ public:
 
 	// ========== Death ==========
 
-	/** Current death state */
-	UPROPERTY(BlueprintReadOnly, Category = "UW Character|Death", ReplicatedUsing = OnRep_DeathState)
-	EUWDeathState DeathState = EUWDeathState::Alive;
+	/** Current character life state (replaces EUWDeathState) */
+	UPROPERTY(ReplicatedUsing = OnRep_CharacterLifeState, VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|State")
+	FGameplayTag CharacterLifeState;
 
 	/** Duration to remain in Dying state before transitioning to Dead (allows death animations/effects) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Death")
@@ -246,7 +256,7 @@ protected:
 	void OnRep_Stamina();
 
 	UFUNCTION()
-	void OnRep_DeathState();
+	void OnRep_CharacterLifeState();
 
 	UFUNCTION()
 	void OnRep_CustomMetrics();
