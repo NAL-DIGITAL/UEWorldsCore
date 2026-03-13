@@ -12,6 +12,8 @@ class AUWPrimitive;
 class AUWInteraction;
 class UUWSubsystem;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWCustomMetricsReplicatedDelegate);
+
 /**
  * UWCharacter - Base character class for UE Worlds.
  * Combines ALS locomotion with UW systems (metrics, modifiers, interactions).
@@ -52,7 +54,7 @@ public:
 	FUWCharacterMetric Stamina;
 
 	/** Additional custom metrics */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Metrics")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_CustomMetrics, Category = "UW Character|Metrics")
 	TArray<FUWCharacterMetric> CustomMetrics;
 
 	/** Get metric by name */
@@ -188,6 +190,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
 	FUWModifierDelegate OnModifierRemoved;
 
+	/** Called when CustomMetrics array replicates to clients */
+	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
+	FUWCustomMetricsReplicatedDelegate OnCustomMetricsReplicated;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -221,6 +227,9 @@ protected:
 
 	UFUNCTION()
 	void OnRep_DeathState();
+
+	UFUNCTION()
+	void OnRep_CustomMetrics();
 
 	// ========== Internal ==========
 

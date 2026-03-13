@@ -75,6 +75,7 @@ void AUWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(AUWCharacter, Health);
 	DOREPLIFETIME(AUWCharacter, Stamina);
 	DOREPLIFETIME(AUWCharacter, DeathState);
+	DOREPLIFETIME(AUWCharacter, CustomMetrics);
 }
 
 // ========== Metrics ==========
@@ -509,6 +510,11 @@ void AUWCharacter::OnRep_DeathState()
 	{
 		StopRagdolling();
 	}
+}
+
+void AUWCharacter::OnRep_CustomMetrics()
+{
+	OnCustomMetricsReplicated.Broadcast();
 }
 
 // ========== Subsystem ==========
