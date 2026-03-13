@@ -1,0 +1,16 @@
+# UE Build artifacts
+Binaries/
+Intermediate/
+DerivedDataCache/
+Saved/
+
+# IDE
+.vs/
+.vscode/
+*.sln
+*.suo
+*.vcxproj*
+
+# OS
+Thumbs.db
+.DS_Store

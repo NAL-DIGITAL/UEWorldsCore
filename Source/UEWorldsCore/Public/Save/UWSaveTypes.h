@@ -1,0 +1,327 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "UWSaveTypes.generated.h"
+
+class UUWItem;
+class UUWQuest;
+class UUWPrimitive;
+
+/**
+ * Saved character metric
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedMetric
+{
+	GENERATED_BODY()
+
+	/** Metric name */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FName MetricName;
+
+	/** Current value */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float CurrentValue = 0.0f;
+
+	/** Max value (may have been modified) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float MaxValue = 100.0f;
+};
+
+/**
+ * Saved item stack
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedItemStack
+{
+	GENERATED_BODY()
+
+	/** Item asset path */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FSoftObjectPath ItemPath;
+
+	/** Stack count */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 Count = 0;
+
+	/** Instance ID for non-stackable items */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FGuid InstanceID;
+
+	/** Current durability */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float Durability = -1.0f;
+
+	/** Custom data */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TMap<FName, float> CustomData;
+};
+
+/**
+ * Saved inventory slot
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedInventorySlot
+{
+	GENERATED_BODY()
+
+	/** Slot index */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 SlotIndex = -1;
+
+	/** Item stack */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FUWSavedItemStack ItemStack;
+
+	/** Is slot locked */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	bool bLocked = false;
+};
+
+/**
+ * Saved equipment entry
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedEquipment
+{
+	GENERATED_BODY()
+
+	/** Equipment slot (as uint8 for serialization) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	uint8 Slot = 0;
+
+	/** Equipped item */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FUWSavedItemStack ItemStack;
+};
+
+/**
+ * Saved inventory data
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedInventory
+{
+	GENERATED_BODY()
+
+	/** All inventory slots */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedInventorySlot> Slots;
+
+	/** Equipped items */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedEquipment> Equipment;
+
+	/** Current weight */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float CurrentWeight = 0.0f;
+};
+
+/**
+ * Saved objective progress
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedObjective
+{
+	GENERATED_BODY()
+
+	/** Objective ID */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FName ObjectiveID;
+
+	/** Current count */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 CurrentCount = 0;
+
+	/** Is completed */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	bool bCompleted = false;
+
+	/** Is failed */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	bool bFailed = false;
+
+	/** Is discovered */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	bool bDiscovered = true;
+
+	/** Time remaining */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float TimeRemaining = 0.0f;
+};
+
+/**
+ * Saved quest instance
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedQuest
+{
+	GENERATED_BODY()
+
+	/** Quest asset path */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FSoftObjectPath QuestPath;
+
+	/** Quest state (as uint8) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	uint8 State = 0;
+
+	/** Objective progress */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedObjective> Objectives;
+
+	/** Time elapsed since start */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float ElapsedTime = 0.0f;
+
+	/** Time remaining (for timed quests) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float TimeRemaining = 0.0f;
+
+	/** Current stage */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 CurrentStage = 0;
+};
+
+/**
+ * Saved quest data
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedQuestData
+{
+	GENERATED_BODY()
+
+	/** Active quests */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedQuest> ActiveQuests;
+
+	/** Completed quest paths */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FSoftObjectPath> CompletedQuests;
+
+	/** Failed quest paths */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FSoftObjectPath> FailedQuests;
+};
+
+/**
+ * Saved character data
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedCharacter
+{
+	GENERATED_BODY()
+
+	/** Character class path */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FSoftClassPath CharacterClass;
+
+	/** Character metrics */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedMetric> Metrics;
+
+	/** Inventory data */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FUWSavedInventory Inventory;
+
+	/** Quest data */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FUWSavedQuestData Quests;
+
+	/** Character tags */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FGameplayTagContainer Tags;
+
+	/** Transform in world */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FTransform Transform;
+
+	/** Level/map name */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FName LevelName;
+};
+
+/**
+ * Saved primitive state
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedPrimitive
+{
+	GENERATED_BODY()
+
+	/** Primitive unique ID */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FName PrimitiveID;
+
+	/** Primitive state (as uint8) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	uint8 State = 0;
+
+	/** Custom data */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TMap<FName, float> CustomData;
+
+	/** Custom string data */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TMap<FName, FString> CustomStringData;
+};
+
+/**
+ * Saved world data
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedWorld
+{
+	GENERATED_BODY()
+
+	/** World/level name */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FName WorldName;
+
+	/** Saved primitives in this world */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedPrimitive> Primitives;
+
+	/** World metrics */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TMap<FName, float> WorldMetrics;
+};
+
+/**
+ * Save game header
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSaveHeader
+{
+	GENERATED_BODY()
+
+	/** Save slot name */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FString SlotName;
+
+	/** Player name */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FString PlayerName;
+
+	/** Save timestamp */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FDateTime SaveTime;
+
+	/** Total play time in seconds */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float PlayTime = 0.0f;
+
+	/** Current level name */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FName CurrentLevel;
+
+	/** Save version for compatibility */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 SaveVersion = 1;
+
+	/** Screenshot thumbnail (optional, as base64) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<uint8> Thumbnail;
+};

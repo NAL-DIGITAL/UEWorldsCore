@@ -1,0 +1,50 @@
+{
+	"FileVersion": 3,
+	"Version": 2,
+	"VersionName": "0.3.0",
+	"FriendlyName": "UE Worlds Core",
+	"Description": "Core systems for UE Worlds - primitives, subsystems, events, metrics, gameplay objects. Includes bundled third-party plugins.",
+	"Category": "Gameplay",
+	"CreatedBy": "NALWorlds Team",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"EnabledByDefault": true,
+	"CanContainContent": true,
+	"IsBetaVersion": true,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "UEWorldsCore",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UEWorldsGameplay",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWFlowNodes",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWCommonUI",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "CommonUI",
+			"Enabled": true
+		},
+		{
+			"Name": "VaRest",
+			"Enabled": true
+		}
+	]
+}

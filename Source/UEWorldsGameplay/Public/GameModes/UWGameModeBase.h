@@ -1,0 +1,119 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "Score/UWScoreTypes.h"
+#include "UWGameModeBase.generated.h"
+
+class AUWPlayerState;
+class AUWGameStateBase;
+class AUWCharacter;
+class AUWPlayerStart;
+class AUWScoreHUD;
+
+/**
+ * UWGameModeBase - Base game mode with team and scoring support.
+ */
+UCLASS()
+class UEWORLDSGAMEPLAY_API AUWGameModeBase : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AUWGameModeBase();
+
+	// ========== Game Flow ==========
+
+	/** Start the match */
+	UFUNCTION(BlueprintCallable, Category = "UW|Match")
+	virtual void StartMatch();
+
+	/** End the match */
+	UFUNCTION(BlueprintCallable, Category = "UW|Match")
+	virtual void EndMatch();
+
+	/** Restart the match */
+	UFUNCTION(BlueprintCallable, Category = "UW|Match")
+	virtual void RestartMatch();
+
+	// ========== Teams ==========
+
+	/** Is team game? */
+	UFUNCTION(BlueprintPure, Category = "UW|Teams")
+	bool IsTeamGame() const { return NumTeams > 0; }
+
+	/** Get best team for player (auto-balance) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Teams")
+	virtual EUWTeamId ChooseTeamForPlayer(AController* Player);
+
+	/** Assign player to team */
+	UFUNCTION(BlueprintCallable, Category = "UW|Teams")
+	virtual void AssignPlayerToTeam(AController* Player, EUWTeamId TeamId);
+
+	// ========== Spawning ==========
+
+	/** Find spawn point for player */
+	virtual AActor* FindPlayerStart_Implementation(AController* Player, const FString& IncomingName) override;
+
+	/** Respawn player after death */
+	UFUNCTION(BlueprintCallable, Category = "UW|Spawn")
+	virtual void RespawnPlayer(AController* Player);
+
+	// ========== Kill/Death ==========
+
+	/** Called when a kill happens */
+	UFUNCTION(BlueprintCallable, Category = "UW|Combat")
+	virtual void OnPlayerKilled(AController* Killer, AController* Victim, bool bHeadshot = false);
+
+	/** Called when player dies (any cause) */
+	virtual void OnPlayerDeath(AController* Player, AActor* Killer);
+
+	// ========== Configuration ==========
+
+	/** Number of teams (0 = FFA) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
+	int32 NumTeams = 0;
+
+	/** Respawn delay */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
+	float RespawnDelay = 3.0f;
+
+	/** Warmup time before match starts */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
+	float WarmupTime = 10.0f;
+
+	/** Minimum players to start */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
+	int32 MinPlayersToStart = 2;
+
+	/** Auto-start when minimum players reached? */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
+	bool bAutoStartMatch = true;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void PostLogin(APlayerController* NewPlayer) override;
+	virtual void Logout(AController* Exiting) override;
+	virtual APlayerController* SpawnPlayerController(ENetRole InRemoteRole, const FString& Options) override;
+	virtual void InitGameState() override;
+
+	/** Get UW game state */
+	AUWGameStateBase* GetUWGameState() const;
+
+	/** Check if match can start */
+	virtual bool CanStartMatch();
+
+	/** Called during warmup */
+	virtual void TickWarmup(float DeltaTime);
+
+	/** Handle respawn timer */
+	void HandleRespawn(AController* Player);
+
+	/** Warmup timer */
+	FTimerHandle WarmupTimerHandle;
+
+	/** Respawn timers */
+	TMap<AController*, FTimerHandle> RespawnTimers;
+};

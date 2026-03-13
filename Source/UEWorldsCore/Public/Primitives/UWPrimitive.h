@@ -1,0 +1,161 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "GameplayTagAssetInterface.h"
+#include "UWPrimitive.generated.h"
+
+class UUWSubsystem;
+
+UENUM(BlueprintType)
+enum class EUWPrimitiveState : uint8
+{
+	Inactive,
+	Active,
+	Disabled
+};
+
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSignalPayload
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite)
+	FName SignalName;
+
+	UPROPERTY(BlueprintReadWrite)
+	float Value = 0.0f;
+
+	UPROPERTY(BlueprintReadWrite)
+	FVector Location = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadWrite)
+	AActor* RelatedActor = nullptr;
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWPrimitiveStateChangedDelegate, AUWPrimitive*, Primitive, EUWPrimitiveState, NewState);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWPrimitiveSignalDelegate, AUWPrimitive*, Sender, FName, SignalName, const FUWSignalPayload&, Payload);
+
+/**
+ * UWPrimitive - Base class for all UE Worlds primitives.
+ * Primitives are the building blocks of world design.
+ */
+UCLASS(Abstract, Blueprintable)
+class UEWORLDSCORE_API AUWPrimitive : public AActor, public IGameplayTagAssetInterface
+{
+	GENERATED_BODY()
+
+public:
+	AUWPrimitive();
+
+	// ========== Identity ==========
+
+	/** Unique identifier for this primitive */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Primitive|Identity")
+	FName PrimitiveID;
+
+	/** Display name for UI */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Primitive|Identity")
+	FText DisplayName;
+
+	/** Tags for categorization and filtering */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Primitive|Identity")
+	FGameplayTagContainer PrimitiveTags;
+
+	/** Get the primitive ID */
+	UFUNCTION(BlueprintPure, Category = "UW Primitive")
+	FName GetPrimitiveID() const { return PrimitiveID; }
+
+	// ========== IGameplayTagAssetInterface ==========
+	virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override { TagContainer = PrimitiveTags; }
+
+	// ========== State ==========
+
+	/** Current state of the primitive */
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentState, BlueprintReadOnly, Category = "UW Primitive|State")
+	EUWPrimitiveState CurrentState;
+
+	/** Is the primitive active? */
+	UFUNCTION(BlueprintPure, Category = "UW Primitive|State")
+	bool IsActive() const { return CurrentState == EUWPrimitiveState::Active; }
+
+	/** Is the primitive disabled? */
+	UFUNCTION(BlueprintPure, Category = "UW Primitive|State")
+	bool IsDisabled() const { return CurrentState == EUWPrimitiveState::Disabled; }
+
+	// ========== Lifecycle ==========
+
+	/** Activate the primitive */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Lifecycle")
+	virtual void Activate();
+
+	/** Deactivate the primitive */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Lifecycle")
+	virtual void Deactivate();
+
+	/** Reset the primitive to initial state */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Lifecycle")
+	virtual void Reset();
+
+	/** Disable the primitive (cannot be activated) */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Lifecycle")
+	virtual void Disable();
+
+	// ========== Events ==========
+
+	/** Called when state changes */
+	UPROPERTY(BlueprintAssignable, Category = "UW Primitive|Events")
+	FUWPrimitiveStateChangedDelegate OnStateChanged;
+
+	/** Called when a signal is received */
+	UPROPERTY(BlueprintAssignable, Category = "UW Primitive|Events")
+	FUWPrimitiveSignalDelegate OnSignalReceived;
+
+	// ========== Connections ==========
+
+	/** Connected primitives that receive signals from this one */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Primitive|Connections")
+	TArray<TSoftObjectPtr<AUWPrimitive>> ConnectedPrimitives;
+
+	/** Send a signal to all connected primitives */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Signals")
+	void SendSignal(FName SignalName, const FUWSignalPayload& Payload);
+
+	/** Receive a signal from another primitive */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Signals")
+	virtual void ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload);
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Called when state changes on client */
+	UFUNCTION()
+	virtual void OnRep_CurrentState();
+
+	/** Blueprint event for activation */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Primitive|Events", meta = (DisplayName = "On Activated"))
+	void K2_OnActivated();
+
+	/** Blueprint event for deactivation */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Primitive|Events", meta = (DisplayName = "On Deactivated"))
+	void K2_OnDeactivated();
+
+	/** Blueprint event for reset */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Primitive|Events", meta = (DisplayName = "On Primitive Reset"))
+	void K2_OnPrimitiveReset();
+
+	/** Blueprint event for signal received */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Primitive|Events", meta = (DisplayName = "On Signal Received"))
+	void K2_OnSignalReceived(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload);
+
+private:
+	/** Cached reference to UWSubsystem */
+	UPROPERTY()
+	TObjectPtr<UUWSubsystem> CachedSubsystem;
+
+	UUWSubsystem* GetSubsystem();
+};

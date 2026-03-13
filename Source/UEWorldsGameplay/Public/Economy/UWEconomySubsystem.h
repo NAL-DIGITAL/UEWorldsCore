@@ -1,0 +1,297 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "UWEconomyTypes.h"
+#include "UWEconomySubsystem.generated.h"
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCurrencyChanged, FName, CurrencyID, int64, NewAmount);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPurchaseCompleted, const FUWTransaction&, Transaction);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPurchaseFailed, const FString&, Reason);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnTradeOfferReceived, const FUWTradeOffer&, Offer);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnTradeCompleted, const FUWTradeOffer&, Offer);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDailyRewardClaimed, const FUWDailyReward&, Reward);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnShopRefreshed);
+
+/**
+ * Economy subsystem - manages currencies, shop, and transactions
+ */
+UCLASS()
+class UEWORLDSGAMEPLAY_API UUWEconomySubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	// --- Currency ---
+
+	// Get currency balance
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	int64 GetCurrencyBalance(FName CurrencyID) const;
+
+	// Get all currency balances
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	TArray<FUWCurrencyBalance> GetAllBalances() const { return CurrencyBalances; }
+
+	// Can afford price
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	bool CanAfford(const TArray<FUWPrice>& Prices) const;
+
+	// Can afford single price
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	bool CanAffordPrice(const FUWPrice& Price) const;
+
+	// Add currency
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	bool AddCurrency(FName CurrencyID, int64 Amount, EUWTransactionType Reason = EUWTransactionType::Reward);
+
+	// Remove currency
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	bool RemoveCurrency(FName CurrencyID, int64 Amount, EUWTransactionType Reason = EUWTransactionType::Purchase);
+
+	// Get currency definition
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	bool GetCurrencyDefinition(FName CurrencyID, FUWCurrency& OutCurrency) const;
+
+	// --- Shop ---
+
+	// Get shop items
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	TArray<FUWShopItem> GetShopItems() const { return ShopItems; }
+
+	// Get items by category
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	TArray<FUWShopItem> GetShopItemsByCategory(EUWShopCategory Category) const;
+
+	// Get featured items
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	TArray<FUWShopItem> GetFeaturedItems() const;
+
+	// Get shop item by ID
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	bool GetShopItem(const FString& ItemID, FUWShopItem& OutItem) const;
+
+	// Get bundles
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	TArray<FUWShopBundle> GetBundles() const { return ShopBundles; }
+
+	// Get bundle by ID
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	bool GetBundle(const FString& BundleID, FUWShopBundle& OutBundle) const;
+
+	// Purchase shop item
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	bool PurchaseItem(const FString& ItemID, FName PreferredCurrency = NAME_None);
+
+	// Purchase bundle
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	bool PurchaseBundle(const FString& BundleID, FName PreferredCurrency = NAME_None);
+
+	// Check if item is owned
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	bool IsItemOwned(const FString& ItemID) const;
+
+	// Refresh shop (for rotating items)
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	void RefreshShop();
+
+	// --- Transactions ---
+
+	// Get transaction history
+	UFUNCTION(BlueprintCallable, Category = "Economy|Transactions")
+	TArray<FUWTransaction> GetTransactionHistory(int32 Count = 50) const;
+
+	// Get transactions by type
+	UFUNCTION(BlueprintCallable, Category = "Economy|Transactions")
+	TArray<FUWTransaction> GetTransactionsByType(EUWTransactionType Type, int32 Count = 50) const;
+
+	// --- Trading ---
+
+	// Create trade offer
+	UFUNCTION(BlueprintCallable, Category = "Economy|Trading")
+	bool CreateTradeOffer(const FString& ReceiverID, const TArray<FName>& OfferedItems, const TArray<FUWCurrencyBalance>& OfferedCurrency,
+		const TArray<FName>& RequestedItems, const TArray<FUWCurrencyBalance>& RequestedCurrency);
+
+	// Accept trade offer
+	UFUNCTION(BlueprintCallable, Category = "Economy|Trading")
+	bool AcceptTradeOffer(const FString& OfferID);
+
+	// Decline trade offer
+	UFUNCTION(BlueprintCallable, Category = "Economy|Trading")
+	bool DeclineTradeOffer(const FString& OfferID);
+
+	// Cancel trade offer
+	UFUNCTION(BlueprintCallable, Category = "Economy|Trading")
+	bool CancelTradeOffer(const FString& OfferID);
+
+	// Get pending trade offers
+	UFUNCTION(BlueprintCallable, Category = "Economy|Trading")
+	TArray<FUWTradeOffer> GetPendingTradeOffers() const { return PendingTradeOffers; }
+
+	// --- Daily Rewards ---
+
+	// Get current daily reward
+	UFUNCTION(BlueprintCallable, Category = "Economy|Daily")
+	FUWDailyReward GetCurrentDailyReward() const;
+
+	// Can claim daily reward
+	UFUNCTION(BlueprintCallable, Category = "Economy|Daily")
+	bool CanClaimDailyReward() const;
+
+	// Claim daily reward
+	UFUNCTION(BlueprintCallable, Category = "Economy|Daily")
+	bool ClaimDailyReward();
+
+	// Get current streak
+	UFUNCTION(BlueprintCallable, Category = "Economy|Daily")
+	int32 GetDailyStreak() const { return DailyStreak; }
+
+	// Get time until next daily reward
+	UFUNCTION(BlueprintCallable, Category = "Economy|Daily")
+	FTimespan GetTimeUntilDailyReset() const;
+
+	// --- Game Passes ---
+
+	// Get game passes for world
+	UFUNCTION(BlueprintCallable, Category = "Economy|GamePasses")
+	TArray<FUWGamePass> GetGamePassesForWorld(const FString& WorldID) const;
+
+	// Purchase game pass
+	UFUNCTION(BlueprintCallable, Category = "Economy|GamePasses")
+	bool PurchaseGamePass(const FString& PassID, FName PreferredCurrency = NAME_None);
+
+	// Has game pass
+	UFUNCTION(BlueprintCallable, Category = "Economy|GamePasses")
+	bool HasGamePass(const FString& PassID) const;
+
+	// Get owned game passes
+	UFUNCTION(BlueprintCallable, Category = "Economy|GamePasses")
+	TArray<FString> GetOwnedGamePasses() const { return OwnedGamePasses; }
+
+	// --- Subscriptions ---
+
+	// Get subscription tiers
+	UFUNCTION(BlueprintCallable, Category = "Economy|Subscription")
+	TArray<FUWSubscriptionTier> GetSubscriptionTiers() const { return SubscriptionTiers; }
+
+	// Get current subscription
+	UFUNCTION(BlueprintCallable, Category = "Economy|Subscription")
+	FName GetCurrentSubscription() const { return CurrentSubscription; }
+
+	// Is subscribed
+	UFUNCTION(BlueprintCallable, Category = "Economy|Subscription")
+	bool IsSubscribed() const { return !CurrentSubscription.IsNone(); }
+
+	// Has subscription benefit
+	UFUNCTION(BlueprintCallable, Category = "Economy|Subscription")
+	bool HasSubscriptionBenefit(FGameplayTag Benefit) const;
+
+	// --- Events ---
+
+	UPROPERTY(BlueprintAssignable, Category = "Economy|Events")
+	FOnCurrencyChanged OnCurrencyChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Economy|Events")
+	FOnPurchaseCompleted OnPurchaseCompleted;
+
+	UPROPERTY(BlueprintAssignable, Category = "Economy|Events")
+	FOnPurchaseFailed OnPurchaseFailed;
+
+	UPROPERTY(BlueprintAssignable, Category = "Economy|Events")
+	FOnTradeOfferReceived OnTradeOfferReceived;
+
+	UPROPERTY(BlueprintAssignable, Category = "Economy|Events")
+	FOnTradeCompleted OnTradeCompleted;
+
+	UPROPERTY(BlueprintAssignable, Category = "Economy|Events")
+	FOnDailyRewardClaimed OnDailyRewardClaimed;
+
+	UPROPERTY(BlueprintAssignable, Category = "Economy|Events")
+	FOnShopRefreshed OnShopRefreshed;
+
+protected:
+	// Currency definitions
+	UPROPERTY()
+	TMap<FName, FUWCurrency> Currencies;
+
+	// Player balances
+	UPROPERTY()
+	TArray<FUWCurrencyBalance> CurrencyBalances;
+
+	// Shop items
+	UPROPERTY()
+	TArray<FUWShopItem> ShopItems;
+
+	// Shop bundles
+	UPROPERTY()
+	TArray<FUWShopBundle> ShopBundles;
+
+	// Owned items
+	UPROPERTY()
+	TSet<FString> OwnedItems;
+
+	// Transaction history
+	UPROPERTY()
+	TArray<FUWTransaction> TransactionHistory;
+
+	// Pending trade offers
+	UPROPERTY()
+	TArray<FUWTradeOffer> PendingTradeOffers;
+
+	// Daily reward data
+	UPROPERTY()
+	TArray<FUWDailyReward> DailyRewards;
+
+	UPROPERTY()
+	int32 DailyStreak = 0;
+
+	UPROPERTY()
+	FDateTime LastDailyClaim;
+
+	// Game passes
+	UPROPERTY()
+	TArray<FUWGamePass> GamePasses;
+
+	UPROPERTY()
+	TArray<FString> OwnedGamePasses;
+
+	// Subscription data
+	UPROPERTY()
+	TArray<FUWSubscriptionTier> SubscriptionTiers;
+
+	UPROPERTY()
+	FName CurrentSubscription;
+
+	UPROPERTY()
+	FDateTime SubscriptionExpires;
+
+	// Initialize default currencies
+	void InitializeCurrencies();
+
+	// Initialize shop
+	void InitializeShop();
+
+	// Initialize daily rewards
+	void InitializeDailyRewards();
+
+	// Initialize subscriptions
+	void InitializeSubscriptions();
+
+	// Record transaction
+	void RecordTransaction(EUWTransactionType Type, const FString& ItemID, const TArray<FUWCurrencyBalance>& Changes);
+
+	// Get/set balance helper
+	FUWCurrencyBalance* FindBalance(FName CurrencyID);
+	const FUWCurrencyBalance* FindBalance(FName CurrencyID) const;
+
+	// Grant item to player
+	void GrantItem(const FUWShopItem& Item);
+
+	// Load/save data
+	void LoadData();
+	void SaveData();
+};

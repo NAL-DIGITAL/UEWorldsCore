@@ -1,0 +1,526 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#include "Character/UWCharacter.h"
+#include "Net/UnrealNetwork.h"
+#include "Core/UWSubsystem.h"
+#include "Primitives/UWInteraction.h"
+#include "UEWorldsGameplay.h"
+#include "Kismet/GameplayStatics.h"
+
+AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	// Default health setup
+	Health.MetricName = FName("Health");
+	Health.CurrentValue = 100.0f;
+	Health.MaxValue = 100.0f;
+	Health.MinValue = 0.0f;
+	Health.RegenRate = 0.0f;
+	Health.bReplicated = true;
+
+	// Default stamina setup
+	Stamina.MetricName = FName("Stamina");
+	Stamina.CurrentValue = 100.0f;
+	Stamina.MaxValue = 100.0f;
+	Stamina.MinValue = 0.0f;
+	Stamina.RegenRate = 10.0f;
+	Stamina.RegenDelay = 1.0f;
+	Stamina.bReplicated = true;
+}
+
+void AUWCharacter::GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const
+{
+	TagContainer = CharacterTags;
+}
+
+void AUWCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Register with subsystem
+	if (UUWSubsystem* Subsystem = GetSubsystem())
+	{
+		// Character registration could be added here if needed
+	}
+
+	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: BeginPlay"), *GetName());
+}
+
+void AUWCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorld()->GetTimerManager().ClearTimer(RespawnTimerHandle);
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AUWCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	if (DeathState == EUWDeathState::Alive)
+	{
+		UpdateMetricRegeneration(DeltaTime);
+		UpdateModifiers(DeltaTime);
+	}
+}
+
+void AUWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AUWCharacter, CharacterID);
+	DOREPLIFETIME(AUWCharacter, CharacterDisplayName);
+	DOREPLIFETIME(AUWCharacter, Health);
+	DOREPLIFETIME(AUWCharacter, Stamina);
+	DOREPLIFETIME(AUWCharacter, DeathState);
+}
+
+// ========== Metrics ==========
+
+FUWCharacterMetric AUWCharacter::GetMetric(FName MetricName) const
+{
+	if (const FUWCharacterMetric* Metric = FindMetric(MetricName))
+	{
+		return *Metric;
+	}
+	return FUWCharacterMetric();
+}
+
+float AUWCharacter::GetMetricValue(FName MetricName) const
+{
+	if (const FUWCharacterMetric* Metric = FindMetric(MetricName))
+	{
+		return Metric->CurrentValue;
+	}
+	return 0.0f;
+}
+
+float AUWCharacter::GetMetricPercent(FName MetricName) const
+{
+	if (const FUWCharacterMetric* Metric = FindMetric(MetricName))
+	{
+		return Metric->GetPercent();
+	}
+	return 0.0f;
+}
+
+void AUWCharacter::ModifyMetric(FName MetricName, float Delta, AActor* Causer, bool bIsDamage)
+{
+	if (FUWCharacterMetric* Metric = FindMetricMutable(MetricName))
+	{
+		Internal_ModifyMetric(*Metric, Delta, Causer, bIsDamage);
+	}
+}
+
+void AUWCharacter::SetMetricValue(FName MetricName, float NewValue, AActor* Causer)
+{
+	if (FUWCharacterMetric* Metric = FindMetricMutable(MetricName))
+	{
+		const float Delta = NewValue - Metric->CurrentValue;
+		Internal_ModifyMetric(*Metric, Delta, Causer, false);
+	}
+}
+
+void AUWCharacter::Internal_ModifyMetric(FUWCharacterMetric& Metric, float Delta, AActor* Causer, bool bIsDamage)
+{
+	const float OldValue = Metric.CurrentValue;
+	Metric.CurrentValue = FMath::Clamp(Metric.CurrentValue + Delta, Metric.MinValue, Metric.MaxValue);
+
+	if (!FMath::IsNearlyEqual(OldValue, Metric.CurrentValue))
+	{
+		// Reset regen delay on damage
+		if (bIsDamage && Delta < 0.0f && Metric.RegenDelay > 0.0f)
+		{
+			RegenDelayTimers.Add(Metric.MetricName, Metric.RegenDelay);
+		}
+
+		// Fire events
+		FUWMetricChangeInfo ChangeInfo;
+		ChangeInfo.MetricName = Metric.MetricName;
+		ChangeInfo.OldValue = OldValue;
+		ChangeInfo.NewValue = Metric.CurrentValue;
+		ChangeInfo.Delta = Metric.CurrentValue - OldValue;
+		ChangeInfo.Causer = Causer;
+		ChangeInfo.bWasDamage = bIsDamage;
+
+		OnMetricChanged.Broadcast(this, ChangeInfo);
+		K2_OnMetricChanged(Metric.MetricName, OldValue, Metric.CurrentValue);
+
+		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Metric %s changed %.1f -> %.1f (delta: %.1f)"),
+			*GetName(), *Metric.MetricName.ToString(), OldValue, Metric.CurrentValue, Delta);
+
+		// Check for death
+		if (Metric.MetricName == Health.MetricName && Metric.IsEmpty() && DeathState == EUWDeathState::Alive)
+		{
+			HandleDeath(Causer);
+		}
+	}
+}
+
+const FUWCharacterMetric* AUWCharacter::FindMetric(FName MetricName) const
+{
+	if (MetricName == Health.MetricName || MetricName == FName("Health"))
+	{
+		return &Health;
+	}
+	if (MetricName == Stamina.MetricName || MetricName == FName("Stamina"))
+	{
+		return &Stamina;
+	}
+
+	for (const FUWCharacterMetric& Metric : CustomMetrics)
+	{
+		if (Metric.MetricName == MetricName)
+		{
+			return &Metric;
+		}
+	}
+
+	return nullptr;
+}
+
+FUWCharacterMetric* AUWCharacter::FindMetricMutable(FName MetricName)
+{
+	return const_cast<FUWCharacterMetric*>(FindMetric(MetricName));
+}
+
+void AUWCharacter::UpdateMetricRegeneration(float DeltaTime)
+{
+	// Update regen delay timers
+	TArray<FName> CompletedDelays;
+	for (auto& Pair : RegenDelayTimers)
+	{
+		Pair.Value -= DeltaTime;
+		if (Pair.Value <= 0.0f)
+		{
+			CompletedDelays.Add(Pair.Key);
+		}
+	}
+	for (const FName& Name : CompletedDelays)
+	{
+		RegenDelayTimers.Remove(Name);
+	}
+
+	// Regenerate metrics
+	auto RegenMetric = [this, DeltaTime](FUWCharacterMetric& Metric)
+	{
+		if (Metric.RegenRate > 0.0f && !Metric.IsFull())
+		{
+			if (!RegenDelayTimers.Contains(Metric.MetricName))
+			{
+				const float RegenAmount = Metric.RegenRate * DeltaTime;
+				Internal_ModifyMetric(Metric, RegenAmount, nullptr, false);
+			}
+		}
+	};
+
+	RegenMetric(Health);
+	RegenMetric(Stamina);
+	for (FUWCharacterMetric& Metric : CustomMetrics)
+	{
+		RegenMetric(Metric);
+	}
+}
+
+// ========== Death ==========
+
+void AUWCharacter::Kill(AActor* Killer)
+{
+	if (DeathState != EUWDeathState::Alive)
+	{
+		return;
+	}
+
+	Health.CurrentValue = 0.0f;
+	HandleDeath(Killer);
+}
+
+void AUWCharacter::HandleDeath(AActor* Killer)
+{
+	DeathState = EUWDeathState::Dying;
+
+	// Start ragdoll via ALS
+	StartRagdolling();
+
+	DeathState = EUWDeathState::Dead;
+
+	OnDeath.Broadcast(this, Killer);
+	K2_OnDeath(Killer);
+
+	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWCharacter %s: Died (killer: %s)"),
+		*GetName(), Killer ? *Killer->GetName() : TEXT("None"));
+
+	// Auto respawn if configured
+	if (RespawnDelay >= 0.0f)
+	{
+		GetWorld()->GetTimerManager().SetTimer(RespawnTimerHandle,
+			this, &AUWCharacter::StartRespawn, RespawnDelay, false);
+	}
+}
+
+void AUWCharacter::StartRespawn()
+{
+	if (DeathState != EUWDeathState::Dead)
+	{
+		return;
+	}
+
+	DeathState = EUWDeathState::Respawning;
+
+	// Stop ragdoll
+	StopRagdolling();
+
+	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Starting respawn"), *GetName());
+}
+
+void AUWCharacter::FinishRespawn()
+{
+	if (DeathState != EUWDeathState::Respawning)
+	{
+		return;
+	}
+
+	// Reset health
+	Health.CurrentValue = Health.MaxValue;
+	Stamina.CurrentValue = Stamina.MaxValue;
+
+	// Reset custom metrics
+	for (FUWCharacterMetric& Metric : CustomMetrics)
+	{
+		Metric.CurrentValue = Metric.MaxValue;
+	}
+
+	// Clear modifiers
+	ActiveModifiers.Empty();
+	RegenDelayTimers.Empty();
+
+	DeathState = EUWDeathState::Alive;
+
+	K2_OnRespawn();
+
+	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWCharacter %s: Respawned"), *GetName());
+}
+
+// ========== Modifiers ==========
+
+void AUWCharacter::ApplyModifier(const FUWActiveModifier& Modifier)
+{
+	// Check for existing modifier with same ID
+	for (FUWActiveModifier& Existing : ActiveModifiers)
+	{
+		if (Existing.ModifierID == Modifier.ModifierID)
+		{
+			// Stack or refresh
+			Existing.StackCount++;
+			if (Modifier.TimeRemaining > 0.0f)
+			{
+				Existing.TimeRemaining = FMath::Max(Existing.TimeRemaining, Modifier.TimeRemaining);
+			}
+			return;
+		}
+	}
+
+	ActiveModifiers.Add(Modifier);
+
+	OnModifierApplied.Broadcast(this, Modifier);
+	K2_OnModifierApplied(Modifier);
+
+	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Modifier %s applied"),
+		*GetName(), *Modifier.ModifierID.ToString());
+}
+
+void AUWCharacter::RemoveModifier(FName ModifierID)
+{
+	for (int32 i = ActiveModifiers.Num() - 1; i >= 0; i--)
+	{
+		if (ActiveModifiers[i].ModifierID == ModifierID)
+		{
+			FUWActiveModifier Removed = ActiveModifiers[i];
+			ActiveModifiers.RemoveAt(i);
+
+			OnModifierRemoved.Broadcast(this, Removed);
+			K2_OnModifierRemoved(Removed);
+
+			UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Modifier %s removed"),
+				*GetName(), *ModifierID.ToString());
+			return;
+		}
+	}
+}
+
+void AUWCharacter::RemoveModifiersFromSource(AActor* Source)
+{
+	for (int32 i = ActiveModifiers.Num() - 1; i >= 0; i--)
+	{
+		if (ActiveModifiers[i].Source.Get() == Source)
+		{
+			FUWActiveModifier Removed = ActiveModifiers[i];
+			ActiveModifiers.RemoveAt(i);
+
+			OnModifierRemoved.Broadcast(this, Removed);
+			K2_OnModifierRemoved(Removed);
+		}
+	}
+}
+
+bool AUWCharacter::HasModifierWithTag(FGameplayTag Tag) const
+{
+	for (const FUWActiveModifier& Modifier : ActiveModifiers)
+	{
+		if (Modifier.ModifierTags.HasTag(Tag))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+float AUWCharacter::GetTotalModifierValue(FName MetricName) const
+{
+	float Total = 0.0f;
+	for (const FUWActiveModifier& Modifier : ActiveModifiers)
+	{
+		if (Modifier.AffectedMetric == MetricName)
+		{
+			Total += Modifier.ModifierValue * Modifier.StackCount;
+		}
+	}
+	return Total;
+}
+
+void AUWCharacter::UpdateModifiers(float DeltaTime)
+{
+	for (int32 i = ActiveModifiers.Num() - 1; i >= 0; i--)
+	{
+		FUWActiveModifier& Modifier = ActiveModifiers[i];
+
+		// Tick down duration
+		if (Modifier.TimeRemaining > 0.0f)
+		{
+			Modifier.TimeRemaining -= DeltaTime;
+
+			if (Modifier.TimeRemaining <= 0.0f)
+			{
+				FUWActiveModifier Removed = Modifier;
+				ActiveModifiers.RemoveAt(i);
+
+				OnModifierRemoved.Broadcast(this, Removed);
+				K2_OnModifierRemoved(Removed);
+
+				UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Modifier %s expired"),
+					*GetName(), *Removed.ModifierID.ToString());
+			}
+		}
+	}
+}
+
+// ========== Interactions ==========
+
+bool AUWCharacter::CanInteract() const
+{
+	return DeathState == EUWDeathState::Alive &&
+		   InteractionCapability == EUWInteractionCapability::Full;
+}
+
+bool AUWCharacter::TryInteract()
+{
+	if (!CanInteract())
+	{
+		return false;
+	}
+
+	if (AUWInteraction* Interaction = FocusedInteraction.Get())
+	{
+		// Interaction->TryInteract(this) would be called here
+		// Implementation depends on UWInteraction interface
+		return true;
+	}
+
+	return false;
+}
+
+AUWInteraction* AUWCharacter::FindNearestInteraction()
+{
+	TArray<AActor*> FoundActors;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AUWInteraction::StaticClass(), FoundActors);
+
+	AUWInteraction* Nearest = nullptr;
+	float NearestDist = InteractionRange;
+
+	const FVector MyLocation = GetActorLocation();
+
+	for (AActor* Actor : FoundActors)
+	{
+		if (AUWInteraction* Interaction = Cast<AUWInteraction>(Actor))
+		{
+			const float Dist = FVector::Distance(MyLocation, Interaction->GetActorLocation());
+			if (Dist < NearestDist)
+			{
+				NearestDist = Dist;
+				Nearest = Interaction;
+			}
+		}
+	}
+
+	return Nearest;
+}
+
+void AUWCharacter::UpdateInteractionFocus()
+{
+	FocusedInteraction = FindNearestInteraction();
+}
+
+// ========== Damage ==========
+
+float AUWCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	const float ActualDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+
+	if (ActualDamage > 0.0f && DeathState == EUWDeathState::Alive)
+	{
+		ModifyMetric(FName("Health"), -ActualDamage, DamageCauser, true);
+	}
+
+	return ActualDamage;
+}
+
+// ========== Replication ==========
+
+void AUWCharacter::OnRep_Health()
+{
+	// Health replicated, fire local events if needed
+}
+
+void AUWCharacter::OnRep_Stamina()
+{
+	// Stamina replicated
+}
+
+void AUWCharacter::OnRep_DeathState()
+{
+	// Handle death state change on client
+	if (DeathState == EUWDeathState::Dead)
+	{
+		StartRagdolling();
+	}
+	else if (DeathState == EUWDeathState::Respawning)
+	{
+		StopRagdolling();
+	}
+}
+
+// ========== Subsystem ==========
+
+UUWSubsystem* AUWCharacter::GetSubsystem()
+{
+	if (!CachedSubsystem)
+	{
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			CachedSubsystem = GI->GetSubsystem<UUWSubsystem>();
+		}
+	}
+	return CachedSubsystem;
+}

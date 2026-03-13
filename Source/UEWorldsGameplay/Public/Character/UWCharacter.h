@@ -1,0 +1,258 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AlsCharacter.h"
+#include "GameplayTagAssetInterface.h"
+#include "Character/UWCharacterTypes.h"
+#include "UWCharacter.generated.h"
+
+class AUWPrimitive;
+class AUWInteraction;
+class UUWSubsystem;
+
+/**
+ * UWCharacter - Base character class for UE Worlds.
+ * Combines ALS locomotion with UW systems (metrics, modifiers, interactions).
+ */
+UCLASS(Blueprintable)
+class UEWORLDSGAMEPLAY_API AUWCharacter : public AAlsCharacter, public IGameplayTagAssetInterface
+{
+	GENERATED_BODY()
+
+public:
+	explicit AUWCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	// ========== IGameplayTagAssetInterface ==========
+	virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override;
+
+	// ========== Identity ==========
+
+	/** Unique character ID */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Identity", Replicated)
+	FName CharacterID;
+
+	/** Character display name */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Identity", Replicated)
+	FText CharacterDisplayName;
+
+	/** Character tags for filtering and queries */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Identity")
+	FGameplayTagContainer CharacterTags;
+
+	// ========== Metrics ==========
+
+	/** Health metric */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Metrics", ReplicatedUsing = OnRep_Health)
+	FUWCharacterMetric Health;
+
+	/** Stamina metric */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Metrics", ReplicatedUsing = OnRep_Stamina)
+	FUWCharacterMetric Stamina;
+
+	/** Additional custom metrics */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Metrics")
+	TArray<FUWCharacterMetric> CustomMetrics;
+
+	/** Get metric by name */
+	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
+	FUWCharacterMetric GetMetric(FName MetricName) const;
+
+	/** Get metric value */
+	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
+	float GetMetricValue(FName MetricName) const;
+
+	/** Get metric percent (0-1) */
+	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
+	float GetMetricPercent(FName MetricName) const;
+
+	/** Modify metric value */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Metrics")
+	void ModifyMetric(FName MetricName, float Delta, AActor* Causer = nullptr, bool bIsDamage = false);
+
+	/** Set metric value directly */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Metrics")
+	void SetMetricValue(FName MetricName, float NewValue, AActor* Causer = nullptr);
+
+	/** Shortcut for health */
+	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
+	float GetHealth() const { return Health.CurrentValue; }
+
+	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
+	float GetHealthPercent() const { return Health.GetPercent(); }
+
+	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
+	bool IsAlive() const { return DeathState == EUWDeathState::Alive; }
+
+	/** Shortcut for stamina */
+	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
+	float GetStamina() const { return Stamina.CurrentValue; }
+
+	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
+	float GetStaminaPercent() const { return Stamina.GetPercent(); }
+
+	// ========== Death ==========
+
+	/** Current death state */
+	UPROPERTY(BlueprintReadOnly, Category = "UW Character|Death", ReplicatedUsing = OnRep_DeathState)
+	EUWDeathState DeathState = EUWDeathState::Alive;
+
+	/** Time to wait before respawn (-1 = no auto respawn) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Death")
+	float RespawnDelay = 5.0f;
+
+	/** Kill the character */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Death")
+	virtual void Kill(AActor* Killer = nullptr);
+
+	/** Start respawn process */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Death")
+	virtual void StartRespawn();
+
+	/** Complete respawn */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Death")
+	virtual void FinishRespawn();
+
+	// ========== Modifiers ==========
+
+	/** Currently active modifiers */
+	UPROPERTY(BlueprintReadOnly, Category = "UW Character|Modifiers")
+	TArray<FUWActiveModifier> ActiveModifiers;
+
+	/** Apply a modifier */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Modifiers")
+	void ApplyModifier(const FUWActiveModifier& Modifier);
+
+	/** Remove modifier by ID */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Modifiers")
+	void RemoveModifier(FName ModifierID);
+
+	/** Remove all modifiers from source */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Modifiers")
+	void RemoveModifiersFromSource(AActor* Source);
+
+	/** Check if has modifier with tag */
+	UFUNCTION(BlueprintPure, Category = "UW Character|Modifiers")
+	bool HasModifierWithTag(FGameplayTag Tag) const;
+
+	/** Get total modifier value for metric */
+	UFUNCTION(BlueprintPure, Category = "UW Character|Modifiers")
+	float GetTotalModifierValue(FName MetricName) const;
+
+	// ========== Interactions ==========
+
+	/** Current interaction capability */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Interaction")
+	EUWInteractionCapability InteractionCapability = EUWInteractionCapability::Full;
+
+	/** Maximum interaction distance */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Interaction", meta = (ClampMin = "0.0"))
+	float InteractionRange = 300.0f;
+
+	/** Currently focused interaction */
+	UPROPERTY(BlueprintReadOnly, Category = "UW Character|Interaction")
+	TWeakObjectPtr<AUWInteraction> FocusedInteraction;
+
+	/** Can this character interact? */
+	UFUNCTION(BlueprintPure, Category = "UW Character|Interaction")
+	bool CanInteract() const;
+
+	/** Try to interact with focused object */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Interaction")
+	bool TryInteract();
+
+	/** Find nearest interaction in range */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Interaction")
+	AUWInteraction* FindNearestInteraction();
+
+	/** Update interaction focus (call periodically or on input) */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Interaction")
+	void UpdateInteractionFocus();
+
+	// ========== Events ==========
+
+	/** Called when any metric changes */
+	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
+	FUWMetricChangedDelegate OnMetricChanged;
+
+	/** Called when character dies */
+	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
+	FUWCharacterDeathDelegate OnDeath;
+
+	/** Called when modifier is applied */
+	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
+	FUWModifierDelegate OnModifierApplied;
+
+	/** Called when modifier is removed */
+	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
+	FUWModifierDelegate OnModifierRemoved;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	// ========== Blueprint Events ==========
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Metric Changed"))
+	void K2_OnMetricChanged(FName MetricName, float OldValue, float NewValue);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Death"))
+	void K2_OnDeath(AActor* Killer);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Respawn"))
+	void K2_OnRespawn();
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Modifier Applied"))
+	void K2_OnModifierApplied(const FUWActiveModifier& Modifier);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Modifier Removed"))
+	void K2_OnModifierRemoved(const FUWActiveModifier& Modifier);
+
+	// ========== Replication ==========
+
+	UFUNCTION()
+	void OnRep_Health();
+
+	UFUNCTION()
+	void OnRep_Stamina();
+
+	UFUNCTION()
+	void OnRep_DeathState();
+
+	// ========== Internal ==========
+
+	/** Apply damage to health */
+	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	/** Internal metric modification */
+	void Internal_ModifyMetric(FUWCharacterMetric& Metric, float Delta, AActor* Causer, bool bIsDamage);
+
+	/** Find metric by name */
+	FUWCharacterMetric* FindMetricMutable(FName MetricName);
+	const FUWCharacterMetric* FindMetric(FName MetricName) const;
+
+	/** Update metric regeneration */
+	void UpdateMetricRegeneration(float DeltaTime);
+
+	/** Update active modifiers (tick down durations) */
+	void UpdateModifiers(float DeltaTime);
+
+	/** Handle death */
+	void HandleDeath(AActor* Killer);
+
+private:
+	/** Timers for regeneration delay */
+	TMap<FName, float> RegenDelayTimers;
+
+	/** Cached subsystem reference */
+	UPROPERTY()
+	TObjectPtr<UUWSubsystem> CachedSubsystem;
+
+	UUWSubsystem* GetSubsystem();
+
+	/** Respawn timer handle */
+	FTimerHandle RespawnTimerHandle;
+};
