@@ -33,7 +33,11 @@ public class UEWorldsGameplay : ModuleRules
 			"InputCore",
 			"Slate",
 			"SlateCore",
-			"UMG"  // For nameplate widgets
+			"UMG",  // For nameplate widgets
+			"LevelSequence",  // For UWCinematicTrigger
+			"GeometryCollectionEngine",  // For UWDestructibleObject
+			"OnlineSubsystem",
+			"OnlineSubsystemUtils"
 		});
 
 		// Editor-only dependencies for asset registry
