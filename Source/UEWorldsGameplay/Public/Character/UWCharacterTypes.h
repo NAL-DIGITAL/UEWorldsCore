@@ -48,6 +48,17 @@ struct UEWORLDSGAMEPLAY_API FUWCharacterMetric
 };
 
 /**
+ * How a modifier combines with others
+ */
+UENUM(BlueprintType)
+enum class EUWModifierOp : uint8
+{
+	Additive        UMETA(DisplayName = "Additive (+)"),
+	Multiplicative  UMETA(DisplayName = "Multiplicative (x)"),
+	Override        UMETA(DisplayName = "Override (=)")
+};
+
+/**
  * Active state modifier on character
  */
 USTRUCT(BlueprintType)
@@ -82,6 +93,22 @@ struct UEWORLDSGAMEPLAY_API FUWActiveModifier
 	/** GameplayTags for this modifier */
 	UPROPERTY(BlueprintReadOnly)
 	FGameplayTagContainer ModifierTags;
+
+	/** How this modifier combines with others */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EUWModifierOp Operation = EUWModifierOp::Additive;
+
+	/** Priority for override resolution (higher wins) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Priority = 0;
+
+	/** Maximum stacks (0 = unlimited) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MaxStackCount = 0;
+
+	/** Only active when owner has these tags */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FGameplayTagContainer ConditionalTags;
 };
 
 /**

@@ -352,12 +352,21 @@ void AUWCharacter::ApplyModifier(const FUWActiveModifier& Modifier)
 	{
 		if (Existing.ModifierID == Modifier.ModifierID)
 		{
+			// Enforce max stack count
+			if (Existing.MaxStackCount > 0 && Existing.StackCount >= Existing.MaxStackCount)
+			{
+				return; // At max stacks
+			}
+
 			// Stack or refresh
 			Existing.StackCount++;
 			if (Modifier.TimeRemaining > 0.0f)
 			{
 				Existing.TimeRemaining = FMath::Max(Existing.TimeRemaining, Modifier.TimeRemaining);
 			}
+
+			OnModifierApplied.Broadcast(this, Existing);
+			K2_OnModifierApplied(Existing);
 			return;
 		}
 	}
@@ -425,15 +434,45 @@ bool AUWCharacter::HasModifierWithTag(FGameplayTag Tag) const
 
 float AUWCharacter::GetTotalModifierValue(FName MetricName) const
 {
-	float Total = 0.0f;
-	for (const FUWActiveModifier& Modifier : ActiveModifiers)
+	float AdditiveSum = 0.0f;
+	float MultiplicativeProduct = 1.0f;
+	float OverrideValue = 0.0f;
+	int32 HighestOverridePriority = INT_MIN;
+	bool bHasOverride = false;
+
+	for (const FUWActiveModifier& Mod : ActiveModifiers)
 	{
-		if (Modifier.AffectedMetric == MetricName)
+		if (Mod.AffectedMetric != MetricName) continue;
+
+		// Check conditional tags
+		if (Mod.ConditionalTags.Num() > 0)
 		{
-			Total += Modifier.ModifierValue * Modifier.StackCount;
+			FGameplayTagContainer OwnedTags;
+			GetOwnedGameplayTags(OwnedTags);
+			if (!OwnedTags.HasAll(Mod.ConditionalTags)) continue;
+		}
+
+		switch (Mod.Operation)
+		{
+		case EUWModifierOp::Additive:
+			AdditiveSum += Mod.ModifierValue * Mod.StackCount;
+			break;
+		case EUWModifierOp::Multiplicative:
+			MultiplicativeProduct *= FMath::Pow(Mod.ModifierValue, Mod.StackCount);
+			break;
+		case EUWModifierOp::Override:
+			if (Mod.Priority > HighestOverridePriority)
+			{
+				HighestOverridePriority = Mod.Priority;
+				OverrideValue = Mod.ModifierValue;
+				bHasOverride = true;
+			}
+			break;
 		}
 	}
-	return Total;
+
+	if (bHasOverride) return OverrideValue;
+	return AdditiveSum * MultiplicativeProduct;
 }
 
 void AUWCharacter::UpdateModifiers(float DeltaTime)
