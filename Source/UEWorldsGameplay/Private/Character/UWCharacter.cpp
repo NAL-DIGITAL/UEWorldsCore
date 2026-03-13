@@ -475,9 +475,8 @@ bool AUWCharacter::TryInteract()
 
 	if (AUWInteraction* Interaction = FocusedInteraction.Get())
 	{
-		// Interaction->TryInteract(this) would be called here
-		// Implementation depends on UWInteraction interface
-		return true;
+		APlayerController* PC = Cast<APlayerController>(GetController());
+		return Interaction->StartInteraction(PC);
 	}
 
 	return false;
