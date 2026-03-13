@@ -110,6 +110,12 @@ float AUWCharacter::GetMetricPercent(FName MetricName) const
 
 void AUWCharacter::ModifyMetric(FName MetricName, float Delta, AActor* Causer, bool bIsDamage)
 {
+	if (!HasAuthority())
+	{
+		Server_ModifyMetric(MetricName, Delta, Causer, bIsDamage);
+		return;
+	}
+
 	if (FUWCharacterMetric* Metric = FindMetricMutable(MetricName))
 	{
 		Internal_ModifyMetric(*Metric, Delta, Causer, bIsDamage);
@@ -230,6 +236,8 @@ void AUWCharacter::UpdateMetricRegeneration(float DeltaTime)
 
 void AUWCharacter::Kill(AActor* Killer)
 {
+	if (!HasAuthority()) return;  // Kill is server-only, no client RPC
+
 	if (DeathState != EUWDeathState::Alive)
 	{
 		return;
@@ -309,6 +317,12 @@ void AUWCharacter::FinishRespawn()
 
 void AUWCharacter::ApplyModifier(const FUWActiveModifier& Modifier)
 {
+	if (!HasAuthority())
+	{
+		Server_ApplyModifier(Modifier);
+		return;
+	}
+
 	// Check for existing modifier with same ID
 	for (FUWActiveModifier& Existing : ActiveModifiers)
 	{
@@ -335,6 +349,12 @@ void AUWCharacter::ApplyModifier(const FUWActiveModifier& Modifier)
 
 void AUWCharacter::RemoveModifier(FName ModifierID)
 {
+	if (!HasAuthority())
+	{
+		Server_RemoveModifier(ModifierID);
+		return;
+	}
+
 	for (int32 i = ActiveModifiers.Num() - 1; i >= 0; i--)
 	{
 		if (ActiveModifiers[i].ModifierID == ModifierID)
@@ -521,6 +541,38 @@ void AUWCharacter::OnRep_CustomMetrics()
 void AUWCharacter::OnRep_ActiveModifiers()
 {
 	OnActiveModifiersReplicated.Broadcast();
+}
+
+// ========== Server RPCs ==========
+
+bool AUWCharacter::Server_ModifyMetric_Validate(FName MetricName, float Delta, AActor* Causer, bool bIsDamage)
+{
+	return FMath::Abs(Delta) < 10000.0f;
+}
+
+void AUWCharacter::Server_ModifyMetric_Implementation(FName MetricName, float Delta, AActor* Causer, bool bIsDamage)
+{
+	ModifyMetric(MetricName, Delta, Causer, bIsDamage);
+}
+
+bool AUWCharacter::Server_ApplyModifier_Validate(const FUWActiveModifier& Modifier)
+{
+	return Modifier.StackCount >= 0 && Modifier.StackCount < 100;
+}
+
+void AUWCharacter::Server_ApplyModifier_Implementation(const FUWActiveModifier& Modifier)
+{
+	ApplyModifier(Modifier);
+}
+
+bool AUWCharacter::Server_RemoveModifier_Validate(FName ModifierID)
+{
+	return !ModifierID.IsNone();
+}
+
+void AUWCharacter::Server_RemoveModifier_Implementation(FName ModifierID)
+{
+	RemoveModifier(ModifierID);
 }
 
 // ========== Subsystem ==========

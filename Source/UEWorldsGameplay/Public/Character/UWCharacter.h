@@ -131,6 +131,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Character|Modifiers")
 	void RemoveModifier(FName ModifierID);
 
+	// ========== Server RPCs ==========
+
+	UFUNCTION(Server, Reliable, WithValidation)
+	void Server_ModifyMetric(FName MetricName, float Delta, AActor* Causer, bool bIsDamage);
+
+	UFUNCTION(Server, Reliable, WithValidation)
+	void Server_ApplyModifier(const FUWActiveModifier& Modifier);
+
+	UFUNCTION(Server, Reliable, WithValidation)
+	void Server_RemoveModifier(FName ModifierID);
+
 	/** Remove all modifiers from source */
 	UFUNCTION(BlueprintCallable, Category = "UW Character|Modifiers")
 	void RemoveModifiersFromSource(AActor* Source);
