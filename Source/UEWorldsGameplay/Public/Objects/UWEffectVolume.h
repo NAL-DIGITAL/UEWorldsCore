@@ -6,6 +6,7 @@
 #include "Primitives/UWZone.h"
 #include "ActiveGameplayEffectHandle.h"
 #include "GameplayTagContainer.h"
+#include "Network/UWNetworkOptimizationComponent.h"
 #include "UWEffectVolume.generated.h"
 
 class UGameplayEffect;
@@ -22,6 +23,12 @@ class UEWORLDSGAMEPLAY_API AUWEffectVolume : public AUWZone
 
 public:
 	AUWEffectVolume();
+
+	// ========== Network ==========
+
+	/** Network optimization component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Network")
+	TObjectPtr<UUWNetworkOptimizationComponent> NetworkOptimizationComponent;
 
 	// ========== Effect Settings ==========
 

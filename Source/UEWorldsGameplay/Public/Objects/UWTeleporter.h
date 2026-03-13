@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Primitives/UWPrimitive.h"
+#include "Network/UWNetworkOptimizationComponent.h"
 #include "UWTeleporter.generated.h"
 
 UENUM(BlueprintType)
@@ -35,6 +36,10 @@ public:
 	AUWTeleporter();
 
 	// ========== Components ==========
+
+	/** Network optimization component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Network")
+	TObjectPtr<UUWNetworkOptimizationComponent> NetworkOptimizationComponent;
 
 	/** Teleporter volume */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

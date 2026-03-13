@@ -38,6 +38,10 @@ AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	AbilitySystemComponent->SetIsReplicated(true);
 
 	AttributeSet = CreateDefaultSubobject<UUWAttributeSet>(TEXT("AttributeSet"));
+
+	// Network optimization
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::PlayerControlled;
 }
 
 void AUWCharacter::GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const

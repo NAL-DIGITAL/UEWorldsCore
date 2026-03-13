@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Primitives/UWPrimitive.h"
+#include "Network/UWNetworkOptimizationComponent.h"
 #include "UWPickup.generated.h"
 
 UENUM(BlueprintType)
@@ -38,6 +39,10 @@ public:
 	AUWPickup();
 
 	// ========== Components ==========
+
+	/** Network optimization component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Network")
+	TObjectPtr<UUWNetworkOptimizationComponent> NetworkOptimizationComponent;
 
 	/** Root scene component */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

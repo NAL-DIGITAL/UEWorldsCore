@@ -11,6 +11,9 @@ AUWTeleporter::AUWTeleporter()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::LowFrequency;
+
 	TeleportVolume = CreateDefaultSubobject<UBoxComponent>(TEXT("TeleportVolume"));
 	RootComponent = TeleportVolume;
 	TeleportVolume->SetBoxExtent(FVector(100.0f, 100.0f, 100.0f));

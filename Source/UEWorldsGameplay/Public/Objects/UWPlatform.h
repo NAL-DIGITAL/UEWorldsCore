@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Primitives/UWPrimitive.h"
+#include "Network/UWNetworkOptimizationComponent.h"
 #include "UWPlatform.generated.h"
 
 UENUM(BlueprintType)
@@ -69,6 +70,10 @@ public:
 	AUWPlatform();
 
 	// ========== Components ==========
+
+	/** Network optimization component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Network")
+	TObjectPtr<UUWNetworkOptimizationComponent> NetworkOptimizationComponent;
 
 	/** Platform mesh */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

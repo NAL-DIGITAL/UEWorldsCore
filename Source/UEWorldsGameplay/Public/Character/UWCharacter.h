@@ -10,6 +10,7 @@
 #include "Core/UWGameplayTags.h"
 #include "GAS/UWAbilitySystemComponent.h"
 #include "GAS/UWAttributeSet.h"
+#include "Network/UWNetworkOptimizationComponent.h"
 #include "UWCharacter.generated.h"
 
 class AUWPrimitive;
@@ -232,6 +233,10 @@ public:
 
 protected:
 	// ========== GAS ==========
+
+	/** Network optimization component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Network")
+	TObjectPtr<UUWNetworkOptimizationComponent> NetworkOptimizationComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|GAS")
 	TObjectPtr<UUWAbilitySystemComponent> AbilitySystemComponent;

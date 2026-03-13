@@ -9,6 +9,9 @@ AUWPlatform::AUWPlatform()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::MediumFrequency;
+
 	PlatformMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlatformMesh"));
 	RootComponent = PlatformMesh;
 	PlatformMesh->SetMobility(EComponentMobility::Movable);

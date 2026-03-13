@@ -11,6 +11,9 @@ AUWDestructibleObject::AUWDestructibleObject()
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
 
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::MediumFrequency;
+
 	IntactMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("IntactMesh"));
 	RootComponent = IntactMesh;
 

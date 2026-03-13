@@ -6,6 +6,7 @@
 #include "Primitives/UWPrimitive.h"
 #include "Interfaces/UWDamageable.h"
 #include "Types/UWDamageTypes.h"
+#include "Network/UWNetworkOptimizationComponent.h"
 #include "UWDestructibleObject.generated.h"
 
 class UStaticMeshComponent;
@@ -27,6 +28,10 @@ public:
 	AUWDestructibleObject();
 
 	// ========== Components ==========
+
+	/** Network optimization component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Network")
+	TObjectPtr<UUWNetworkOptimizationComponent> NetworkOptimizationComponent;
 
 	/** Mesh shown while intact */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

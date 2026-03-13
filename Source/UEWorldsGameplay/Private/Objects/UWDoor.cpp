@@ -12,6 +12,9 @@ AUWDoor::AUWDoor()
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
 
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::LowFrequency;
+
 	DoorRoot = CreateDefaultSubobject<USceneComponent>(TEXT("DoorRoot"));
 	RootComponent = DoorRoot;
 

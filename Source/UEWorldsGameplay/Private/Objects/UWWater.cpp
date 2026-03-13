@@ -10,6 +10,9 @@
 AUWWater::AUWWater()
 {
 	PrimaryActorTick.bCanEverTick = false;
+
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::Static;
 }
 
 void AUWWater::BeginPlay()

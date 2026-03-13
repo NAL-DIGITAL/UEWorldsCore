@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Primitives/UWZone.h"
+#include "Network/UWNetworkOptimizationComponent.h"
 #include "UWWater.generated.h"
 
 class AUWCharacter;
@@ -20,6 +21,12 @@ class UEWORLDSGAMEPLAY_API AUWWater : public AUWZone
 
 public:
 	AUWWater();
+
+	// ========== Network ==========
+
+	/** Network optimization component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Network")
+	TObjectPtr<UUWNetworkOptimizationComponent> NetworkOptimizationComponent;
 
 	// ========== Water Settings ==========
 

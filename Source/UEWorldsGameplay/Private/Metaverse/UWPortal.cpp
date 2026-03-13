@@ -16,6 +16,9 @@ AUWPortal::AUWPortal()
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
 
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::LowFrequency;
+
 	PortalFrame = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PortalFrame"));
 	RootComponent = PortalFrame;
 

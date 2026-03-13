@@ -9,6 +9,9 @@ AUWSpawner::AUWSpawner()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::LowFrequency;
+
 	SpawnPoint = CreateDefaultSubobject<USceneComponent>(TEXT("SpawnPoint"));
 	RootComponent = SpawnPoint;
 

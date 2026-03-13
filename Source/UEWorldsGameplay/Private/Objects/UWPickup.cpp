@@ -10,6 +10,9 @@ AUWPickup::AUWPickup()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
+	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
+	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::MediumFrequency;
+
 	PickupRoot = CreateDefaultSubobject<USceneComponent>(TEXT("PickupRoot"));
 	RootComponent = PickupRoot;
 

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Primitives/UWPrimitive.h"
+#include "Network/UWNetworkOptimizationComponent.h"
 #include "UWSpawner.generated.h"
 
 UENUM(BlueprintType)
@@ -59,6 +60,10 @@ public:
 	AUWSpawner();
 
 	// ========== Components ==========
+
+	/** Network optimization component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Network")
+	TObjectPtr<UUWNetworkOptimizationComponent> NetworkOptimizationComponent;
 
 	/** Spawn point marker */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
