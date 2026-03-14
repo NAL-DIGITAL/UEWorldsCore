@@ -42,6 +42,9 @@ public:
 
 	const FUWTagPropertyMapping* FindMappingForTag(FGameplayTag Tag) const;
 
+	UFUNCTION(BlueprintPure, Category = "UW Taxonomy")
+	const TArray<FUWTagPropertyMapping>& GetTagPropertyMappings() const { return TagMappings; }
+
 	// ===== Classification =====
 
 	UFUNCTION(BlueprintCallable, Category = "UW Taxonomy")

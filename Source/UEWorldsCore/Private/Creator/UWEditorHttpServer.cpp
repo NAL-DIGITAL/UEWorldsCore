@@ -12,6 +12,11 @@
 #include "Serialization/JsonWriter.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Taxonomy/UWAssetTaxonomy.h"
+#include "Taxonomy/UWMeshClassifier.h"
+#include "Taxonomy/UWAutoWrapper.h"
+#include "Taxonomy/UWTaxonomyTypes.h"
 
 // ============================================================================
 // Lifecycle
@@ -113,6 +118,27 @@ void UUWEditorHttpServer::StartServer(int32 Port)
 	HttpRouter->BindRoute(FHttpPath(TEXT("/api/batch")),
 		EHttpServerRequestVerbs::VERB_POST,
 		FHttpRequestHandler::CreateUObject(this, &UUWEditorHttpServer::HandlePostBatch));
+
+	// Taxonomy routes
+	HttpRouter->BindRoute(FHttpPath(TEXT("/api/taxonomy/classify")),
+		EHttpServerRequestVerbs::VERB_GET,
+		FHttpRequestHandler::CreateUObject(this, &UUWEditorHttpServer::HandleGetTaxonomyClassify));
+
+	HttpRouter->BindRoute(FHttpPath(TEXT("/api/taxonomy/wrap")),
+		EHttpServerRequestVerbs::VERB_POST,
+		FHttpRequestHandler::CreateUObject(this, &UUWEditorHttpServer::HandlePostTaxonomyWrap));
+
+	HttpRouter->BindRoute(FHttpPath(TEXT("/api/taxonomy/rules")),
+		EHttpServerRequestVerbs::VERB_GET,
+		FHttpRequestHandler::CreateUObject(this, &UUWEditorHttpServer::HandleGetTaxonomyRules));
+
+	HttpRouter->BindRoute(FHttpPath(TEXT("/api/taxonomy/rules")),
+		EHttpServerRequestVerbs::VERB_POST,
+		FHttpRequestHandler::CreateUObject(this, &UUWEditorHttpServer::HandlePostTaxonomyRules));
+
+	HttpRouter->BindRoute(FHttpPath(TEXT("/api/taxonomy/mappings")),
+		EHttpServerRequestVerbs::VERB_GET,
+		FHttpRequestHandler::CreateUObject(this, &UUWEditorHttpServer::HandleGetTaxonomyMappings));
 
 	HttpServerModule.StartAllListeners();
 
@@ -987,5 +1013,392 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 
 	const FString ResponseJson = FString::Printf(TEXT("{\"success\":true,\"commandsExecuted\":%d}"), SuccessCount);
 	SendJsonResponse(OnComplete, 200, ResponseJson);
+	return true;
+}
+
+// ============================================================================
+// Route Handlers — Taxonomy
+// ============================================================================
+
+bool UUWEditorHttpServer::HandleGetTaxonomyClassify(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
+{
+	const FString MeshPath = Request.QueryParams.FindRef(TEXT("mesh"));
+	if (MeshPath.IsEmpty())
+	{
+		SendErrorResponse(OnComplete, 400, TEXT("Missing required query parameter: mesh"));
+		return true;
+	}
+
+	UUWAssetTaxonomy* Taxonomy = GetGameInstance()->GetSubsystem<UUWAssetTaxonomy>();
+	if (!Taxonomy)
+	{
+		SendErrorResponse(OnComplete, 503, TEXT("Taxonomy subsystem not available"));
+		return true;
+	}
+
+	// Try to load the mesh for full classification (geometry + materials)
+	UStaticMesh* Mesh = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, *MeshPath));
+
+	FUWClassificationResult Result;
+	if (Mesh)
+	{
+		Result = UUWMeshClassifier::ClassifyMesh(Mesh, Taxonomy);
+	}
+	else
+	{
+		// Mesh not loadable — fall back to name-only classification
+		Result = UUWMeshClassifier::ClassifyByName(MeshPath, Taxonomy);
+	}
+
+	// Build response JSON
+	TSharedRef<FJsonObject> JsonObj = MakeShared<FJsonObject>();
+
+	// Tags array
+	TArray<TSharedPtr<FJsonValue>> TagsArray;
+	for (const FGameplayTag& Tag : Result.Tags)
+	{
+		TagsArray.Add(MakeShared<FJsonValueString>(Tag.ToString()));
+	}
+	JsonObj->SetArrayField(TEXT("tags"), TagsArray);
+
+	JsonObj->SetNumberField(TEXT("confidence"), Result.Confidence);
+	JsonObj->SetStringField(TEXT("recommendedClass"), Result.RecommendedWrapperClass.ToString());
+
+	// Primary category
+	if (Result.PrimaryCategory.IsValid())
+	{
+		JsonObj->SetStringField(TEXT("primaryCategory"), Result.PrimaryCategory.ToString());
+	}
+
+	// Size tag
+	if (Result.SizeTag.IsValid())
+	{
+		JsonObj->SetStringField(TEXT("sizeTag"), Result.SizeTag.ToString());
+	}
+
+	// Matched patterns (for debugging)
+	TArray<TSharedPtr<FJsonValue>> PatternsArray;
+	for (const FString& Pattern : Result.MatchedPatterns)
+	{
+		PatternsArray.Add(MakeShared<FJsonValueString>(Pattern));
+	}
+	JsonObj->SetArrayField(TEXT("matchedPatterns"), PatternsArray);
+
+	JsonObj->SetBoolField(TEXT("meshLoaded"), Mesh != nullptr);
+
+	FString OutputString;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutputString);
+	FJsonSerializer::Serialize(JsonObj, Writer);
+
+	SendJsonResponse(OnComplete, 200, OutputString);
+	return true;
+}
+
+bool UUWEditorHttpServer::HandlePostTaxonomyWrap(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
+{
+	TSharedPtr<FJsonObject> Body = ParseRequestBody(Request);
+	if (!Body.IsValid())
+	{
+		SendErrorResponse(OnComplete, 400, TEXT("Invalid JSON body"));
+		return true;
+	}
+
+	if (!Body->HasField(TEXT("mesh")))
+	{
+		SendErrorResponse(OnComplete, 400, TEXT("Missing required field: mesh"));
+		return true;
+	}
+	const FString MeshPath = Body->GetStringField(TEXT("mesh"));
+
+	// Load mesh
+	UStaticMesh* Mesh = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, *MeshPath));
+	if (!Mesh)
+	{
+		SendErrorResponse(OnComplete, 404, FString::Printf(TEXT("Could not load static mesh: %s"), *MeshPath));
+		return true;
+	}
+
+	// Parse transform
+	FVector Location = FVector::ZeroVector;
+	const TSharedPtr<FJsonObject>* LocationObj;
+	if (Body->TryGetObjectField(TEXT("location"), LocationObj))
+	{
+		Location.X = (*LocationObj)->GetNumberField(TEXT("x"));
+		Location.Y = (*LocationObj)->GetNumberField(TEXT("y"));
+		Location.Z = (*LocationObj)->GetNumberField(TEXT("z"));
+	}
+
+	FRotator Rotation = FRotator::ZeroRotator;
+	const TSharedPtr<FJsonObject>* RotationObj;
+	if (Body->TryGetObjectField(TEXT("rotation"), RotationObj))
+	{
+		Rotation.Pitch = (*RotationObj)->GetNumberField(TEXT("pitch"));
+		Rotation.Yaw = (*RotationObj)->GetNumberField(TEXT("yaw"));
+		Rotation.Roll = (*RotationObj)->GetNumberField(TEXT("roll"));
+	}
+
+	FVector Scale = FVector::OneVector;
+	const TSharedPtr<FJsonObject>* ScaleObj;
+	if (Body->TryGetObjectField(TEXT("scale"), ScaleObj))
+	{
+		Scale.X = (*ScaleObj)->GetNumberField(TEXT("x"));
+		Scale.Y = (*ScaleObj)->GetNumberField(TEXT("y"));
+		Scale.Z = (*ScaleObj)->GetNumberField(TEXT("z"));
+	}
+
+	// Wrap the mesh — pass the GameInstance as WorldContext
+	const UGameInstance* GI = GetGameInstance();
+	if (!GI)
+	{
+		SendErrorResponse(OnComplete, 503, TEXT("GameInstance not available"));
+		return true;
+	}
+
+	FUWWrapResult Result = UUWAutoWrapper::WrapMesh(GI, Mesh, Location, Rotation, Scale);
+
+	// Build response JSON
+	TSharedRef<FJsonObject> JsonObj = MakeShared<FJsonObject>();
+	JsonObj->SetBoolField(TEXT("success"), Result.bSuccess);
+	JsonObj->SetStringField(TEXT("actorId"), Result.ActorID);
+
+	if (!Result.bSuccess)
+	{
+		JsonObj->SetStringField(TEXT("error"), Result.ErrorMessage);
+	}
+
+	// Classification info
+	TSharedRef<FJsonObject> ClassObj = MakeShared<FJsonObject>();
+	TArray<TSharedPtr<FJsonValue>> TagsArray;
+	for (const FGameplayTag& Tag : Result.Classification.Tags)
+	{
+		TagsArray.Add(MakeShared<FJsonValueString>(Tag.ToString()));
+	}
+	ClassObj->SetArrayField(TEXT("tags"), TagsArray);
+	ClassObj->SetNumberField(TEXT("confidence"), Result.Classification.Confidence);
+	ClassObj->SetStringField(TEXT("recommendedClass"), Result.Classification.RecommendedWrapperClass.ToString());
+
+	if (Result.Classification.PrimaryCategory.IsValid())
+	{
+		ClassObj->SetStringField(TEXT("primaryCategory"), Result.Classification.PrimaryCategory.ToString());
+	}
+	JsonObj->SetObjectField(TEXT("classification"), ClassObj);
+
+	FString OutputString;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutputString);
+	FJsonSerializer::Serialize(JsonObj, Writer);
+
+	if (Result.bSuccess)
+	{
+		InvalidateWorldCache();
+	}
+
+	SendJsonResponse(OnComplete, Result.bSuccess ? 201 : 500, OutputString);
+	return true;
+}
+
+bool UUWEditorHttpServer::HandleGetTaxonomyRules(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
+{
+	UUWAssetTaxonomy* Taxonomy = GetGameInstance()->GetSubsystem<UUWAssetTaxonomy>();
+	if (!Taxonomy)
+	{
+		SendErrorResponse(OnComplete, 503, TEXT("Taxonomy subsystem not available"));
+		return true;
+	}
+
+	const TArray<FUWTaxonomyRule>& Rules = Taxonomy->GetAllRules();
+
+	TArray<TSharedPtr<FJsonValue>> RulesArray;
+	for (const FUWTaxonomyRule& Rule : Rules)
+	{
+		TSharedRef<FJsonObject> RuleObj = MakeShared<FJsonObject>();
+		RuleObj->SetStringField(TEXT("pattern"), Rule.NamePattern);
+		RuleObj->SetNumberField(TEXT("priority"), Rule.Priority);
+
+		// Tags
+		TArray<TSharedPtr<FJsonValue>> TagsArray;
+		for (const FGameplayTag& Tag : Rule.AssignedTags)
+		{
+			TagsArray.Add(MakeShared<FJsonValueString>(Tag.ToString()));
+		}
+		RuleObj->SetArrayField(TEXT("tags"), TagsArray);
+
+		// Aspect ratio range
+		TSharedRef<FJsonObject> AspectObj = MakeShared<FJsonObject>();
+		AspectObj->SetNumberField(TEXT("min"), Rule.AspectRatioRange.X);
+		AspectObj->SetNumberField(TEXT("max"), Rule.AspectRatioRange.Y);
+		RuleObj->SetObjectField(TEXT("aspectRatioRange"), AspectObj);
+
+		// Volume range
+		TSharedRef<FJsonObject> VolumeObj = MakeShared<FJsonObject>();
+		VolumeObj->SetNumberField(TEXT("min"), Rule.VolumeRange.X);
+		VolumeObj->SetNumberField(TEXT("max"), Rule.VolumeRange.Y);
+		RuleObj->SetObjectField(TEXT("volumeRange"), VolumeObj);
+
+		// Required keywords
+		if (Rule.RequiredKeywords.Num() > 0)
+		{
+			TArray<TSharedPtr<FJsonValue>> KeywordsArray;
+			for (const FString& Keyword : Rule.RequiredKeywords)
+			{
+				KeywordsArray.Add(MakeShared<FJsonValueString>(Keyword));
+			}
+			RuleObj->SetArrayField(TEXT("requiredKeywords"), KeywordsArray);
+		}
+
+		// Excluded keywords
+		if (Rule.ExcludedKeywords.Num() > 0)
+		{
+			TArray<TSharedPtr<FJsonValue>> ExcludedArray;
+			for (const FString& Keyword : Rule.ExcludedKeywords)
+			{
+				ExcludedArray.Add(MakeShared<FJsonValueString>(Keyword));
+			}
+			RuleObj->SetArrayField(TEXT("excludedKeywords"), ExcludedArray);
+		}
+
+		RulesArray.Add(MakeShared<FJsonValueObject>(RuleObj));
+	}
+
+	TSharedRef<FJsonObject> ResponseObj = MakeShared<FJsonObject>();
+	ResponseObj->SetArrayField(TEXT("rules"), RulesArray);
+	ResponseObj->SetNumberField(TEXT("count"), Rules.Num());
+
+	FString OutputString;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutputString);
+	FJsonSerializer::Serialize(ResponseObj, Writer);
+
+	SendJsonResponse(OnComplete, 200, OutputString);
+	return true;
+}
+
+bool UUWEditorHttpServer::HandlePostTaxonomyRules(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
+{
+	UUWAssetTaxonomy* Taxonomy = GetGameInstance()->GetSubsystem<UUWAssetTaxonomy>();
+	if (!Taxonomy)
+	{
+		SendErrorResponse(OnComplete, 503, TEXT("Taxonomy subsystem not available"));
+		return true;
+	}
+
+	TSharedPtr<FJsonObject> Body = ParseRequestBody(Request);
+	if (!Body.IsValid())
+	{
+		SendErrorResponse(OnComplete, 400, TEXT("Invalid JSON body"));
+		return true;
+	}
+
+	if (!Body->HasField(TEXT("pattern")))
+	{
+		SendErrorResponse(OnComplete, 400, TEXT("Missing required field: pattern"));
+		return true;
+	}
+
+	FUWTaxonomyRule NewRule;
+	NewRule.NamePattern = Body->GetStringField(TEXT("pattern"));
+	NewRule.Priority = Body->HasField(TEXT("priority")) ? static_cast<int32>(Body->GetNumberField(TEXT("priority"))) : 0;
+
+	// Parse tags array
+	const TArray<TSharedPtr<FJsonValue>>* TagsArray;
+	if (Body->TryGetArrayField(TEXT("tags"), TagsArray))
+	{
+		for (const TSharedPtr<FJsonValue>& TagValue : *TagsArray)
+		{
+			FString TagString;
+			if (TagValue->TryGetString(TagString))
+			{
+				FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(*TagString), false);
+				if (Tag.IsValid())
+				{
+					NewRule.AssignedTags.AddTag(Tag);
+				}
+			}
+		}
+	}
+
+	if (NewRule.AssignedTags.Num() == 0)
+	{
+		SendErrorResponse(OnComplete, 400, TEXT("Rule must have at least one valid tag"));
+		return true;
+	}
+
+	// Optional: required keywords
+	const TArray<TSharedPtr<FJsonValue>>* RequiredArray;
+	if (Body->TryGetArrayField(TEXT("requiredKeywords"), RequiredArray))
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *RequiredArray)
+		{
+			FString Keyword;
+			if (Val->TryGetString(Keyword))
+			{
+				NewRule.RequiredKeywords.Add(Keyword);
+			}
+		}
+	}
+
+	// Optional: excluded keywords
+	const TArray<TSharedPtr<FJsonValue>>* ExcludedArray;
+	if (Body->TryGetArrayField(TEXT("excludedKeywords"), ExcludedArray))
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *ExcludedArray)
+		{
+			FString Keyword;
+			if (Val->TryGetString(Keyword))
+			{
+				NewRule.ExcludedKeywords.Add(Keyword);
+			}
+		}
+	}
+
+	Taxonomy->RegisterRule(NewRule);
+
+	const FString ResponseJson = FString::Printf(
+		TEXT("{\"success\":true,\"pattern\":\"%s\",\"totalRules\":%d}"),
+		*NewRule.NamePattern.ReplaceCharWithEscapedChar(),
+		Taxonomy->GetRuleCount());
+	SendJsonResponse(OnComplete, 201, ResponseJson);
+	return true;
+}
+
+bool UUWEditorHttpServer::HandleGetTaxonomyMappings(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
+{
+	UUWAssetTaxonomy* Taxonomy = GetGameInstance()->GetSubsystem<UUWAssetTaxonomy>();
+	if (!Taxonomy)
+	{
+		SendErrorResponse(OnComplete, 503, TEXT("Taxonomy subsystem not available"));
+		return true;
+	}
+
+	const TArray<FUWTagPropertyMapping>& Mappings = Taxonomy->GetTagPropertyMappings();
+
+	TArray<TSharedPtr<FJsonValue>> MappingsArray;
+	for (const FUWTagPropertyMapping& Mapping : Mappings)
+	{
+		TSharedRef<FJsonObject> MappingObj = MakeShared<FJsonObject>();
+		MappingObj->SetStringField(TEXT("tag"), Mapping.TriggerTag.ToString());
+		MappingObj->SetStringField(TEXT("wrapperClass"), Mapping.WrapperClass.ToString());
+		MappingObj->SetBoolField(TEXT("enableCollision"), Mapping.bEnableCollision);
+		MappingObj->SetBoolField(TEXT("enablePhysics"), Mapping.bEnablePhysics);
+		MappingObj->SetStringField(TEXT("collisionProfile"), Mapping.CollisionProfile.ToString());
+
+		// Default properties
+		TSharedRef<FJsonObject> PropsObj = MakeShared<FJsonObject>();
+		for (const auto& Pair : Mapping.DefaultProperties)
+		{
+			PropsObj->SetStringField(Pair.Key, Pair.Value);
+		}
+		MappingObj->SetObjectField(TEXT("defaultProperties"), PropsObj);
+
+		MappingsArray.Add(MakeShared<FJsonValueObject>(MappingObj));
+	}
+
+	TSharedRef<FJsonObject> ResponseObj = MakeShared<FJsonObject>();
+	ResponseObj->SetArrayField(TEXT("mappings"), MappingsArray);
+	ResponseObj->SetNumberField(TEXT("count"), Mappings.Num());
+
+	FString OutputString;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutputString);
+	FJsonSerializer::Serialize(ResponseObj, Writer);
+
+	SendJsonResponse(OnComplete, 200, OutputString);
 	return true;
 }

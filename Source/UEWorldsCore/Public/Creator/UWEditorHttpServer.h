@@ -34,6 +34,12 @@ class FJsonObject;
  *   POST /api/redo            - Redo last undone command
  *   GET  /api/history         - Command history summary
  *   POST /api/batch           - Execute batch of commands
+ *
+ *   GET  /api/taxonomy/classify    - Classify a mesh, return tags + recommended class
+ *   POST /api/taxonomy/wrap        - Auto-wrap a mesh into an actor
+ *   GET  /api/taxonomy/rules       - List all taxonomy rules
+ *   POST /api/taxonomy/rules       - Register a new rule at runtime
+ *   GET  /api/taxonomy/mappings    - List tag-to-property mappings
  */
 UCLASS()
 class UEWORLDSCORE_API UUWEditorHttpServer : public UGameInstanceSubsystem
@@ -93,6 +99,13 @@ private:
 	bool HandlePostRedo(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
 	bool HandleGetHistory(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
 	bool HandlePostBatch(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
+	// Taxonomy route handlers
+	bool HandleGetTaxonomyClassify(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostTaxonomyWrap(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetTaxonomyRules(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostTaxonomyRules(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetTaxonomyMappings(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
 
 	static void SendJsonResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Json);
 	static void SendErrorResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Message);
