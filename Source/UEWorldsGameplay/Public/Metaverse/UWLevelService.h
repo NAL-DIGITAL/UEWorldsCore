@@ -4,11 +4,10 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Interfaces/IHttpRequest.h"
+#include "Interfaces/IHttpResponse.h"
 #include "Metaverse/UWMetaverseTypes.h"
 #include "UWLevelService.generated.h"
-
-class UVaRestRequestJSON;
-class UVaRestJsonObject;
 
 UENUM(BlueprintType)
 enum class EUWLevelSearchSort : uint8
@@ -254,13 +253,13 @@ protected:
 	TMap<FString, FString> CachedLevelPaths;
 
 	/** Create HTTP request with auth headers */
-	UVaRestRequestJSON* CreateRequest() const;
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> CreateRequest(const FString& Verb, const FString& URL) const;
 
 	/** Parse world info from JSON */
-	FUWWorldInfo ParseWorldInfo(UVaRestJsonObject* JsonObj) const;
+	FUWWorldInfo ParseWorldInfo(TSharedPtr<FJsonObject> JsonObj) const;
 
 	/** Parse search result from JSON */
-	FUWLevelSearchResult ParseSearchResult(UVaRestJsonObject* JsonObj) const;
+	FUWLevelSearchResult ParseSearchResult(TSharedPtr<FJsonObject> JsonObj) const;
 
 	/** Get cache path for world */
 	FString GetCachePath(const FString& WorldID) const;
@@ -270,15 +269,6 @@ protected:
 
 	/** Save cache manifest */
 	void SaveCacheManifest();
-
-	/** Handle search response */
-	void OnSearchResponse(UVaRestRequestJSON* Request, FUWLevelSearchDelegate Callback);
-
-	/** Handle level info response */
-	void OnLevelInfoResponse(UVaRestRequestJSON* Request, FUWLevelInfoDelegate Callback);
-
-	/** Handle upload response */
-	void OnUploadResponse(UVaRestRequestJSON* Request, FUWLevelUploadDelegate Callback);
 
 	/** Handle download chunk received */
 	void HandleDownloadProgress(const FString& WorldID, int64 BytesReceived, int64 TotalBytes);

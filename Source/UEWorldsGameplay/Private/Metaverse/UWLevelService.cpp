@@ -1,10 +1,6 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Metaverse/UWLevelService.h"
-#include "VaRestSubsystem.h"
-#include "VaRestRequestJSON.h"
-#include "VaRestJsonObject.h"
-#include "VaRestJsonValue.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
@@ -12,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonSerializer.h"
+#include "Dom/JsonObject.h"
 #include "UEWorldsGameplay.h"
 
 struct FUWActiveDownload
@@ -72,34 +69,21 @@ void UUWLevelService::SetAuthToken(const FString& Token)
 	AuthToken = Token;
 }
 
-UVaRestRequestJSON* UUWLevelService::CreateRequest() const
+TSharedRef<IHttpRequest, ESPMode::ThreadSafe> UUWLevelService::CreateRequest(const FString& Verb, const FString& URL) const
 {
-	UVaRestSubsystem* VaRest = GEngine->GetEngineSubsystem<UVaRestSubsystem>();
-	if (!VaRest)
-	{
-		return nullptr;
-	}
-
-	UVaRestRequestJSON* Request = VaRest->ConstructVaRestRequestExt(EVaRestRequestVerb::GET, EVaRestRequestContentType::json);
-	if (Request && !AuthToken.IsEmpty())
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetVerb(Verb);
+	Request->SetURL(URL);
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	if (!AuthToken.IsEmpty())
 	{
 		Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *AuthToken));
 	}
-	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
-
 	return Request;
 }
 
 void UUWLevelService::SearchLevels(const FUWLevelSearchParams& Params, const FUWLevelSearchDelegate& Callback)
 {
-	UVaRestRequestJSON* Request = CreateRequest();
-	if (!Request)
-	{
-		FUWLevelSearchResult EmptyResult;
-		Callback.ExecuteIfBound(false, EmptyResult);
-		return;
-	}
-
 	// Build query string
 	FString URL = FString::Printf(TEXT("%s/levels?page=%d&limit=%d"), *APIBaseURL, Params.Page, Params.PageSize);
 
@@ -135,20 +119,29 @@ void UUWLevelService::SearchLevels(const FUWLevelSearchParams& Params, const FUW
 	}
 	URL += FString::Printf(TEXT("&sort=%s&order=%s"), *SortField, Params.bDescending ? TEXT("desc") : TEXT("asc"));
 
-	// Bind callback
-	FUWLevelSearchDelegate CallbackCopy = Callback;
-	Request->OnStaticRequestComplete.AddLambda([this, CallbackCopy](UVaRestRequestJSON* Req)
-	{
-		OnSearchResponse(Req, CallbackCopy);
-	});
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = CreateRequest(TEXT("GET"), URL);
 
-	Request->OnStaticRequestFail.AddLambda([CallbackCopy](UVaRestRequestJSON* Req)
+	FUWLevelSearchDelegate CallbackCopy = Callback;
+	Request->OnProcessRequestComplete().BindLambda([this, CallbackCopy](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bSuccess)
 	{
+		if (bSuccess && Response.IsValid() && Response->GetResponseCode() >= 200 && Response->GetResponseCode() < 300)
+		{
+			TSharedPtr<FJsonObject> JsonObj;
+			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+			if (FJsonSerializer::Deserialize(Reader, JsonObj) && JsonObj.IsValid())
+			{
+				FUWLevelSearchResult Result = ParseSearchResult(JsonObj);
+				CallbackCopy.ExecuteIfBound(true, Result);
+				OnSearchComplete.Broadcast(true, Result);
+				return;
+			}
+		}
 		FUWLevelSearchResult EmptyResult;
 		CallbackCopy.ExecuteIfBound(false, EmptyResult);
+		OnSearchComplete.Broadcast(false, EmptyResult);
 	});
 
-	Request->ProcessURL(URL);
+	Request->ProcessRequest();
 
 	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWLevelService: Searching levels: %s"), *URL);
 }
@@ -164,29 +157,29 @@ void UUWLevelService::GetFeaturedLevels(int32 Count, const FUWLevelSearchDelegat
 
 void UUWLevelService::GetLevelInfo(const FString& WorldID, const FUWLevelInfoDelegate& Callback)
 {
-	UVaRestRequestJSON* Request = CreateRequest();
-	if (!Request)
-	{
-		FUWWorldInfo EmptyInfo;
-		Callback.ExecuteIfBound(false, EmptyInfo);
-		return;
-	}
-
 	FString URL = FString::Printf(TEXT("%s/levels/%s"), *APIBaseURL, *WorldID);
 
-	FUWLevelInfoDelegate CallbackCopy = Callback;
-	Request->OnStaticRequestComplete.AddLambda([this, CallbackCopy](UVaRestRequestJSON* Req)
-	{
-		OnLevelInfoResponse(Req, CallbackCopy);
-	});
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = CreateRequest(TEXT("GET"), URL);
 
-	Request->OnStaticRequestFail.AddLambda([CallbackCopy](UVaRestRequestJSON* Req)
+	FUWLevelInfoDelegate CallbackCopy = Callback;
+	Request->OnProcessRequestComplete().BindLambda([this, CallbackCopy](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bSuccess)
 	{
+		if (bSuccess && Response.IsValid() && Response->GetResponseCode() >= 200 && Response->GetResponseCode() < 300)
+		{
+			TSharedPtr<FJsonObject> JsonObj;
+			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+			if (FJsonSerializer::Deserialize(Reader, JsonObj) && JsonObj.IsValid())
+			{
+				FUWWorldInfo Info = ParseWorldInfo(JsonObj);
+				CallbackCopy.ExecuteIfBound(true, Info);
+				return;
+			}
+		}
 		FUWWorldInfo EmptyInfo;
 		CallbackCopy.ExecuteIfBound(false, EmptyInfo);
 	});
 
-	Request->ProcessURL(URL);
+	Request->ProcessRequest();
 }
 
 void UUWLevelService::GetLevelsByCreator(const FString& CreatorID, int32 Page, const FUWLevelSearchDelegate& Callback)
@@ -200,19 +193,23 @@ void UUWLevelService::GetLevelsByCreator(const FString& CreatorID, int32 Page, c
 
 void UUWLevelService::UploadLevel(const FUWLevelUploadParams& Params, const FUWLevelUploadDelegate& Callback)
 {
-	UVaRestRequestJSON* Request = CreateRequest();
-	if (!Request)
+	FString URL;
+	FString Verb;
+	if (Params.bIsUpdate)
 	{
-		Callback.ExecuteIfBound(false, TEXT(""));
-		return;
+		URL = FString::Printf(TEXT("%s/levels/%s"), *APIBaseURL, *Params.WorldInfo.WorldID);
+		Verb = TEXT("PUT");
+	}
+	else
+	{
+		URL = FString::Printf(TEXT("%s/levels"), *APIBaseURL);
+		Verb = TEXT("POST");
 	}
 
-	Request->SetVerb(Params.bIsUpdate ? EVaRestRequestVerb::PUT : EVaRestRequestVerb::POST);
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = CreateRequest(Verb, URL);
 
-	// Build request body
-	UVaRestSubsystem* VaRest = GEngine->GetEngineSubsystem<UVaRestSubsystem>();
-	UVaRestJsonObject* Body = VaRest->ConstructVaRestJsonObject();
-
+	// Build JSON body
+	TSharedPtr<FJsonObject> Body = MakeShareable(new FJsonObject());
 	Body->SetStringField(TEXT("name"), Params.WorldInfo.WorldName.ToString());
 	Body->SetStringField(TEXT("description"), Params.WorldInfo.Description.ToString());
 	Body->SetStringField(TEXT("version"), Params.WorldInfo.Version);
@@ -220,81 +217,66 @@ void UUWLevelService::UploadLevel(const FUWLevelUploadParams& Params, const FUWL
 	Body->SetNumberField(TEXT("required_level"), Params.WorldInfo.RequiredLevel);
 	Body->SetBoolField(TEXT("featured"), Params.WorldInfo.bFeatured);
 
-	// Tags as string array
-	Body->SetStringArrayField(TEXT("tags"), Params.WorldInfo.Tags);
-
-	Request->SetRequestObject(Body);
-
-	FString URL;
-	if (Params.bIsUpdate)
+	// Tags as JSON array
+	TArray<TSharedPtr<FJsonValue>> TagsArray;
+	for (const FString& Tag : Params.WorldInfo.Tags)
 	{
-		URL = FString::Printf(TEXT("%s/levels/%s"), *APIBaseURL, *Params.WorldInfo.WorldID);
+		TagsArray.Add(MakeShareable(new FJsonValueString(Tag)));
 	}
-	else
-	{
-		URL = FString::Printf(TEXT("%s/levels"), *APIBaseURL);
-	}
+	Body->SetArrayField(TEXT("tags"), TagsArray);
+
+	FString BodyString;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&BodyString);
+	FJsonSerializer::Serialize(Body.ToSharedRef(), Writer);
+	Request->SetContentAsString(BodyString);
 
 	FUWLevelUploadDelegate CallbackCopy = Callback;
-	Request->OnStaticRequestComplete.AddLambda([this, CallbackCopy](UVaRestRequestJSON* Req)
+	Request->OnProcessRequestComplete().BindLambda([CallbackCopy](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bSuccess)
 	{
-		OnUploadResponse(Req, CallbackCopy);
-	});
-
-	Request->OnStaticRequestFail.AddLambda([CallbackCopy](UVaRestRequestJSON* Req)
-	{
+		if (bSuccess && Response.IsValid() && Response->GetResponseCode() >= 200 && Response->GetResponseCode() < 300)
+		{
+			TSharedPtr<FJsonObject> JsonObj;
+			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+			if (FJsonSerializer::Deserialize(Reader, JsonObj) && JsonObj.IsValid())
+			{
+				FString WorldID = JsonObj->GetStringField(TEXT("id"));
+				CallbackCopy.ExecuteIfBound(true, WorldID);
+				return;
+			}
+		}
 		CallbackCopy.ExecuteIfBound(false, TEXT(""));
 	});
 
-	Request->ProcessURL(URL);
+	Request->ProcessRequest();
 
 	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWLevelService: Uploading level %s"), *Params.WorldInfo.WorldName.ToString());
 }
 
 void UUWLevelService::DeleteLevel(const FString& WorldID, const FUWLevelUploadDelegate& Callback)
 {
-	UVaRestRequestJSON* Request = CreateRequest();
-	if (!Request)
-	{
-		Callback.ExecuteIfBound(false, TEXT(""));
-		return;
-	}
-
-	Request->SetVerb(EVaRestRequestVerb::DEL);
-
 	FString URL = FString::Printf(TEXT("%s/levels/%s"), *APIBaseURL, *WorldID);
 
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = CreateRequest(TEXT("DELETE"), URL);
+
 	FUWLevelUploadDelegate CallbackCopy = Callback;
-	Request->OnStaticRequestComplete.AddLambda([CallbackCopy, WorldID](UVaRestRequestJSON* Req)
+	FString WorldIDCopy = WorldID;
+	Request->OnProcessRequestComplete().BindLambda([CallbackCopy, WorldIDCopy](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bSuccess)
 	{
-		const bool bSuccess = Req->GetResponseCode() >= 200 && Req->GetResponseCode() < 300;
-		CallbackCopy.ExecuteIfBound(bSuccess, WorldID);
+		const bool bOk = bSuccess && Response.IsValid() && Response->GetResponseCode() >= 200 && Response->GetResponseCode() < 300;
+		CallbackCopy.ExecuteIfBound(bOk, bOk ? WorldIDCopy : FString());
 	});
 
-	Request->OnStaticRequestFail.AddLambda([CallbackCopy](UVaRestRequestJSON* Req)
-	{
-		CallbackCopy.ExecuteIfBound(false, TEXT(""));
-	});
-
-	Request->ProcessURL(URL);
+	Request->ProcessRequest();
 }
 
 void UUWLevelService::UpdateLevelInfo(const FString& WorldID, const FUWWorldInfo& NewInfo, const FUWLevelInfoDelegate& Callback)
 {
-	UVaRestRequestJSON* Request = CreateRequest();
-	if (!Request)
-	{
-		FUWWorldInfo EmptyInfo;
-		Callback.ExecuteIfBound(false, EmptyInfo);
-		return;
-	}
+	FString URL = FString::Printf(TEXT("%s/levels/%s"), *APIBaseURL, *WorldID);
 
-	Request->SetVerb(EVaRestRequestVerb::PUT);
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = CreateRequest(TEXT("PUT"), URL);
 
-	// Build request body
-	UVaRestSubsystem* VaRest = GEngine->GetEngineSubsystem<UVaRestSubsystem>();
-	UVaRestJsonObject* Body = VaRest->ConstructVaRestJsonObject();
-
+	// Build JSON body
+	TSharedPtr<FJsonObject> Body = MakeShareable(new FJsonObject());
 	Body->SetStringField(TEXT("name"), NewInfo.WorldName.ToString());
 	Body->SetStringField(TEXT("description"), NewInfo.Description.ToString());
 	Body->SetStringField(TEXT("version"), NewInfo.Version);
@@ -302,26 +284,38 @@ void UUWLevelService::UpdateLevelInfo(const FString& WorldID, const FUWWorldInfo
 	Body->SetNumberField(TEXT("required_level"), NewInfo.RequiredLevel);
 	Body->SetBoolField(TEXT("featured"), NewInfo.bFeatured);
 
-	// Tags as string array
-	Body->SetStringArrayField(TEXT("tags"), NewInfo.Tags);
+	// Tags as JSON array
+	TArray<TSharedPtr<FJsonValue>> TagsArray;
+	for (const FString& Tag : NewInfo.Tags)
+	{
+		TagsArray.Add(MakeShareable(new FJsonValueString(Tag)));
+	}
+	Body->SetArrayField(TEXT("tags"), TagsArray);
 
-	Request->SetRequestObject(Body);
-
-	FString URL = FString::Printf(TEXT("%s/levels/%s"), *APIBaseURL, *WorldID);
+	FString BodyString;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&BodyString);
+	FJsonSerializer::Serialize(Body.ToSharedRef(), Writer);
+	Request->SetContentAsString(BodyString);
 
 	FUWLevelInfoDelegate CallbackCopy = Callback;
-	Request->OnStaticRequestComplete.AddLambda([this, CallbackCopy](UVaRestRequestJSON* Req)
+	Request->OnProcessRequestComplete().BindLambda([this, CallbackCopy](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bSuccess)
 	{
-		OnLevelInfoResponse(Req, CallbackCopy);
-	});
-
-	Request->OnStaticRequestFail.AddLambda([CallbackCopy](UVaRestRequestJSON* Req)
-	{
+		if (bSuccess && Response.IsValid() && Response->GetResponseCode() >= 200 && Response->GetResponseCode() < 300)
+		{
+			TSharedPtr<FJsonObject> JsonObj;
+			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+			if (FJsonSerializer::Deserialize(Reader, JsonObj) && JsonObj.IsValid())
+			{
+				FUWWorldInfo Info = ParseWorldInfo(JsonObj);
+				CallbackCopy.ExecuteIfBound(true, Info);
+				return;
+			}
+		}
 		FUWWorldInfo EmptyInfo;
 		CallbackCopy.ExecuteIfBound(false, EmptyInfo);
 	});
 
-	Request->ProcessURL(URL);
+	Request->ProcessRequest();
 
 	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWLevelService: Updating level info for %s"), *WorldID);
 }
@@ -358,35 +352,28 @@ void UUWLevelService::DownloadLevel(const FString& WorldID, const FUWLevelDownlo
 
 	ActiveDownloads.Add(WorldID, Download);
 
-	// Fetch level info first using VaRest (which supports lambda callbacks)
-	UVaRestRequestJSON* Request = CreateRequest();
-	if (!Request)
-	{
-		OnDownloadComplete(WorldID, false, TEXT(""), TEXT("Failed to create request"));
-		return;
-	}
-
+	// Fetch level info first to validate the level exists
 	FString URL = FString::Printf(TEXT("%s/levels/%s"), *APIBaseURL, *WorldID);
 
-	Request->OnStaticRequestComplete.AddLambda([this, WorldID](UVaRestRequestJSON* Req)
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = CreateRequest(TEXT("GET"), URL);
+
+	FString WorldIDCopy = WorldID;
+	Request->OnProcessRequestComplete().BindLambda([this, WorldIDCopy](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bSuccess)
 	{
-		// Parse info to validate level exists
-		if (Req->GetResponseCode() < 200 || Req->GetResponseCode() >= 300)
+		if (bSuccess && Response.IsValid() && Response->GetResponseCode() >= 200 && Response->GetResponseCode() < 300)
 		{
-			OnDownloadComplete(WorldID, false, TEXT(""), TEXT("Failed to get level info"));
-			return;
+			TSharedPtr<FJsonObject> JsonObj;
+			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+			if (FJsonSerializer::Deserialize(Reader, JsonObj) && JsonObj.IsValid())
+			{
+				StartDownloadAfterInfoFetch(true, ParseWorldInfo(JsonObj), WorldIDCopy);
+				return;
+			}
 		}
-
-		// Start the actual file download
-		StartDownloadAfterInfoFetch(true, ParseWorldInfo(Req->GetResponseObject()), WorldID);
+		OnDownloadComplete(WorldIDCopy, false, TEXT(""), TEXT("Failed to get level info"));
 	});
 
-	Request->OnStaticRequestFail.AddLambda([this, WorldID](UVaRestRequestJSON* Req)
-	{
-		OnDownloadComplete(WorldID, false, TEXT(""), TEXT("Failed to get level info"));
-	});
-
-	Request->ProcessURL(URL);
+	Request->ProcessRequest();
 
 	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWLevelService: Starting download of %s"), *WorldID);
 }
@@ -525,10 +512,10 @@ FUWLevelDownloadProgress UUWLevelService::GetDownloadProgress(const FString& Wor
 	return Progress;
 }
 
-FUWWorldInfo UUWLevelService::ParseWorldInfo(UVaRestJsonObject* JsonObj) const
+FUWWorldInfo UUWLevelService::ParseWorldInfo(TSharedPtr<FJsonObject> JsonObj) const
 {
 	FUWWorldInfo Info;
-	if (!JsonObj)
+	if (!JsonObj.IsValid())
 	{
 		return Info;
 	}
@@ -554,22 +541,26 @@ FUWWorldInfo UUWLevelService::ParseWorldInfo(UVaRestJsonObject* JsonObj) const
 	else Info.Status = EUWWorldStatus::Unknown;
 
 	// Tags
-	TArray<UVaRestJsonValue*> TagsArray = JsonObj->GetArrayField(TEXT("tags"));
-	for (UVaRestJsonValue* TagValue : TagsArray)
+	const TArray<TSharedPtr<FJsonValue>>* TagsArray;
+	if (JsonObj->TryGetArrayField(TEXT("tags"), TagsArray))
 	{
-		if (TagValue)
+		for (const TSharedPtr<FJsonValue>& TagValue : *TagsArray)
 		{
-			Info.Tags.Add(TagValue->AsString());
+			FString TagStr;
+			if (TagValue.IsValid() && TagValue->TryGetString(TagStr))
+			{
+				Info.Tags.Add(TagStr);
+			}
 		}
 	}
 
 	return Info;
 }
 
-FUWLevelSearchResult UUWLevelService::ParseSearchResult(UVaRestJsonObject* JsonObj) const
+FUWLevelSearchResult UUWLevelService::ParseSearchResult(TSharedPtr<FJsonObject> JsonObj) const
 {
 	FUWLevelSearchResult Result;
-	if (!JsonObj)
+	if (!JsonObj.IsValid())
 	{
 		return Result;
 	}
@@ -578,12 +569,19 @@ FUWLevelSearchResult UUWLevelService::ParseSearchResult(UVaRestJsonObject* JsonO
 	Result.Page = static_cast<int32>(JsonObj->GetNumberField(TEXT("page")));
 	Result.TotalPages = static_cast<int32>(JsonObj->GetNumberField(TEXT("total_pages")));
 
-	TArray<UVaRestJsonValue*> DataArray = JsonObj->GetArrayField(TEXT("data"));
-	for (UVaRestJsonValue* Item : DataArray)
+	const TArray<TSharedPtr<FJsonValue>>* DataArray;
+	if (JsonObj->TryGetArrayField(TEXT("data"), DataArray))
 	{
-		if (Item)
+		for (const TSharedPtr<FJsonValue>& Item : *DataArray)
 		{
-			Result.Worlds.Add(ParseWorldInfo(Item->AsObject()));
+			if (Item.IsValid())
+			{
+				const TSharedPtr<FJsonObject>* ItemObj;
+				if (Item->TryGetObject(ItemObj))
+				{
+					Result.Worlds.Add(ParseWorldInfo(*ItemObj));
+				}
+			}
 		}
 	}
 
@@ -641,49 +639,6 @@ void UUWLevelService::SaveCacheManifest()
 
 	FString ManifestPath = CacheDirectory / TEXT("manifest.json");
 	FFileHelper::SaveStringToFile(JsonContent, *ManifestPath);
-}
-
-void UUWLevelService::OnSearchResponse(UVaRestRequestJSON* Request, FUWLevelSearchDelegate Callback)
-{
-	if (Request->GetResponseCode() >= 200 && Request->GetResponseCode() < 300)
-	{
-		FUWLevelSearchResult Result = ParseSearchResult(Request->GetResponseObject());
-		Callback.ExecuteIfBound(true, Result);
-		OnSearchComplete.Broadcast(true, Result);
-	}
-	else
-	{
-		FUWLevelSearchResult EmptyResult;
-		Callback.ExecuteIfBound(false, EmptyResult);
-		OnSearchComplete.Broadcast(false, EmptyResult);
-	}
-}
-
-void UUWLevelService::OnLevelInfoResponse(UVaRestRequestJSON* Request, FUWLevelInfoDelegate Callback)
-{
-	if (Request->GetResponseCode() >= 200 && Request->GetResponseCode() < 300)
-	{
-		FUWWorldInfo Info = ParseWorldInfo(Request->GetResponseObject());
-		Callback.ExecuteIfBound(true, Info);
-	}
-	else
-	{
-		FUWWorldInfo EmptyInfo;
-		Callback.ExecuteIfBound(false, EmptyInfo);
-	}
-}
-
-void UUWLevelService::OnUploadResponse(UVaRestRequestJSON* Request, FUWLevelUploadDelegate Callback)
-{
-	if (Request->GetResponseCode() >= 200 && Request->GetResponseCode() < 300)
-	{
-		FString WorldID = Request->GetResponseObject()->GetStringField(TEXT("id"));
-		Callback.ExecuteIfBound(true, WorldID);
-	}
-	else
-	{
-		Callback.ExecuteIfBound(false, TEXT(""));
-	}
 }
 
 void UUWLevelService::HandleDownloadProgress(const FString& WorldID, int64 BytesReceived, int64 TotalBytes)

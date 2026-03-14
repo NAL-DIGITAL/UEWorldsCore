@@ -18,7 +18,7 @@ public class UEWorldsGameplay : ModuleRules
 			"GameplayTasks",
 			"UEWorldsCore",
 			"ALS",  // For AAlsCharacter base class
-			"VaRest",  // For HTTP API requests
+			"HTTP",
 			"Json",
 			"JsonUtilities",
 			"AIModule"
@@ -29,7 +29,6 @@ public class UEWorldsGameplay : ModuleRules
 			"NetCore",
 			"NavigationSystem",
 			"Niagara",
-			"HTTP",
 			"PakFile",
 			"InputCore",
 			"Slate",

@@ -41,10 +41,6 @@
 		{
 			"Name": "CommonUI",
 			"Enabled": true
-		},
-		{
-			"Name": "VaRest",
-			"Enabled": true
 		}
 	]
 }
