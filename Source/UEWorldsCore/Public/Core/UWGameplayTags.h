@@ -59,6 +59,10 @@ namespace UWTags
     extern UEWORLDSCORE_API FNativeGameplayTag Damage_Fire;
     extern UEWORLDSCORE_API FNativeGameplayTag Damage_Poison;
     extern UEWORLDSCORE_API FNativeGameplayTag Damage_Fall;
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Electric;
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Ice;
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Acid;
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Void;
     extern UEWORLDSCORE_API FNativeGameplayTag Damage_Environment;
 
     // Modifier Operations

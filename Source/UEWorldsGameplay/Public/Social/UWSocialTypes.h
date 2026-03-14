@@ -318,5 +318,5 @@ struct UEWORLDSGAMEPLAY_API FUWInvite
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
 	FDateTime SentAt;
 
-	FUWInvite() : SentAt(FDateTime::Now()), ExpiresAt(FDateTime::Now() + FTimespan::FromMinutes(30)) {}
+	FUWInvite() : ExpiresAt(FDateTime::Now() + FTimespan::FromMinutes(30)), SentAt(FDateTime::Now()) {}
 };

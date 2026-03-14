@@ -32,6 +32,11 @@ void UUWCreatorSubsystem::Deinitialize()
 // High-Level Operations
 // ============================================================================
 
+FString UUWCreatorSubsystem::SpawnActor(const FString& ClassPath, FVector Location, FRotator Rotation)
+{
+	return SpawnActor(ClassPath, Location, Rotation, TMap<FString, FUWPropertyValue>());
+}
+
 FString UUWCreatorSubsystem::SpawnActor(const FString& ClassPath, FVector Location, FRotator Rotation,
 	const TMap<FString, FUWPropertyValue>& Properties)
 {

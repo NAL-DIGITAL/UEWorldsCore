@@ -150,7 +150,7 @@ struct UEWORLDSGAMEPLAY_API FUWPhotoData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Photo")
 	bool bIsFavorite = false;
 
-	FUWPhotoData() : Timestamp(FDateTime::Now()), Location(FVector::ZeroVector), Rotation(FRotator::ZeroRotator) {}
+	FUWPhotoData() : Location(FVector::ZeroVector), Rotation(FRotator::ZeroRotator), Timestamp(FDateTime::Now()) {}
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPhotoModeEntered);

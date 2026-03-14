@@ -370,7 +370,7 @@ struct UEWORLDSGAMEPLAY_API FUWTradeOffer
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Economy")
 	FDateTime CreatedAt;
 
-	FUWTradeOffer() : CreatedAt(FDateTime::Now()), ExpiresAt(FDateTime::Now() + FTimespan::FromMinutes(5)) {}
+	FUWTradeOffer() : ExpiresAt(FDateTime::Now() + FTimespan::FromMinutes(5)), CreatedAt(FDateTime::Now()) {}
 };
 
 // Game pass

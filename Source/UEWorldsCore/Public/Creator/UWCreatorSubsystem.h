@@ -29,8 +29,11 @@ public:
 	// ===== High-Level Operations =====
 
 	UFUNCTION(BlueprintCallable, Category = "UW Creator")
-	FString SpawnActor(const FString& ClassPath, FVector Location, FRotator Rotation = FRotator::ZeroRotator,
-		const TMap<FString, FUWPropertyValue>& Properties = TMap<FString, FUWPropertyValue>());
+	FString SpawnActor(const FString& ClassPath, FVector Location, FRotator Rotation = FRotator::ZeroRotator);
+
+	/** Overload with initial properties. Not exposed to Blueprint due to TMap default-param UHT limitation. */
+	FString SpawnActor(const FString& ClassPath, FVector Location, FRotator Rotation,
+		const TMap<FString, FUWPropertyValue>& Properties);
 
 	UFUNCTION(BlueprintCallable, Category = "UW Creator")
 	bool DeleteActor(const FString& ActorID);

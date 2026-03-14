@@ -49,6 +49,10 @@ namespace UWTags
     UE_DEFINE_GAMEPLAY_TAG(Damage_Fire, "UW.Damage.Fire");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Poison, "UW.Damage.Poison");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Fall, "UW.Damage.Fall");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Electric, "UW.Damage.Electric");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Ice, "UW.Damage.Ice");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Acid, "UW.Damage.Acid");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Void, "UW.Damage.Void");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Environment, "UW.Damage.Environment");
 
     UE_DEFINE_GAMEPLAY_TAG(Modifier_Op_Additive, "UW.Modifier.Op.Additive");

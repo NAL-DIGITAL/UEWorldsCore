@@ -57,13 +57,13 @@ public:
 	/** Classify a mesh and spawn the appropriate gameplay actor at the given transform */
 	UFUNCTION(BlueprintCallable, Category = "UW Taxonomy|AutoWrapper", meta = (WorldContext = "WorldContextObject"))
 	static FUWWrapResult WrapMesh(const UObject* WorldContextObject, UStaticMesh* Mesh,
-		FVector Location, FRotator Rotation = FRotator::ZeroRotator, FVector Scale = FVector::OneVector);
+		FVector Location, FRotator Rotation = FRotator::ZeroRotator, FVector Scale = FVector(1,1,1));
 
 	/** Wrap a mesh using explicit tags instead of auto-classification */
 	UFUNCTION(BlueprintCallable, Category = "UW Taxonomy|AutoWrapper", meta = (WorldContext = "WorldContextObject"))
 	static FUWWrapResult WrapMeshWithTags(const UObject* WorldContextObject, UStaticMesh* Mesh,
 		const FGameplayTagContainer& ForcedTags,
-		FVector Location, FRotator Rotation = FRotator::ZeroRotator, FVector Scale = FVector::OneVector);
+		FVector Location, FRotator Rotation = FRotator::ZeroRotator, FVector Scale = FVector(1,1,1));
 
 	/** Wrap multiple meshes in one call */
 	UFUNCTION(BlueprintCallable, Category = "UW Taxonomy|AutoWrapper", meta = (WorldContext = "WorldContextObject"))

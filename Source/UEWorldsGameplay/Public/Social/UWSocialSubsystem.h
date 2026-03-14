@@ -9,11 +9,11 @@
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFriendRequestReceived, const FUWFriendRequest&, Request);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFriendAdded, const FUWFriendData&, Friend);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFriendRemoved, const FString&, PlayerID);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWFriendRemoved, const FString&, PlayerID);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFriendStatusChanged, const FUWFriendData&, Friend);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerBlocked, const FUWBlockedPlayer&, BlockedPlayer);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerUnblocked, const FString&, PlayerID);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnInviteReceived, const FUWInvite&, Invite);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWInviteReceived, const FUWInvite&, Invite);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPartyUpdated, const FUWPartyData&, Party);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPartyLeft);
 
@@ -222,7 +222,7 @@ public:
 	FOnFriendAdded OnFriendAdded;
 
 	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnFriendRemoved OnFriendRemoved;
+	FUWFriendRemoved OnFriendRemoved;
 
 	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
 	FOnFriendStatusChanged OnFriendStatusChanged;
@@ -234,7 +234,7 @@ public:
 	FOnPlayerUnblocked OnPlayerUnblocked;
 
 	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnInviteReceived OnInviteReceived;
+	FUWInviteReceived OnInviteReceived;
 
 	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
 	FOnPartyUpdated OnPartyUpdated;

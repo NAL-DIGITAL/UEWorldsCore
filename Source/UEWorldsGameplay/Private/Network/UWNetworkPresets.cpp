@@ -86,9 +86,9 @@ void UUWNetworkPresets::ApplySettingsToActor(AActor* Actor, const FUWNetworkSett
 		return;
 	}
 
-	Actor->NetUpdateFrequency = Settings.NetUpdateFrequency;
-	Actor->MinNetUpdateFrequency = Settings.MinNetUpdateFrequency;
-	Actor->NetCullDistanceSquared = Settings.NetCullDistanceSquared;
+	Actor->SetNetUpdateFrequency(Settings.NetUpdateFrequency);
+	Actor->SetMinNetUpdateFrequency(Settings.MinNetUpdateFrequency);
+	Actor->SetNetCullDistanceSquared(Settings.NetCullDistanceSquared);
 	Actor->NetPriority = Settings.NetPriority;
 	Actor->SetNetDormancy(Settings.NetDormancy);
 	Actor->bAlwaysRelevant = Settings.bAlwaysRelevant;
