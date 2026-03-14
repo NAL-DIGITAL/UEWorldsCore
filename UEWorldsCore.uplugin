@@ -3,7 +3,7 @@
 	"Version": 3,
 	"VersionName": "0.4.0",
 	"FriendlyName": "UE Worlds Core",
-	"Description": "Core systems for UE Worlds - primitives, subsystems, events, metrics, gameplay objects, inventory, quests, social, and character systems.",
+	"Description": "Tag-based, composable world building framework — primitives, signal system, creator API, character, combat, economy, quests, social, environment, game modes, and metaverse infrastructure.",
 	"Category": "Gameplay",
 	"CreatedBy": "NALWorlds Team",
 	"CreatedByURL": "",
