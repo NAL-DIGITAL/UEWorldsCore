@@ -1,0 +1,110 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "HttpServerModule.h"
+#include "HttpPath.h"
+#include "HttpServerRequest.h"
+#include "HttpResultCallback.h"
+#include "HttpServerResponse.h"
+#include "Creator/UWWorldFormat.h"
+#include "UWEditorHttpServer.generated.h"
+
+class UUWCreatorSubsystem;
+class IHttpRouter;
+class FJsonObject;
+
+/**
+ * Embedded HTTP server for AI agent <-> UE communication.
+ * Runs on localhost:8080 (configurable) during creator mode.
+ *
+ * Endpoints:
+ *   GET  /api/schema          - Full JSON schema of all spawnable classes
+ *   GET  /api/catalog         - Brief class catalog
+ *   GET  /api/world           - Current world document as JSON
+ *   POST /api/world           - Replace entire world from JSON
+ *   POST /api/actors          - Spawn actor (body: FUWActorRecord as JSON)
+ *   DELETE /api/actors/{id}   - Delete actor by ID
+ *   PATCH /api/actors/{id}    - Update actor properties/transform
+ *   GET  /api/actors/{id}     - Get single actor details
+ *   POST /api/connect         - Connect two primitives
+ *   POST /api/undo            - Undo last command
+ *   POST /api/redo            - Redo last undone command
+ *   GET  /api/history         - Command history summary
+ *   POST /api/batch           - Execute batch of commands
+ */
+UCLASS()
+class UEWORLDSCORE_API UUWEditorHttpServer : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+
+	UFUNCTION(BlueprintCallable, Category = "UW Creator|Server")
+	void StartServer(int32 Port = 8080);
+
+	UFUNCTION(BlueprintCallable, Category = "UW Creator|Server")
+	void StopServer();
+
+	UFUNCTION(BlueprintPure, Category = "UW Creator|Server")
+	bool IsRunning() const { return bIsRunning; }
+
+	UFUNCTION(BlueprintPure, Category = "UW Creator|Server")
+	int32 GetPort() const { return ServerPort; }
+
+private:
+	bool bIsRunning = false;
+	int32 ServerPort = 8080;
+	TSharedPtr<IHttpRouter> HttpRouter;
+
+	// ===== Response Caching =====
+	FString CachedWorldJson;
+	bool bWorldCacheDirty = true;
+
+	FString CachedSchemaJson;
+	bool bSchemaCacheDirty = true;
+
+	/** Called when the world changes — matches FUWWorldChangedDelegate signature */
+	UFUNCTION()
+	void OnWorldChangedHandler(const FString& ChangeDescription) { bWorldCacheDirty = true; }
+
+	void InvalidateWorldCache() { bWorldCacheDirty = true; }
+	void InvalidateSchemaCache() { bSchemaCacheDirty = true; }
+
+	const FString& GetCachedWorldJson();
+	const FString& GetCachedSchemaJson();
+
+	// Route handlers
+	bool HandleGetSchema(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetCatalog(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetWorld(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostWorld(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostActor(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleDeleteActor(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePatchActor(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetActor(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostConnect(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostUndo(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostRedo(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetHistory(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostBatch(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
+	static void SendJsonResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Json);
+	static void SendErrorResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Message);
+
+	/** Extract the actor ID from a URL path like /api/actors/Actor_0 */
+	static FString ExtractActorIDFromPath(const FString& RelativePath);
+
+	/** Parse request body bytes into a JSON object */
+	static TSharedPtr<FJsonObject> ParseRequestBody(const FHttpServerRequest& Request);
+
+	/** Parse a property value from a JSON value + type hint */
+	static FUWPropertyValue JsonToPropertyValue(const TSharedPtr<FJsonObject>& PropObj);
+
+	UUWCreatorSubsystem* GetCreator() const;
+};

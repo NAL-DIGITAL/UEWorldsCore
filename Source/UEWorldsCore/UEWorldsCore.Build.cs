@@ -14,15 +14,18 @@ public class UEWorldsCore : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"GameplayTags",
-			"NetCore"
+			"NetCore",
+			"Json",
+			"JsonUtilities"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Slate",
 			"SlateCore",
-			"Json",
-			"JsonUtilities"
+			"HTTPServer",
+			"Sockets",
+			"Networking"
 		});
 	}
 }
