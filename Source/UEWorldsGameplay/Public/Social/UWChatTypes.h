@@ -3,187 +3,112 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UWSocialTypes.h"
+#include "GameplayTagContainer.h"
 #include "UWChatTypes.generated.h"
 
-// Chat channel types
+/** Chat channel type */
 UENUM(BlueprintType)
 enum class EUWChatChannel : uint8
 {
-	Local,      // Proximity-based chat
-	World,      // World-wide chat
-	Party,      // Party members only
-	Team,       // Team members only
-	Whisper,    // Private message
-	System,     // System messages
-	Announce    // Announcements (admins/events)
+	Global     UMETA(DisplayName = "Global"),
+	World      UMETA(DisplayName = "World"),
+	Group      UMETA(DisplayName = "Group"),
+	Whisper    UMETA(DisplayName = "Whisper"),
+	System     UMETA(DisplayName = "System"),
+	Team       UMETA(DisplayName = "Team")
 };
 
-// Message type
+/** Priority/style of a chat message */
 UENUM(BlueprintType)
-enum class EUWMessageType : uint8
+enum class EUWChatMessageType : uint8
 {
-	Text,
-	Emote,       // /me actions
-	System,      // System notification
-	Join,        // Player joined
-	Leave,       // Player left
-	Achievement  // Achievement unlocked
+	Normal     UMETA(DisplayName = "Normal"),
+	Emote      UMETA(DisplayName = "Emote"),
+	System     UMETA(DisplayName = "System"),
+	Warning    UMETA(DisplayName = "Warning"),
+	Admin      UMETA(DisplayName = "Admin")
 };
 
-// Chat message
+/**
+ * A single chat message in the UW chat system.
+ */
 USTRUCT(BlueprintType)
 struct UEWORLDSGAMEPLAY_API FUWChatMessage
 {
 	GENERATED_BODY()
 
-	// Unique message ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
+	/** Unique message ID */
+	UPROPERTY(BlueprintReadOnly, Category = "UW Chat")
 	FString MessageID;
 
-	// Channel this was sent on
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	EUWChatChannel Channel = EUWChatChannel::Local;
+	/** Channel this message belongs to */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	EUWChatChannel Channel = EUWChatChannel::Global;
 
-	// Message type
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	EUWMessageType MessageType = EUWMessageType::Text;
+	/** Message type (normal, emote, system, etc.) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	EUWChatMessageType MessageType = EUWChatMessageType::Normal;
 
-	// Sender info
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
+	/** Sender player ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
 	FString SenderID;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FString SenderName;
+	/** Sender display name */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	FString SenderDisplayName;
 
-	// Receiver ID (for whispers)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FString ReceiverID;
+	/** Message body text */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	FString Body;
 
-	// Message content
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FString Content;
+	/** Target player ID for whispers */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	FString TargetID;
 
-	// Timestamp
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
+	/** Timestamp of the message */
+	UPROPERTY(BlueprintReadOnly, Category = "UW Chat")
 	FDateTime Timestamp;
 
-	// For local chat - sender location
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FVector SenderLocation;
-
-	// Is from local player
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	bool bIsLocalPlayer = false;
-
-	FUWChatMessage() : Timestamp(FDateTime::Now()), SenderLocation(FVector::ZeroVector) {}
+	/** Tags attached to this message (e.g., moderation flags) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	FGameplayTagContainer MessageTags;
 };
 
-// Chat room/conversation
+/**
+ * Chat channel configuration.
+ */
 USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWChatConversation
+struct UEWORLDSGAMEPLAY_API FUWChatChannelConfig
 {
 	GENERATED_BODY()
 
-	// Conversation ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FString ConversationID;
+	/** Channel type */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	EUWChatChannel Channel = EUWChatChannel::Global;
 
-	// Other participant (for direct messages)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FUWPlayerProfile OtherParticipant;
+	/** Display name for the channel */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	FText DisplayName;
 
-	// Message history
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	TArray<FUWChatMessage> Messages;
+	/** Color for messages in this channel */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	FLinearColor ChannelColor = FLinearColor::White;
 
-	// Unread count
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	int32 UnreadCount = 0;
+	/** Maximum message length for this channel */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat", meta = (ClampMin = "1", ClampMax = "2000"))
+	int32 MaxMessageLength = 500;
 
-	// Is muted
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	bool bIsMuted = false;
+	/** Minimum seconds between messages (rate limiting) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat", meta = (ClampMin = "0.0"))
+	float RateLimitSeconds = 0.5f;
 
-	// Last activity
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FDateTime LastActivity;
-
-	FUWChatConversation() : LastActivity(FDateTime::Now()) {}
+	/** Whether this channel is enabled */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Chat")
+	bool bEnabled = true;
 };
 
-// Chat settings
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWChatSettings
-{
-	GENERATED_BODY()
+// ========== Delegates ==========
 
-	// Enable local chat
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	bool bEnableLocalChat = true;
-
-	// Enable world chat
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	bool bEnableWorldChat = true;
-
-	// Enable whispers
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	bool bEnableWhispers = true;
-
-	// Local chat range (in cm)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	float LocalChatRange = 2000.0f;
-
-	// Who can whisper you
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	EUWPrivacySetting WhisperPrivacy = EUWPrivacySetting::Everyone;
-
-	// Show timestamps
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	bool bShowTimestamps = true;
-
-	// Enable profanity filter
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	bool bProfanityFilter = true;
-
-	// Chat bubble duration (0 = disabled)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	float ChatBubbleDuration = 5.0f;
-
-	// Max messages to keep in history
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	int32 MaxHistorySize = 100;
-};
-
-// Wrapper for TArray<FUWChatMessage> to use in TMap
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWChatMessageArray
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	TArray<FUWChatMessage> Messages;
-};
-
-// Quick chat phrase
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWQuickChatPhrase
-{
-	GENERATED_BODY()
-
-	// Phrase ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FName PhraseID;
-
-	// Display text
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FText DisplayText;
-
-	// Category
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FName Category;
-
-	// Keybind
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chat")
-	FKey Keybind;
-};
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnChatMessageReceived, const FUWChatMessage&, Message);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnChatChannelJoined, EUWChatChannel, Channel, bool, bSuccess);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnChatChannelLeft, EUWChatChannel, Channel);

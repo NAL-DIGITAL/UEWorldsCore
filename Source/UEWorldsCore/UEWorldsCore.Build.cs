@@ -16,7 +16,9 @@ public class UEWorldsCore : ModuleRules
 			"GameplayTags",
 			"NetCore",
 			"Json",
-			"JsonUtilities"
+			"JsonUtilities",
+			"OUURuntime",           // Open Unreal Utilities: frame scheduler, containers, entitlements
+			"SignificanceManager"   // UE built-in: LOD/tick significance
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

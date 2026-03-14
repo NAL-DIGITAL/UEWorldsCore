@@ -8,8 +8,8 @@
 #include "EngineUtils.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_SpawnActor::UUWFlowNode_SpawnActor(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_SpawnActor::UUWFlowNode_SpawnActor()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW World");

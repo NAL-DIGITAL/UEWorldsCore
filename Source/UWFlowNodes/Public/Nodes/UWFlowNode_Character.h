@@ -15,7 +15,10 @@ class AUWCharacter;
 UCLASS(Abstract)
 class UWFLOWNODES_API UUWFlowNode_CharacterBase : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_CharacterBase();
 
 protected:
 	/** Find UW character on the flow owner actor or player */
@@ -32,7 +35,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Modify Metric"))
 class UWFLOWNODES_API UUWFlowNode_ModifyMetric : public UUWFlowNode_CharacterBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_ModifyMetric();
 
 protected:
 	/** Metric name to modify */
@@ -60,7 +66,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Set Metric"))
 class UWFLOWNODES_API UUWFlowNode_SetMetric : public UUWFlowNode_CharacterBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_SetMetric();
 
 protected:
 	/** Metric name to set */
@@ -84,7 +93,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Check Metric"))
 class UWFLOWNODES_API UUWFlowNode_CheckMetric : public UUWFlowNode_CharacterBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_CheckMetric();
 
 protected:
 	/** Metric name to check */
@@ -112,7 +124,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Apply Modifier"))
 class UWFLOWNODES_API UUWFlowNode_ApplyModifier : public UUWFlowNode_CharacterBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_ApplyModifier();
 
 protected:
 	/** Modifier configuration */
@@ -132,7 +147,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Remove Modifier"))
 class UWFLOWNODES_API UUWFlowNode_RemoveModifier : public UUWFlowNode_CharacterBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_RemoveModifier();
 
 protected:
 	/** Modifier ID to remove */
@@ -152,7 +170,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Kill Character"))
 class UWFLOWNODES_API UUWFlowNode_KillCharacter : public UUWFlowNode_CharacterBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_KillCharacter();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -164,7 +185,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Respawn Character"))
 class UWFLOWNODES_API UUWFlowNode_RespawnCharacter : public UUWFlowNode_CharacterBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_RespawnCharacter();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -176,7 +200,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Check Death State"))
 class UWFLOWNODES_API UUWFlowNode_CheckDeathState : public UUWFlowNode_CharacterBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_CheckDeathState();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;

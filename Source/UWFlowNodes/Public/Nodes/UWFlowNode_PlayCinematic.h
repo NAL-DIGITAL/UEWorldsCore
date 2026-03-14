@@ -14,7 +14,10 @@ class AUWCinematicTrigger;
 UCLASS(NotBlueprintable, meta = (DisplayName = "Play Cinematic"))
 class UWFLOWNODES_API UUWFlowNode_PlayCinematic : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_PlayCinematic();
 
 	/** PrimitiveID of the AUWCinematicTrigger to play */
 	UPROPERTY(EditAnywhere, Category = "UW World")

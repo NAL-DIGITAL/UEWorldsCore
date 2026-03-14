@@ -14,7 +14,10 @@ class UUWTeamSubsystem;
 UCLASS(NotBlueprintable, meta = (DisplayName = "Add Score"))
 class UWFLOWNODES_API UUWFlowNode_AddScore : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_AddScore();
 
 	/** Team ID to add score to (-1 for no team / player only) */
 	UPROPERTY(EditAnywhere, Category = "UW Match")

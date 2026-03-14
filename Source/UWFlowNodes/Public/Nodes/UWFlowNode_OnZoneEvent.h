@@ -15,7 +15,10 @@ class AUWZone;
 UCLASS(NotBlueprintable, meta = (DisplayName = "On Zone Event"))
 class UWFLOWNODES_API UUWFlowNode_OnZoneEvent : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_OnZoneEvent();
 
 	/** PrimitiveID of the AUWZone to listen to */
 	UPROPERTY(EditAnywhere, Category = "UW Zone")

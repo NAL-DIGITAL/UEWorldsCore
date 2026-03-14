@@ -1,566 +1,276 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Social/UWChatSubsystem.h"
-#include "Social/UWSocialSubsystem.h"
-#include "Kismet/GameplayStatics.h"
+#include "UEWorldsGameplay.h"
+#include "Engine/GameInstance.h"
+
+UUWChatSubsystem* UUWChatSubsystem::Get(const UObject* WorldContextObject)
+{
+	if (!WorldContextObject)
+	{
+		return nullptr;
+	}
+
+	const UWorld* World = WorldContextObject->GetWorld();
+	if (!World)
+	{
+		return nullptr;
+	}
+
+	UGameInstance* GI = World->GetGameInstance();
+	if (!GI)
+	{
+		return nullptr;
+	}
+
+	return GI->GetSubsystem<UUWChatSubsystem>();
+}
 
 void UUWChatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-
-	// Initialize channel histories
-	ChannelHistory.Add(EUWChatChannel::Local, FUWChatMessageArray());
-	ChannelHistory.Add(EUWChatChannel::World, FUWChatMessageArray());
-	ChannelHistory.Add(EUWChatChannel::Party, FUWChatMessageArray());
-	ChannelHistory.Add(EUWChatChannel::Team, FUWChatMessageArray());
-	ChannelHistory.Add(EUWChatChannel::System, FUWChatMessageArray());
-	ChannelHistory.Add(EUWChatChannel::Announce, FUWChatMessageArray());
-
-	InitializeQuickChat();
+	InitializeDefaultConfigs();
+	UE_LOG(LogUWSocial, Log, TEXT("UWChatSubsystem initialized"));
 }
 
 void UUWChatSubsystem::Deinitialize()
 {
+	JoinedChannels.Empty();
+	ChannelHistory.Empty();
+	ChannelConfigs.Empty();
+	LastSendTimes.Empty();
 	Super::Deinitialize();
 }
 
-bool UUWChatSubsystem::SendLocalMessage(const FString& Content, FVector Location)
+// ========================================================================
+// Channel Management
+// ========================================================================
+
+void UUWChatSubsystem::JoinChannel(EUWChatChannel Channel)
 {
-	if (!ChatSettings.bEnableLocalChat || Content.IsEmpty())
+	if (JoinedChannels.Contains(Channel))
 	{
-		return false;
+		OnChatChannelJoined.Broadcast(Channel, true);
+		return;
 	}
 
-	FUWChatMessage Message = CreateMessage(EUWChatChannel::Local, Content);
-	Message.SenderLocation = Location;
-
-	AddMessageToHistory(Message);
-
-	// TODO: Send to server for distribution to nearby players
-	return true;
-}
-
-bool UUWChatSubsystem::SendWorldMessage(const FString& Content)
-{
-	if (!ChatSettings.bEnableWorldChat || Content.IsEmpty())
+	const FUWChatChannelConfig& Config = GetChannelConfig(Channel);
+	if (!Config.bEnabled)
 	{
-		return false;
+		UE_LOG(LogUWSocial, Warning, TEXT("Cannot join disabled chat channel %d"), static_cast<int32>(Channel));
+		OnChatChannelJoined.Broadcast(Channel, false);
+		return;
 	}
 
-	FUWChatMessage Message = CreateMessage(EUWChatChannel::World, Content);
-	AddMessageToHistory(Message);
+	JoinedChannels.Add(Channel);
 
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWChatSubsystem::SendPartyMessage(const FString& Content)
-{
-	if (Content.IsEmpty())
+	if (!ChannelHistory.Contains(Channel))
 	{
-		return false;
+		ChannelHistory.Add(Channel, TArray<FUWChatMessage>());
 	}
 
-	// Check if in party
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		if (!SocialSubsystem->IsInParty())
-		{
-			return false;
-		}
-	}
-
-	FUWChatMessage Message = CreateMessage(EUWChatChannel::Party, Content);
-	AddMessageToHistory(Message);
-
-	// TODO: Send to server
-	return true;
+	UE_LOG(LogUWSocial, Log, TEXT("Joined chat channel %d"), static_cast<int32>(Channel));
+	OnChatChannelJoined.Broadcast(Channel, true);
 }
 
-bool UUWChatSubsystem::SendTeamMessage(const FString& Content)
+void UUWChatSubsystem::LeaveChannel(EUWChatChannel Channel)
 {
-	if (Content.IsEmpty())
-	{
-		return false;
-	}
-
-	FUWChatMessage Message = CreateMessage(EUWChatChannel::Team, Content);
-	AddMessageToHistory(Message);
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWChatSubsystem::SendWhisper(const FString& ReceiverID, const FString& Content)
-{
-	if (!ChatSettings.bEnableWhispers || Content.IsEmpty() || ReceiverID.IsEmpty())
-	{
-		return false;
-	}
-
-	// Check if blocked
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		if (SocialSubsystem->IsPlayerBlocked(ReceiverID))
-		{
-			return false;
-		}
-	}
-
-	FUWChatMessage Message = CreateMessage(EUWChatChannel::Whisper, Content);
-	Message.ReceiverID = ReceiverID;
-
-	// Add to conversation
-	if (!Conversations.Contains(ReceiverID))
-	{
-		FUWChatConversation NewConvo;
-		NewConvo.ConversationID = ReceiverID;
-		Conversations.Add(ReceiverID, NewConvo);
-	}
-
-	Conversations[ReceiverID].Messages.Add(Message);
-	Conversations[ReceiverID].LastActivity = FDateTime::Now();
-
-	OnConversationUpdated.Broadcast(ReceiverID, Conversations[ReceiverID]);
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWChatSubsystem::SendEmoteAction(const FString& Action, EUWChatChannel Channel)
-{
-	if (Action.IsEmpty())
-	{
-		return false;
-	}
-
-	FUWChatMessage Message = CreateMessage(Channel, Action, EUWMessageType::Emote);
-	AddMessageToHistory(Message);
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWChatSubsystem::SendQuickChat(FName PhraseID, EUWChatChannel Channel)
-{
-	const FUWQuickChatPhrase* Phrase = QuickChatPhrases.FindByPredicate([&PhraseID](const FUWQuickChatPhrase& P) {
-		return P.PhraseID == PhraseID;
-	});
-
-	if (!Phrase)
-	{
-		return false;
-	}
-
-	return SendLocalMessage(Phrase->DisplayText.ToString(), FVector::ZeroVector);
-}
-
-TArray<FUWChatMessage> UUWChatSubsystem::GetRecentMessages(EUWChatChannel Channel, int32 Count) const
-{
-	if (const FUWChatMessageArray* HistoryWrapper = ChannelHistory.Find(Channel))
-	{
-		const TArray<FUWChatMessage>& History = HistoryWrapper->Messages;
-		int32 StartIndex = FMath::Max(0, History.Num() - Count);
-		TArray<FUWChatMessage> RecentMessages;
-
-		for (int32 i = StartIndex; i < History.Num(); i++)
-		{
-			RecentMessages.Add(History[i]);
-		}
-
-		return RecentMessages;
-	}
-
-	return TArray<FUWChatMessage>();
-}
-
-FUWChatConversation UUWChatSubsystem::GetConversation(const FString& PlayerID) const
-{
-	if (const FUWChatConversation* Convo = Conversations.Find(PlayerID))
-	{
-		return *Convo;
-	}
-
-	return FUWChatConversation();
-}
-
-TArray<FUWChatConversation> UUWChatSubsystem::GetAllConversations() const
-{
-	TArray<FUWChatConversation> AllConvos;
-	Conversations.GenerateValueArray(AllConvos);
-
-	// Sort by last activity
-	AllConvos.Sort([](const FUWChatConversation& A, const FUWChatConversation& B) {
-		return A.LastActivity > B.LastActivity;
-	});
-
-	return AllConvos;
-}
-
-int32 UUWChatSubsystem::GetTotalUnreadCount() const
-{
-	int32 Total = 0;
-
-	// Channel unreads
-	for (const auto& Pair : ChannelUnreadCounts)
-	{
-		Total += Pair.Value;
-	}
-
-	// Conversation unreads
-	for (const auto& Pair : Conversations)
-	{
-		Total += Pair.Value.UnreadCount;
-	}
-
-	return Total;
-}
-
-void UUWChatSubsystem::MarkConversationRead(const FString& ConversationID)
-{
-	if (FUWChatConversation* Convo = Conversations.Find(ConversationID))
-	{
-		Convo->UnreadCount = 0;
-		UpdateUnreadCount();
-	}
-}
-
-void UUWChatSubsystem::MarkChannelRead(EUWChatChannel Channel)
-{
-	if (ChannelUnreadCounts.Contains(Channel))
-	{
-		ChannelUnreadCounts[Channel] = 0;
-		UpdateUnreadCount();
-	}
-}
-
-void UUWChatSubsystem::SetChatSettings(const FUWChatSettings& Settings)
-{
-	ChatSettings = Settings;
-	// TODO: Save to profile
-}
-
-void UUWChatSubsystem::MutePlayer(const FString& PlayerID)
-{
-	MutedPlayers.Add(PlayerID);
-}
-
-void UUWChatSubsystem::UnmutePlayer(const FString& PlayerID)
-{
-	MutedPlayers.Remove(PlayerID);
-}
-
-bool UUWChatSubsystem::IsPlayerMuted(const FString& PlayerID) const
-{
-	return MutedPlayers.Contains(PlayerID);
-}
-
-void UUWChatSubsystem::MuteChannel(EUWChatChannel Channel)
-{
-	MutedChannels.Add(Channel);
-}
-
-void UUWChatSubsystem::UnmuteChannel(EUWChatChannel Channel)
-{
-	MutedChannels.Remove(Channel);
-}
-
-bool UUWChatSubsystem::IsChannelMuted(EUWChatChannel Channel) const
-{
-	return MutedChannels.Contains(Channel);
-}
-
-TArray<FUWQuickChatPhrase> UUWChatSubsystem::GetQuickChatByCategory(FName Category) const
-{
-	TArray<FUWQuickChatPhrase> Result;
-
-	for (const FUWQuickChatPhrase& Phrase : QuickChatPhrases)
-	{
-		if (Phrase.Category == Category)
-		{
-			Result.Add(Phrase);
-		}
-	}
-
-	return Result;
-}
-
-bool UUWChatSubsystem::ReportMessage(const FString& MessageID, const FString& Reason)
-{
-	// TODO: Send report to server
-	return true;
-}
-
-void UUWChatSubsystem::HandleIncomingMessage(const FUWChatMessage& Message)
-{
-	if (!ShouldShowMessage(Message))
+	if (!JoinedChannels.Contains(Channel))
 	{
 		return;
 	}
 
-	FUWChatMessage ProcessedMessage = Message;
-
-	// Apply profanity filter if enabled
-	if (ChatSettings.bProfanityFilter)
-	{
-		ProcessedMessage.Content = FilterProfanity(ProcessedMessage.Content);
-	}
-
-	if (Message.Channel == EUWChatChannel::Whisper)
-	{
-		// Add to conversation
-		FString OtherPlayerID = Message.bIsLocalPlayer ? Message.ReceiverID : Message.SenderID;
-
-		if (!Conversations.Contains(OtherPlayerID))
-		{
-			FUWChatConversation NewConvo;
-			NewConvo.ConversationID = OtherPlayerID;
-			Conversations.Add(OtherPlayerID, NewConvo);
-		}
-
-		Conversations[OtherPlayerID].Messages.Add(ProcessedMessage);
-		Conversations[OtherPlayerID].LastActivity = FDateTime::Now();
-
-		if (!Message.bIsLocalPlayer)
-		{
-			Conversations[OtherPlayerID].UnreadCount++;
-		}
-
-		OnConversationUpdated.Broadcast(OtherPlayerID, Conversations[OtherPlayerID]);
-	}
-	else
-	{
-		AddMessageToHistory(ProcessedMessage);
-
-		if (!Message.bIsLocalPlayer && !IsChannelMuted(Message.Channel))
-		{
-			if (!ChannelUnreadCounts.Contains(Message.Channel))
-			{
-				ChannelUnreadCounts.Add(Message.Channel, 0);
-			}
-			ChannelUnreadCounts[Message.Channel]++;
-		}
-	}
-
-	OnChatMessageReceived.Broadcast(ProcessedMessage);
-	UpdateUnreadCount();
+	JoinedChannels.Remove(Channel);
+	UE_LOG(LogUWSocial, Log, TEXT("Left chat channel %d"), static_cast<int32>(Channel));
+	OnChatChannelLeft.Broadcast(Channel);
 }
 
-FUWChatMessage UUWChatSubsystem::CreateMessage(EUWChatChannel Channel, const FString& Content, EUWMessageType Type)
+bool UUWChatSubsystem::IsInChannel(EUWChatChannel Channel) const
 {
+	return JoinedChannels.Contains(Channel);
+}
+
+TArray<EUWChatChannel> UUWChatSubsystem::GetJoinedChannels() const
+{
+	return JoinedChannels.Array();
+}
+
+// ========================================================================
+// Messaging
+// ========================================================================
+
+bool UUWChatSubsystem::SendMessage(EUWChatChannel Channel, const FString& Body)
+{
+	if (!JoinedChannels.Contains(Channel))
+	{
+		UE_LOG(LogUWSocial, Warning, TEXT("Cannot send message to channel %d: not joined"), static_cast<int32>(Channel));
+		return false;
+	}
+
+	if (Body.IsEmpty())
+	{
+		return false;
+	}
+
+	if (IsRateLimited(Channel))
+	{
+		UE_LOG(LogUWSocial, Warning, TEXT("Chat message rate limited on channel %d"), static_cast<int32>(Channel));
+		return false;
+	}
+
+	const FUWChatChannelConfig& Config = GetChannelConfig(Channel);
+	FString TruncatedBody = Body.Left(Config.MaxMessageLength);
+
 	FUWChatMessage Message;
-	Message.MessageID = FGuid::NewGuid().ToString();
+	Message.MessageID = GenerateMessageID();
 	Message.Channel = Channel;
-	Message.MessageType = Type;
-	Message.Timestamp = FDateTime::Now();
-	Message.bIsLocalPlayer = true;
+	Message.MessageType = EUWChatMessageType::Normal;
+	Message.Body = TruncatedBody;
+	Message.Timestamp = FDateTime::UtcNow();
+	// SenderID and SenderDisplayName would be filled by the network layer
 
-	// Get sender info from social subsystem
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		FUWPlayerProfile Profile = SocialSubsystem->GetLocalProfile();
-		Message.SenderID = Profile.PlayerID;
-		Message.SenderName = Profile.DisplayName;
-	}
+	ReceiveMessage(Message);
 
-	// Apply profanity filter if enabled
-	if (ChatSettings.bProfanityFilter)
-	{
-		Message.Content = FilterProfanity(Content);
-	}
-	else
-	{
-		Message.Content = Content;
-	}
+	LastSendTimes.Add(Channel, FPlatformTime::Seconds());
 
-	return Message;
+	return true;
 }
 
-void UUWChatSubsystem::AddMessageToHistory(const FUWChatMessage& Message)
+bool UUWChatSubsystem::SendWhisper(const FString& TargetPlayerID, const FString& Body)
 {
-	if (!ChannelHistory.Contains(Message.Channel))
+	if (TargetPlayerID.IsEmpty() || Body.IsEmpty())
 	{
-		ChannelHistory.Add(Message.Channel, FUWChatMessageArray());
+		return false;
 	}
 
-	TArray<FUWChatMessage>& History = ChannelHistory[Message.Channel].Messages;
+	if (IsRateLimited(EUWChatChannel::Whisper))
+	{
+		return false;
+	}
+
+	FUWChatMessage Message;
+	Message.MessageID = GenerateMessageID();
+	Message.Channel = EUWChatChannel::Whisper;
+	Message.MessageType = EUWChatMessageType::Normal;
+	Message.Body = Body.Left(500);
+	Message.TargetID = TargetPlayerID;
+	Message.Timestamp = FDateTime::UtcNow();
+
+	ReceiveMessage(Message);
+
+	LastSendTimes.Add(EUWChatChannel::Whisper, FPlatformTime::Seconds());
+
+	return true;
+}
+
+TArray<FUWChatMessage> UUWChatSubsystem::GetChannelHistory(EUWChatChannel Channel, int32 MaxMessages) const
+{
+	const TArray<FUWChatMessage>* History = ChannelHistory.Find(Channel);
+	if (!History)
+	{
+		return TArray<FUWChatMessage>();
+	}
+
+	if (MaxMessages <= 0 || MaxMessages >= History->Num())
+	{
+		return *History;
+	}
+
+	// Return the most recent MaxMessages
+	const int32 StartIndex = History->Num() - MaxMessages;
+	TArray<FUWChatMessage> Result;
+	Result.Reserve(MaxMessages);
+	for (int32 i = StartIndex; i < History->Num(); ++i)
+	{
+		Result.Add((*History)[i]);
+	}
+	return Result;
+}
+
+void UUWChatSubsystem::ClearChannelHistory(EUWChatChannel Channel)
+{
+	if (TArray<FUWChatMessage>* History = ChannelHistory.Find(Channel))
+	{
+		History->Empty();
+	}
+}
+
+// ========================================================================
+// Configuration
+// ========================================================================
+
+FUWChatChannelConfig UUWChatSubsystem::GetChannelConfig(EUWChatChannel Channel) const
+{
+	const FUWChatChannelConfig* Config = ChannelConfigs.Find(Channel);
+	if (Config)
+	{
+		return *Config;
+	}
+
+	FUWChatChannelConfig Default;
+	Default.Channel = Channel;
+	return Default;
+}
+
+void UUWChatSubsystem::SetChannelConfig(EUWChatChannel Channel, const FUWChatChannelConfig& Config)
+{
+	ChannelConfigs.Add(Channel, Config);
+}
+
+// ========================================================================
+// Internal
+// ========================================================================
+
+void UUWChatSubsystem::ReceiveMessage(const FUWChatMessage& Message)
+{
+	TArray<FUWChatMessage>& History = ChannelHistory.FindOrAdd(Message.Channel);
 	History.Add(Message);
 
-	// Trim history if too large
-	while (History.Num() > ChatSettings.MaxHistorySize)
+	// Trim history if too long
+	if (History.Num() > MaxHistoryPerChannel)
 	{
-		History.RemoveAt(0);
+		const int32 RemoveCount = History.Num() - MaxHistoryPerChannel;
+		History.RemoveAt(0, RemoveCount);
 	}
+
+	OnChatMessageReceived.Broadcast(Message);
 }
 
-FString UUWChatSubsystem::FilterProfanity(const FString& Content) const
+bool UUWChatSubsystem::IsRateLimited(EUWChatChannel Channel) const
 {
-	// Basic profanity filter - replace bad words with asterisks
-	// TODO: Load word list from config/data asset
-	static TArray<FString> BadWords = {
-		TEXT("fuck"), TEXT("shit"), TEXT("ass"), TEXT("bitch"),
-		TEXT("damn"), TEXT("crap"), TEXT("dick"), TEXT("pussy")
+	const double* LastTime = LastSendTimes.Find(Channel);
+	if (!LastTime)
+	{
+		return false;
+	}
+
+	const FUWChatChannelConfig& Config = GetChannelConfig(Channel);
+	const double Now = FPlatformTime::Seconds();
+	return (Now - *LastTime) < Config.RateLimitSeconds;
+}
+
+void UUWChatSubsystem::InitializeDefaultConfigs()
+{
+	auto MakeConfig = [](EUWChatChannel Channel, const FText& Name, const FLinearColor& Color, float RateLimit) -> FUWChatChannelConfig
+	{
+		FUWChatChannelConfig Config;
+		Config.Channel = Channel;
+		Config.DisplayName = Name;
+		Config.ChannelColor = Color;
+		Config.RateLimitSeconds = RateLimit;
+		Config.bEnabled = true;
+		return Config;
 	};
 
-	FString Filtered = Content;
-
-	for (const FString& BadWord : BadWords)
-	{
-		FString Replacement;
-		for (int32 i = 0; i < BadWord.Len(); i++)
-		{
-			Replacement += TEXT("*");
-		}
-
-		Filtered = Filtered.Replace(*BadWord, *Replacement, ESearchCase::IgnoreCase);
-	}
-
-	return Filtered;
+	ChannelConfigs.Add(EUWChatChannel::Global, MakeConfig(EUWChatChannel::Global, NSLOCTEXT("UWChat", "Global", "Global"), FLinearColor(1.0f, 1.0f, 1.0f), 1.0f));
+	ChannelConfigs.Add(EUWChatChannel::World, MakeConfig(EUWChatChannel::World, NSLOCTEXT("UWChat", "World", "World"), FLinearColor(0.5f, 1.0f, 0.5f), 0.5f));
+	ChannelConfigs.Add(EUWChatChannel::Group, MakeConfig(EUWChatChannel::Group, NSLOCTEXT("UWChat", "Group", "Group"), FLinearColor(0.5f, 0.5f, 1.0f), 0.3f));
+	ChannelConfigs.Add(EUWChatChannel::Whisper, MakeConfig(EUWChatChannel::Whisper, NSLOCTEXT("UWChat", "Whisper", "Whisper"), FLinearColor(1.0f, 0.5f, 1.0f), 0.5f));
+	ChannelConfigs.Add(EUWChatChannel::System, MakeConfig(EUWChatChannel::System, NSLOCTEXT("UWChat", "System", "System"), FLinearColor(1.0f, 1.0f, 0.0f), 0.0f));
+	ChannelConfigs.Add(EUWChatChannel::Team, MakeConfig(EUWChatChannel::Team, NSLOCTEXT("UWChat", "Team", "Team"), FLinearColor(0.2f, 0.8f, 1.0f), 0.3f));
 }
 
-bool UUWChatSubsystem::ShouldShowMessage(const FUWChatMessage& Message) const
+FString UUWChatSubsystem::GenerateMessageID() const
 {
-	// Check if sender is muted
-	if (IsPlayerMuted(Message.SenderID))
-	{
-		return false;
-	}
-
-	// Check if channel is muted
-	if (IsChannelMuted(Message.Channel))
-	{
-		return false;
-	}
-
-	// Check if sender is blocked
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		if (SocialSubsystem->IsPlayerBlocked(Message.SenderID))
-		{
-			return false;
-		}
-	}
-
-	// Check channel settings
-	switch (Message.Channel)
-	{
-	case EUWChatChannel::Local:
-		return ChatSettings.bEnableLocalChat;
-
-	case EUWChatChannel::World:
-		return ChatSettings.bEnableWorldChat;
-
-	case EUWChatChannel::Whisper:
-		return ChatSettings.bEnableWhispers;
-
-	default:
-		return true;
-	}
-}
-
-void UUWChatSubsystem::UpdateUnreadCount()
-{
-	OnUnreadCountChanged.Broadcast(GetTotalUnreadCount());
-}
-
-void UUWChatSubsystem::InitializeQuickChat()
-{
-	// Greetings
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("hello");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Hello", "Hello!");
-		Phrase.Category = FName("Greetings");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("bye");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Bye", "Goodbye!");
-		Phrase.Category = FName("Greetings");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("thanks");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Thanks", "Thanks!");
-		Phrase.Category = FName("Greetings");
-		QuickChatPhrases.Add(Phrase);
-	}
-
-	// Responses
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("yes");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Yes", "Yes");
-		Phrase.Category = FName("Responses");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("no");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "No", "No");
-		Phrase.Category = FName("Responses");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("okay");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Okay", "Okay");
-		Phrase.Category = FName("Responses");
-		QuickChatPhrases.Add(Phrase);
-	}
-
-	// Team
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("follow_me");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "FollowMe", "Follow me!");
-		Phrase.Category = FName("Team");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("help");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Help", "Help!");
-		Phrase.Category = FName("Team");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("wait");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Wait", "Wait!");
-		Phrase.Category = FName("Team");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("go");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Go", "Go go go!");
-		Phrase.Category = FName("Team");
-		QuickChatPhrases.Add(Phrase);
-	}
-
-	// Fun
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("gg");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "GG", "GG!");
-		Phrase.Category = FName("Fun");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("nice");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Nice", "Nice!");
-		Phrase.Category = FName("Fun");
-		QuickChatPhrases.Add(Phrase);
-	}
-	{
-		FUWQuickChatPhrase Phrase;
-		Phrase.PhraseID = FName("wow");
-		Phrase.DisplayText = NSLOCTEXT("QuickChat", "Wow", "Wow!");
-		Phrase.Category = FName("Fun");
-		QuickChatPhrases.Add(Phrase);
-	}
+	return FGuid::NewGuid().ToString(EGuidFormats::Short);
 }

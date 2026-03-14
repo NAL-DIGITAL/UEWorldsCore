@@ -4,10 +4,9 @@
 
 #include "CoreMinimal.h"
 #include "Nodes/FlowNode.h"
+#include "Quest/UWQuest.h"
+#include "Quest/UWQuestComponent.h"
 #include "UWFlowNode_Quest.generated.h"
-
-class UUWQuest;
-class UUWQuestComponent;
 
 /**
  * Base class for UW Quest flow nodes.
@@ -15,7 +14,10 @@ class UUWQuestComponent;
 UCLASS(Abstract)
 class UWFLOWNODES_API UUWFlowNode_QuestBase : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_QuestBase();
 
 protected:
 	/** Quest to operate on */
@@ -39,7 +41,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Accept Quest"))
 class UWFLOWNODES_API UUWFlowNode_AcceptQuest : public UUWFlowNode_QuestBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_AcceptQuest();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -51,7 +56,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Complete Quest"))
 class UWFLOWNODES_API UUWFlowNode_CompleteQuest : public UUWFlowNode_QuestBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_CompleteQuest();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -63,7 +71,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Fail Quest"))
 class UWFLOWNODES_API UUWFlowNode_FailQuest : public UUWFlowNode_QuestBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_FailQuest();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -75,7 +86,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Abandon Quest"))
 class UWFLOWNODES_API UUWFlowNode_AbandonQuest : public UUWFlowNode_QuestBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_AbandonQuest();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -87,7 +101,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Check Quest Status"))
 class UWFLOWNODES_API UUWFlowNode_CheckQuestStatus : public UUWFlowNode_QuestBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_CheckQuestStatus();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -99,7 +116,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Report Objective Progress"))
 class UWFLOWNODES_API UUWFlowNode_ReportObjectiveProgress : public UUWFlowNode_QuestBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_ReportObjectiveProgress();
 
 protected:
 	/** Objective ID to report progress for */
@@ -123,7 +143,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Complete Objective"))
 class UWFLOWNODES_API UUWFlowNode_CompleteObjective : public UUWFlowNode_QuestBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_CompleteObjective();
 
 protected:
 	/** Objective ID to complete */

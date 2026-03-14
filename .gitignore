@@ -14,3 +14,15 @@ Saved/
 # OS
 Thumbs.db
 .DS_Store
+Desktop.ini
+
+# JetBrains
+.idea/
+
+# AI tooling
+.claude/
+.superpowers/
+.serena/
+
+# Content (binary UE assets tracked via Git LFS if needed)
+# Content/

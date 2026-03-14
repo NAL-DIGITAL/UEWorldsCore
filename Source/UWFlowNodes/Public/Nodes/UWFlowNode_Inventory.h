@@ -4,10 +4,9 @@
 
 #include "CoreMinimal.h"
 #include "Nodes/FlowNode.h"
+#include "Inventory/UWItem.h"
+#include "Inventory/UWInventoryComponent.h"
 #include "UWFlowNode_Inventory.generated.h"
-
-class UUWItem;
-class UUWInventoryComponent;
 
 /**
  * Base class for UW Inventory flow nodes.
@@ -15,7 +14,10 @@ class UUWInventoryComponent;
 UCLASS(Abstract)
 class UWFLOWNODES_API UUWFlowNode_InventoryBase : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_InventoryBase();
 
 protected:
 	/** Find inventory component on the flow owner actor */
@@ -32,7 +34,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Add Item"))
 class UWFLOWNODES_API UUWFlowNode_AddItem : public UUWFlowNode_InventoryBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_AddItem();
 
 protected:
 	/** Item to add */
@@ -56,7 +61,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Remove Item"))
 class UWFLOWNODES_API UUWFlowNode_RemoveItem : public UUWFlowNode_InventoryBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_RemoveItem();
 
 protected:
 	/** Item to remove */
@@ -80,7 +88,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Has Item"))
 class UWFLOWNODES_API UUWFlowNode_HasItem : public UUWFlowNode_InventoryBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_HasItem();
 
 protected:
 	/** Item to check */
@@ -104,7 +115,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Use Item"))
 class UWFLOWNODES_API UUWFlowNode_UseItem : public UUWFlowNode_InventoryBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_UseItem();
 
 protected:
 	/** Item to use */
@@ -124,7 +138,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Equip Item"))
 class UWFLOWNODES_API UUWFlowNode_EquipItem : public UUWFlowNode_InventoryBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_EquipItem();
 
 protected:
 	/** Inventory slot index */
@@ -140,7 +157,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Clear Inventory"))
 class UWFLOWNODES_API UUWFlowNode_ClearInventory : public UUWFlowNode_InventoryBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_ClearInventory();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;

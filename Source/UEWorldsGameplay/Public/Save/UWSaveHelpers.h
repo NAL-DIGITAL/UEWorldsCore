@@ -5,11 +5,11 @@
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Save/UWSaveTypes.h"
+#include "Inventory/UWInventoryComponent.h"
+#include "Quest/UWQuestComponent.h"
 #include "UWSaveHelpers.generated.h"
 
 class AUWCharacter;
-class UUWInventoryComponent;
-class UUWQuestComponent;
 
 /**
  * Blueprint function library for save/load operations.

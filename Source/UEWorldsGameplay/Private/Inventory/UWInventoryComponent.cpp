@@ -170,7 +170,7 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 	const float AddedWeight = ItemStack.Item->Weight * ItemStack.Count;
 	if (!CanAddWeight(AddedWeight))
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("Inventory %s: Cannot add %s, weight limit exceeded"),
+		UE_LOG(LogUWInventory, Warning, TEXT("Inventory %s: Cannot add %s, weight limit exceeded"),
 			*GetOwner()->GetName(), *ItemStack.Item->DisplayName.ToString());
 		return false;
 	}
@@ -226,7 +226,7 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 		const int32 EmptySlot = FindEmptySlot();
 		if (EmptySlot < 0)
 		{
-			UE_LOG(LogUEWorldsGameplay, Warning, TEXT("Inventory %s: No space for %s"),
+			UE_LOG(LogUWInventory, Warning, TEXT("Inventory %s: No space for %s"),
 				*GetOwner()->GetName(), *ItemStack.Item->DisplayName.ToString());
 			return false;
 		}
@@ -244,7 +244,7 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 	}
 
 	K2_OnItemAdded(ItemStack.Item, ItemStack.Count, -1);
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Added %d x %s"),
+	UE_LOG(LogUWInventory, Verbose, TEXT("Inventory %s: Added %d x %s"),
 		*GetOwner()->GetName(), ItemStack.Count, *ItemStack.Item->DisplayName.ToString());
 
 	return true;
@@ -282,7 +282,7 @@ bool UUWInventoryComponent::RemoveItem(UUWItem* Item, int32 Count)
 	}
 
 	K2_OnItemRemoved(Item, Count, -1);
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Removed %d x %s"),
+	UE_LOG(LogUWInventory, Verbose, TEXT("Inventory %s: Removed %d x %s"),
 		*GetOwner()->GetName(), Count, *Item->DisplayName.ToString());
 
 	return true;
@@ -550,7 +550,7 @@ bool UUWInventoryComponent::UseItem(int32 SlotIndex)
 	OnItemUsed.Broadcast(this, Item, GetOwner());
 	K2_OnItemUsed(Item);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Used %s"),
+	UE_LOG(LogUWInventory, Verbose, TEXT("Inventory %s: Used %s"),
 		*GetOwner()->GetName(), *Item->DisplayName.ToString());
 
 	return true;
@@ -648,7 +648,7 @@ bool UUWInventoryComponent::EquipItem(int32 InventorySlot)
 
 	OnItemEquipped.Broadcast(this, Item, EquipSlotTag, true);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Equipped %s to slot %s"),
+	UE_LOG(LogUWInventory, Verbose, TEXT("Inventory %s: Equipped %s to slot %s"),
 		*GetOwner()->GetName(), *Item->DisplayName.ToString(), *EquipSlotTag.ToString());
 
 	return true;
@@ -679,7 +679,7 @@ bool UUWInventoryComponent::UnequipItem(FGameplayTag SlotTag)
 	// Try to add to inventory
 	if (!AddItemStack(EquippedStack))
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("Inventory %s: Cannot unequip %s, no space"),
+		UE_LOG(LogUWInventory, Warning, TEXT("Inventory %s: Cannot unequip %s, no space"),
 			*GetOwner()->GetName(), *Item->DisplayName.ToString());
 		return false;
 	}
@@ -689,7 +689,7 @@ bool UUWInventoryComponent::UnequipItem(FGameplayTag SlotTag)
 
 	OnItemEquipped.Broadcast(this, Item, SlotTag, false);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Inventory %s: Unequipped %s from slot %s"),
+	UE_LOG(LogUWInventory, Verbose, TEXT("Inventory %s: Unequipped %s from slot %s"),
 		*GetOwner()->GetName(), *Item->DisplayName.ToString(), *SlotTag.ToString());
 
 	return true;

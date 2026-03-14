@@ -80,7 +80,7 @@ bool UUWQuestComponent::AcceptQuest(UUWQuest* Quest)
 	NotifyStateChanged(Quest, EUWQuestState::Active);
 	K2_OnQuestAccepted(Quest);
 
-	UE_LOG(LogUEWorldsGameplay, Log, TEXT("QuestComponent %s: Accepted quest %s"),
+	UE_LOG(LogUWQuests, Log, TEXT("QuestComponent %s: Accepted quest %s"),
 		*GetOwner()->GetName(), *Quest->DisplayName.ToString());
 
 	return true;
@@ -118,7 +118,7 @@ bool UUWQuestComponent::AbandonQuest(UUWQuest* Quest)
 
 	NotifyStateChanged(Quest, EUWQuestState::Abandoned);
 
-	UE_LOG(LogUEWorldsGameplay, Log, TEXT("QuestComponent %s: Abandoned quest %s"),
+	UE_LOG(LogUWQuests, Log, TEXT("QuestComponent %s: Abandoned quest %s"),
 		*GetOwner()->GetName(), *Quest->DisplayName.ToString());
 
 	return true;
@@ -195,7 +195,7 @@ bool UUWQuestComponent::CompleteQuest(UUWQuest* Quest)
 		AcceptQuest(NextQuest);
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Log, TEXT("QuestComponent %s: Completed quest %s"),
+	UE_LOG(LogUWQuests, Log, TEXT("QuestComponent %s: Completed quest %s"),
 		*GetOwner()->GetName(), *Quest->DisplayName.ToString());
 
 	return true;
@@ -235,7 +235,7 @@ bool UUWQuestComponent::FailQuest(UUWQuest* Quest)
 	NotifyStateChanged(Quest, EUWQuestState::Failed);
 	K2_OnQuestFailed(Quest);
 
-	UE_LOG(LogUEWorldsGameplay, Log, TEXT("QuestComponent %s: Failed quest %s"),
+	UE_LOG(LogUWQuests, Log, TEXT("QuestComponent %s: Failed quest %s"),
 		*GetOwner()->GetName(), *Quest->DisplayName.ToString());
 
 	return true;
@@ -278,7 +278,7 @@ void UUWQuestComponent::ReportObjectiveProgress(UUWQuest* Quest, FName Objective
 	{
 		OnObjectiveProgress.Broadcast(this, Quest, ObjectiveID, Progress->CurrentCount);
 
-		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("QuestComponent %s: Objective %s progress %d/%d"),
+		UE_LOG(LogUWQuests, Verbose, TEXT("QuestComponent %s: Objective %s progress %d/%d"),
 			*GetOwner()->GetName(), *ObjectiveID.ToString(), Progress->CurrentCount, Objective.RequiredCount);
 
 		// Check for completion
@@ -287,7 +287,7 @@ void UUWQuestComponent::ReportObjectiveProgress(UUWQuest* Quest, FName Objective
 			Progress->bCompleted = true;
 			K2_OnObjectiveCompleted(Quest, ObjectiveID);
 
-			UE_LOG(LogUEWorldsGameplay, Log, TEXT("QuestComponent %s: Completed objective %s"),
+			UE_LOG(LogUWQuests, Log, TEXT("QuestComponent %s: Completed objective %s"),
 				*GetOwner()->GetName(), *ObjectiveID.ToString());
 
 			// Check quest completion
@@ -772,7 +772,7 @@ void UUWQuestComponent::GrantRewards(const FUWQuestReward& Rewards)
 
 	OnRewardsGranted.Broadcast(this, Rewards);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("QuestComponent %s: Granted rewards (XP: %d, Currency: %d)"),
+	UE_LOG(LogUWQuests, Verbose, TEXT("QuestComponent %s: Granted rewards (XP: %d, Currency: %d)"),
 		*GetOwner()->GetName(), Rewards.Experience, Rewards.Currency);
 }
 

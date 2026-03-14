@@ -6,317 +6,133 @@
 #include "GameplayTagContainer.h"
 #include "UWSocialTypes.generated.h"
 
-// Player online status
+/** Relationship between two players */
+UENUM(BlueprintType)
+enum class EUWSocialRelationship : uint8
+{
+	None       UMETA(DisplayName = "None"),
+	Friend     UMETA(DisplayName = "Friend"),
+	Blocked    UMETA(DisplayName = "Blocked"),
+	Muted      UMETA(DisplayName = "Muted"),
+	Pending    UMETA(DisplayName = "Pending Request")
+};
+
+/** Online status of a player */
 UENUM(BlueprintType)
 enum class EUWOnlineStatus : uint8
 {
-	Offline,
-	Online,
-	Away,
-	Busy,
-	DoNotDisturb,
-	Invisible
+	Offline    UMETA(DisplayName = "Offline"),
+	Online     UMETA(DisplayName = "Online"),
+	Away       UMETA(DisplayName = "Away"),
+	Busy       UMETA(DisplayName = "Busy"),
+	Invisible  UMETA(DisplayName = "Invisible")
 };
 
-// Friend request status
+/** Privacy level for social features */
 UENUM(BlueprintType)
-enum class EUWFriendRequestStatus : uint8
+enum class EUWPrivacyLevel : uint8
 {
-	Pending,
-	Accepted,
-	Declined,
-	Blocked
+	Public     UMETA(DisplayName = "Public"),
+	Friends    UMETA(DisplayName = "Friends Only"),
+	Private    UMETA(DisplayName = "Private")
 };
 
-// Relationship type between players
-UENUM(BlueprintType)
-enum class EUWRelationshipType : uint8
+/**
+ * Represents a player in the social system.
+ * Lightweight struct used for friend lists, presence, etc.
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSGAMEPLAY_API FUWSocialPlayer
 {
-	None,
-	FriendRequestSent,
-	FriendRequestReceived,
-	Friend,
-	BestFriend,
-	Blocked
+	GENERATED_BODY()
+
+	/** Unique player ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FString PlayerID;
+
+	/** Display name */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FString DisplayName;
+
+	/** Current online status */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	EUWOnlineStatus OnlineStatus = EUWOnlineStatus::Offline;
+
+	/** Current activity/status message */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FString StatusMessage;
+
+	/** Relationship to the local player */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	EUWSocialRelationship Relationship = EUWSocialRelationship::None;
+
+	/** World/level the player is currently in */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FString CurrentWorldID;
+
+	/** Tags associated with this player (roles, badges, etc.) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FGameplayTagContainer SocialTags;
 };
 
-// Privacy settings
-UENUM(BlueprintType)
-enum class EUWPrivacySetting : uint8
+/**
+ * A friend request or social action notification.
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSGAMEPLAY_API FUWSocialNotification
 {
-	Everyone,
-	FriendsOnly,
-	BestFriendsOnly,
-	Nobody
+	GENERATED_BODY()
+
+	/** Unique notification ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FString NotificationID;
+
+	/** Player who originated the notification */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FUWSocialPlayer FromPlayer;
+
+	/** Notification message */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FText Message;
+
+	/** When the notification was created */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	FDateTime Timestamp;
+
+	/** Whether this notification has been read */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
+	bool bRead = false;
 };
 
-// Player profile info
+/**
+ * Player profile for identity across systems (instances, world ownership, etc.)
+ */
 USTRUCT(BlueprintType)
 struct UEWORLDSGAMEPLAY_API FUWPlayerProfile
 {
 	GENERATED_BODY()
 
-	// Unique player ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
+	/** Unique player ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
 	FString PlayerID;
 
-	// Display name
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
+	/** Display name */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
 	FString DisplayName;
 
-	// Bio/status message
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString Bio;
-
-	// Avatar thumbnail URL
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
+	/** Avatar thumbnail URL */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
 	FString AvatarURL;
 
-	// Current online status
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	EUWOnlineStatus OnlineStatus = EUWOnlineStatus::Offline;
-
-	// Current world/level ID (if online)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString CurrentWorldID;
-
-	// Current world name
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString CurrentWorldName;
-
-	// Account creation date
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FDateTime CreatedAt;
-
-	// Last online time
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FDateTime LastOnline;
-
-	// Trust level (0-100)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
+	/** Trust level (from UWTrustTracker) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Social")
 	int32 TrustLevel = 0;
-
-	// Profile tags (badges, achievements, etc.)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FGameplayTagContainer ProfileTags;
-
-	FUWPlayerProfile() : CreatedAt(FDateTime::Now()), LastOnline(FDateTime::Now()) {}
 };
 
-// Friend data
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWFriendData
-{
-	GENERATED_BODY()
+// ========== Delegates ==========
 
-	// Friend's profile
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FUWPlayerProfile Profile;
-
-	// Relationship type
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	EUWRelationshipType Relationship = EUWRelationshipType::None;
-
-	// Friendship since
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FDateTime FriendsSince;
-
-	// Custom nickname for this friend
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString Nickname;
-
-	// Notes about this friend
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString Notes;
-
-	// Is favorite
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	bool bIsFavorite = false;
-
-	FUWFriendData() : FriendsSince(FDateTime::Now()) {}
-};
-
-// Friend request
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWFriendRequest
-{
-	GENERATED_BODY()
-
-	// Request ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString RequestID;
-
-	// Sender profile
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FUWPlayerProfile Sender;
-
-	// Request message
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString Message;
-
-	// Request status
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	EUWFriendRequestStatus Status = EUWFriendRequestStatus::Pending;
-
-	// Request timestamp
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FDateTime RequestedAt;
-
-	FUWFriendRequest() : RequestedAt(FDateTime::Now()) {}
-};
-
-// Privacy settings structure
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWPrivacySettings
-{
-	GENERATED_BODY()
-
-	// Who can send friend requests
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Privacy")
-	EUWPrivacySetting FriendRequests = EUWPrivacySetting::Everyone;
-
-	// Who can send messages
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Privacy")
-	EUWPrivacySetting Messages = EUWPrivacySetting::Everyone;
-
-	// Who can see online status
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Privacy")
-	EUWPrivacySetting OnlineStatus = EUWPrivacySetting::Everyone;
-
-	// Who can see current world
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Privacy")
-	EUWPrivacySetting CurrentWorld = EUWPrivacySetting::FriendsOnly;
-
-	// Who can join your instance
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Privacy")
-	EUWPrivacySetting JoinInstance = EUWPrivacySetting::FriendsOnly;
-
-	// Who can invite to instances
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Privacy")
-	EUWPrivacySetting InstanceInvites = EUWPrivacySetting::FriendsOnly;
-
-	// Who can see your avatar
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Privacy")
-	EUWPrivacySetting ShowAvatar = EUWPrivacySetting::Everyone;
-};
-
-// Block info
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWBlockedPlayer
-{
-	GENERATED_BODY()
-
-	// Blocked player's ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString PlayerID;
-
-	// Display name at time of block
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString DisplayName;
-
-	// Reason for block
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString Reason;
-
-	// Block timestamp
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FDateTime BlockedAt;
-
-	FUWBlockedPlayer() : BlockedAt(FDateTime::Now()) {}
-};
-
-// Party member
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWPartyMember
-{
-	GENERATED_BODY()
-
-	// Member profile
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FUWPlayerProfile Profile;
-
-	// Is party leader
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	bool bIsLeader = false;
-
-	// Joined party time
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FDateTime JoinedAt;
-
-	FUWPartyMember() : JoinedAt(FDateTime::Now()) {}
-};
-
-// Party data
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWPartyData
-{
-	GENERATED_BODY()
-
-	// Party ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString PartyID;
-
-	// Party members
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	TArray<FUWPartyMember> Members;
-
-	// Max party size
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	int32 MaxSize = 8;
-
-	// Is party public
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	bool bIsPublic = false;
-};
-
-// Invite types
-UENUM(BlueprintType)
-enum class EUWInviteType : uint8
-{
-	Party,
-	World,
-	Instance,
-	Event,
-	Group
-};
-
-// Invite data
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWInvite
-{
-	GENERATED_BODY()
-
-	// Invite ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString InviteID;
-
-	// Invite type
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	EUWInviteType InviteType = EUWInviteType::World;
-
-	// Sender
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FUWPlayerProfile Sender;
-
-	// Target ID (world, party, etc.)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString TargetID;
-
-	// Target name
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString TargetName;
-
-	// Message
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FString Message;
-
-	// Expiration time
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FDateTime ExpiresAt;
-
-	// Sent time
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Social")
-	FDateTime SentAt;
-
-	FUWInvite() : ExpiresAt(FDateTime::Now() + FTimespan::FromMinutes(30)), SentAt(FDateTime::Now()) {}
-};
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnFriendRequestReceived, const FUWSocialPlayer&, FromPlayer);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnFriendAdded, const FUWSocialPlayer&, NewFriend);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnFriendRemoved, const FString&, PlayerID);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnRelationshipChanged, const FString&, PlayerID, EUWSocialRelationship, NewRelationship);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnPlayerStatusChanged, const FString&, PlayerID, EUWOnlineStatus, NewStatus);

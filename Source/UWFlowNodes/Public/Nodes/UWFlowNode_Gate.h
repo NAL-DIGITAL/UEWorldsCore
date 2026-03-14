@@ -14,7 +14,10 @@
 UCLASS(NotBlueprintable, meta = (DisplayName = "Gate"))
 class UWFLOWNODES_API UUWFlowNode_Gate : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_Gate();
 
 	/** Whether the gate starts open */
 	UPROPERTY(EditAnywhere, Category = "UW Utility")

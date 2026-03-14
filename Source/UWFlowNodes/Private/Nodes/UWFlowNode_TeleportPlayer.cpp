@@ -9,8 +9,8 @@
 #include "GameFramework/PlayerController.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_TeleportPlayer::UUWFlowNode_TeleportPlayer(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_TeleportPlayer::UUWFlowNode_TeleportPlayer()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW World");

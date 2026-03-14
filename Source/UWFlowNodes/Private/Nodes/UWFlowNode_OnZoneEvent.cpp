@@ -5,8 +5,8 @@
 #include "Primitives/UWZone.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_OnZoneEvent::UUWFlowNode_OnZoneEvent(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_OnZoneEvent::UUWFlowNode_OnZoneEvent()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Zone");

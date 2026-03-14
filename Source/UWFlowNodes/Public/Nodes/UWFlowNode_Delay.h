@@ -12,7 +12,10 @@
 UCLASS(NotBlueprintable, meta = (DisplayName = "Delay"))
 class UWFLOWNODES_API UUWFlowNode_Delay : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_Delay();
 
 	/** Duration of the delay in seconds */
 	UPROPERTY(EditAnywhere, Category = "UW Utility", meta = (ClampMin = "0.0"))

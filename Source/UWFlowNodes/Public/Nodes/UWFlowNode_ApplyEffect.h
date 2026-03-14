@@ -15,7 +15,10 @@ class UAbilitySystemComponent;
 UCLASS(NotBlueprintable, meta = (DisplayName = "Apply Effect"))
 class UWFLOWNODES_API UUWFlowNode_ApplyEffect : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_ApplyEffect();
 
 	/** Gameplay Effect class to apply */
 	UPROPERTY(EditAnywhere, Category = "UW Zone")

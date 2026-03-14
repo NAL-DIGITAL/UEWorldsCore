@@ -3,8 +3,8 @@
 #include "Nodes/UWFlowNode_Gate.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_Gate::UUWFlowNode_Gate(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_Gate::UUWFlowNode_Gate()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Utility");

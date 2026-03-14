@@ -13,7 +13,10 @@
 UCLASS(NotBlueprintable, meta = (DisplayName = "Teleport Player"))
 class UWFLOWNODES_API UUWFlowNode_TeleportPlayer : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_TeleportPlayer();
 
 	/** Tag to find the target point */
 	UPROPERTY(EditAnywhere, Category = "UW World")

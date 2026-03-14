@@ -5,8 +5,8 @@
 #include "Network/UWMatchFlowSubsystem.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_StartMatch::UUWFlowNode_StartMatch(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_StartMatch::UUWFlowNode_StartMatch()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Match");

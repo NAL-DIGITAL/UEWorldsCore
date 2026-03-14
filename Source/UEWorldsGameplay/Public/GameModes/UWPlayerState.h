@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerState.h"
-#include "Score/UWScoreTypes.h"
+#include "GameModes/UWScoreTypes.h"
 #include "UWPlayerState.generated.h"
 
 /**

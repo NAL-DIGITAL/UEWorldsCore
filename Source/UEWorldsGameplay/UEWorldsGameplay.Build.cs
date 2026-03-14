@@ -18,28 +18,30 @@ public class UEWorldsGameplay : ModuleRules
 			"GameplayTasks",
 			"UEWorldsCore",
 			"ALS",  // For AAlsCharacter base class
-			"HTTP",
-			"Json",
-			"JsonUtilities",
-			"AIModule"
+			"SignificanceManager"  // For UWSignificanceComponent
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"NetCore",
 			"NavigationSystem",
-			"Niagara",
-			"PakFile",
+			"Niagara",              // For effects on primitives
 			"InputCore",
 			"Slate",
 			"SlateCore",
-			"UMG",  // For nameplate widgets
-			"LevelSequence",  // For UWCinematicTrigger
-			"MovieScene",  // For UMovieSceneSequencePlayer
+			"LevelSequence",        // For UWCinematicTrigger
+			"MovieScene",           // For UMovieSceneSequencePlayer
 			"GeometryCollectionEngine",  // For UWDestructibleObject
-			"CoreOnline",  // For FUniqueNetIdWrapper
+			"CoreOnline",           // For FUniqueNetIdWrapper
 			"OnlineSubsystem",
-			"OnlineSubsystemUtils"
+			"OnlineSubsystemUtils",
+			"OUURuntime",           // Open Unreal Utilities
+			"Json",                 // For JSON serialization in events
+			"JsonUtilities",        // For JSON object helpers
+			"UMG",                  // For UUserWidget (damage feedback, nameplates)
+			"AIModule",             // For UBehaviorTree (AI subsystem, NPC data)
+			"PakFile",              // For FPakPlatformFile (level loader)
+			"HTTP"                  // For FHttpModule (level service)
 		});
 
 		// Editor-only dependencies for asset registry

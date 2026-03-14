@@ -3,8 +3,8 @@
 #include "Nodes/UWFlowNode_Random.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_Random::UUWFlowNode_Random(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_Random::UUWFlowNode_Random()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Utility");

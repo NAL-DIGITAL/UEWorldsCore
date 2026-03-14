@@ -3,8 +3,8 @@
 #include "Nodes/UWFlowNode_Counter.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_Counter::UUWFlowNode_Counter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_Counter::UUWFlowNode_Counter()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Utility");

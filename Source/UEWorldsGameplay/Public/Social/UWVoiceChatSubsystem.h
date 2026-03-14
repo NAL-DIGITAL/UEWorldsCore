@@ -4,21 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
-#include "UWVoiceChatTypes.h"
+#include "Social/UWVoiceChatTypes.h"
 #include "UWVoiceChatSubsystem.generated.h"
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnVoiceParticipantJoined, const FUWVoiceParticipant&, Participant);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnVoiceParticipantLeft, const FString&, PlayerID);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnVoiceParticipantSpeaking, const FString&, PlayerID, float, Level);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnVoiceParticipantStateChanged, const FString&, PlayerID, EUWSpeakerState, State);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnIncomingCall, const FUWPrivateCall&, Call);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCallEnded, const FString&, CallID);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLocalSpeakingChanged, bool, bIsSpeaking);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEnteredVoiceZone, const FUWVoiceZone&, Zone);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnLeftVoiceZone);
-
 /**
- * Voice chat subsystem - manages proximity and channel-based voice chat
+ * UWVoiceChatSubsystem - Manages voice chat channels, participant state,
+ * muting, and proximity-based spatial voice.
  */
 UCLASS()
 class UEWORLDSGAMEPLAY_API UUWVoiceChatSubsystem : public UGameInstanceSubsystem
@@ -26,308 +17,137 @@ class UEWORLDSGAMEPLAY_API UUWVoiceChatSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	/** Get subsystem from world context */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat", meta = (WorldContext = "WorldContextObject"))
+	static UUWVoiceChatSubsystem* Get(const UObject* WorldContextObject);
+
+	// USubsystem interface
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	// --- Connection ---
+	// ========== Channel Management ==========
 
-	// Connect to voice server
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool ConnectVoice();
+	/** Join a voice channel */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	bool JoinVoiceChannel(EUWVoiceChatChannel Channel);
 
-	// Disconnect from voice server
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void DisconnectVoice();
+	/** Leave a voice channel */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	bool LeaveVoiceChannel(EUWVoiceChatChannel Channel);
 
-	// Is connected to voice
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool IsVoiceConnected() const { return bIsConnected; }
+	/** Switch the active speaking channel */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	void SetActiveChannel(EUWVoiceChatChannel Channel);
 
-	// --- Channels ---
+	/** Get the currently active speaking channel */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat")
+	EUWVoiceChatChannel GetActiveChannel() const;
 
-	// Join voice channel
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool JoinChannel(EUWVoiceChannel Channel);
+	/** Check if currently in a voice channel */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat")
+	bool IsInVoiceChannel(EUWVoiceChatChannel Channel) const;
 
-	// Leave voice channel
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool LeaveChannel(EUWVoiceChannel Channel);
+	// ========== Self Controls ==========
 
-	// Get current channel
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	EUWVoiceChannel GetCurrentChannel() const { return CurrentChannel; }
+	/** Mute/unmute self */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	void SetSelfMuted(bool bMuted);
 
-	// Is in channel
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool IsInChannel(EUWVoiceChannel Channel) const;
+	/** Deafen/undeafen self */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	void SetSelfDeafened(bool bDeafened);
 
-	// --- Speaking ---
+	/** Check if self is muted */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat")
+	bool IsSelfMuted() const;
 
-	// Start speaking (push to talk)
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void StartSpeaking();
+	/** Check if self is deafened */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat")
+	bool IsSelfDeafened() const;
 
-	// Stop speaking (push to talk)
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void StopSpeaking();
+	/** Start push-to-talk transmission */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	void StartPushToTalk();
 
-	// Is currently speaking
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool IsSpeaking() const { return bIsSpeaking; }
+	/** Stop push-to-talk transmission */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	void StopPushToTalk();
 
-	// Get current microphone level
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	float GetMicrophoneLevel() const { return CurrentMicLevel; }
+	// ========== Per-Player Controls ==========
 
-	// --- Muting ---
-
-	// Mute self
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void MuteSelf();
-
-	// Unmute self
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void UnmuteSelf();
-
-	// Is self muted
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool IsSelfMuted() const { return bIsSelfMuted; }
-
-	// Deafen (mute all incoming)
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void Deafen();
-
-	// Undeafen
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void Undeafen();
-
-	// Is deafened
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool IsDeafened() const { return bIsDeafened; }
-
-	// Mute specific player locally
-	UFUNCTION(BlueprintCallable, Category = "Voice")
+	/** Mute a specific player locally */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
 	void MutePlayer(const FString& PlayerID);
 
-	// Unmute specific player locally
-	UFUNCTION(BlueprintCallable, Category = "Voice")
+	/** Unmute a specific player locally */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
 	void UnmutePlayer(const FString& PlayerID);
 
-	// Is player locally muted
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool IsPlayerMuted(const FString& PlayerID) const;
-
-	// Set player volume
-	UFUNCTION(BlueprintCallable, Category = "Voice")
+	/** Set volume override for a specific player */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
 	void SetPlayerVolume(const FString& PlayerID, float Volume);
 
-	// Get player volume
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	float GetPlayerVolume(const FString& PlayerID) const;
+	/** Check if a player is locally muted */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat")
+	bool IsPlayerMuted(const FString& PlayerID) const;
 
-	// --- Participants ---
+	// ========== Configuration ==========
 
-	// Get all voice participants
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	TArray<FUWVoiceParticipant> GetParticipants() const;
+	/** Get voice chat configuration */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat")
+	FUWVoiceChatConfig GetVoiceConfig() const;
 
-	// Get participants in range
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	TArray<FUWVoiceParticipant> GetParticipantsInRange() const;
+	/** Set voice chat configuration */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	void SetVoiceConfig(const FUWVoiceChatConfig& Config);
 
-	// Get speaking participants
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	TArray<FUWVoiceParticipant> GetSpeakingParticipants() const;
+	/** Set voice activation mode */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|VoiceChat")
+	void SetActivationMode(EUWVoiceActivation Mode);
 
-	// Get participant by ID
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool GetParticipant(const FString& PlayerID, FUWVoiceParticipant& OutParticipant) const;
+	// ========== Queries ==========
 
-	// --- Private Calls ---
+	/** Get all participants in the current channel */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat")
+	TArray<FUWVoiceChatParticipant> GetParticipants() const;
 
-	// Start private call with player
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool StartCall(const FString& PlayerID);
+	/** Get a specific participant */
+	UFUNCTION(BlueprintPure, Category = "UW Social|VoiceChat")
+	bool GetParticipant(const FString& PlayerID, FUWVoiceChatParticipant& OutParticipant) const;
 
-	// Accept incoming call
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool AcceptCall(const FString& CallID);
+	// ========== Events ==========
 
-	// Decline incoming call
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool DeclineCall(const FString& CallID);
+	/** Fired when a participant's voice state changes */
+	UPROPERTY(BlueprintAssignable, Category = "UW Social|VoiceChat|Events")
+	FUWOnVoiceStateChanged OnVoiceStateChanged;
 
-	// End current call
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool EndCall();
+	/** Fired when a participant's speaking level changes */
+	UPROPERTY(BlueprintAssignable, Category = "UW Social|VoiceChat|Events")
+	FUWOnVoiceSpeakingLevelChanged OnVoiceSpeakingLevelChanged;
 
-	// Is in call
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool IsInCall() const { return CurrentCall.bIsActive; }
-
-	// Get current call
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	FUWPrivateCall GetCurrentCall() const { return CurrentCall; }
-
-	// Get incoming calls
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	TArray<FUWPrivateCall> GetIncomingCalls() const { return IncomingCalls; }
-
-	// --- Settings ---
-
-	// Get voice settings
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	FUWVoiceSettings GetVoiceSettings() const { return VoiceSettings; }
-
-	// Set voice settings
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void SetVoiceSettings(const FUWVoiceSettings& Settings);
-
-	// Set voice mode
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void SetVoiceMode(EUWVoiceMode Mode);
-
-	// Set microphone volume
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void SetMicrophoneVolume(float Volume);
-
-	// Set master volume
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void SetMasterVolume(float Volume);
-
-	// Get available input devices
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	TArray<FString> GetAvailableInputDevices() const;
-
-	// Get available output devices
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	TArray<FString> GetAvailableOutputDevices() const;
-
-	// Set input device
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void SetInputDevice(const FString& DeviceName);
-
-	// Set output device
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void SetOutputDevice(const FString& DeviceName);
-
-	// --- Voice Zones ---
-
-	// Enter voice zone
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void EnterVoiceZone(const FUWVoiceZone& Zone);
-
-	// Exit voice zone
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void ExitVoiceZone();
-
-	// Get current voice zone
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool GetCurrentVoiceZone(FUWVoiceZone& OutZone) const;
-
-	// Is in voice zone
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	bool IsInVoiceZone() const { return bInVoiceZone; }
-
-	// --- Proximity Update ---
-
-	// Update local player position (call every frame for proximity voice)
-	UFUNCTION(BlueprintCallable, Category = "Voice")
-	void UpdateLocalPosition(FVector Position, FRotator Rotation);
-
-	// --- Events ---
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnVoiceParticipantJoined OnVoiceParticipantJoined;
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnVoiceParticipantLeft OnVoiceParticipantLeft;
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnVoiceParticipantSpeaking OnVoiceParticipantSpeaking;
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnVoiceParticipantStateChanged OnVoiceParticipantStateChanged;
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnIncomingCall OnIncomingCall;
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnCallEnded OnCallEnded;
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnLocalSpeakingChanged OnLocalSpeakingChanged;
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnEnteredVoiceZone OnEnteredVoiceZone;
-
-	UPROPERTY(BlueprintAssignable, Category = "Voice|Events")
-	FOnLeftVoiceZone OnLeftVoiceZone;
+	/** Fired when the active channel changes */
+	UPROPERTY(BlueprintAssignable, Category = "UW Social|VoiceChat|Events")
+	FUWOnVoiceChannelChanged OnVoiceChannelChanged;
 
 protected:
-	// Voice settings
-	UPROPERTY()
-	FUWVoiceSettings VoiceSettings;
+	/** Current voice configuration */
+	FUWVoiceChatConfig VoiceConfig;
 
-	// Current channel
-	UPROPERTY()
-	EUWVoiceChannel CurrentChannel = EUWVoiceChannel::Proximity;
+	/** Channels currently joined */
+	TSet<EUWVoiceChatChannel> JoinedVoiceChannels;
 
-	// Joined channels
-	UPROPERTY()
-	TSet<EUWVoiceChannel> JoinedChannels;
+	/** Known participants indexed by player ID */
+	TMap<FString, FUWVoiceChatParticipant> Participants;
 
-	// Voice participants
-	UPROPERTY()
-	TMap<FString, FUWVoiceParticipant> Participants;
+	/** Whether self is muted */
+	bool bSelfMuted = false;
 
-	// Locally muted players
-	UPROPERTY()
-	TSet<FString> MutedPlayers;
+	/** Whether self is deafened */
+	bool bSelfDeafened = false;
 
-	// Player volume overrides
-	UPROPERTY()
-	TMap<FString, float> PlayerVolumes;
+	/** Whether push-to-talk is currently active */
+	bool bPushToTalkActive = false;
 
-	// Current private call
-	UPROPERTY()
-	FUWPrivateCall CurrentCall;
-
-	// Incoming calls
-	UPROPERTY()
-	TArray<FUWPrivateCall> IncomingCalls;
-
-	// Current voice zone
-	UPROPERTY()
-	FUWVoiceZone CurrentVoiceZone;
-
-	// State
-	bool bIsConnected = false;
-	bool bIsSpeaking = false;
-	bool bIsSelfMuted = false;
-	bool bIsDeafened = false;
-	bool bInVoiceZone = false;
-	float CurrentMicLevel = 0.0f;
-
-	// Local player position
-	FVector LocalPosition;
-	FRotator LocalRotation;
-
-	// Calculate volume for participant based on distance
-	float CalculateProximityVolume(float Distance) const;
-
-	// Update participant volumes based on proximity
-	void UpdateProximityVolumes();
-
-	// Handle incoming participant data
-	void HandleParticipantUpdate(const FUWVoiceParticipant& Participant);
-
-	// Handle participant left
-	void HandleParticipantLeft(const FString& PlayerID);
-
-	// Handle incoming call
-	void HandleIncomingCall(const FUWPrivateCall& Call);
-
-	// Timer for proximity updates
-	FTimerHandle ProximityUpdateTimer;
+	/** Update participant state and fire events */
+	void UpdateParticipantState(const FString& PlayerID, EUWVoiceState NewState);
 };

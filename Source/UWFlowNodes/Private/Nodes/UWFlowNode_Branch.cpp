@@ -5,8 +5,8 @@
 #include "Primitives/UWPrimitive.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_Branch::UUWFlowNode_Branch(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_Branch::UUWFlowNode_Branch()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Utility");

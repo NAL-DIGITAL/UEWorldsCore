@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
-	"Version": 2,
-	"VersionName": "0.3.0",
+	"Version": 3,
+	"VersionName": "0.4.0",
 	"FriendlyName": "UE Worlds Core",
-	"Description": "Core systems for UE Worlds - primitives, subsystems, events, metrics, gameplay objects. Includes bundled third-party plugins.",
+	"Description": "Core systems for UE Worlds - primitives, subsystems, events, metrics, gameplay objects, inventory, quests, social, and character systems.",
 	"Category": "Gameplay",
 	"CreatedBy": "NALWorlds Team",
 	"CreatedByURL": "",
@@ -39,7 +39,51 @@
 	],
 	"Plugins": [
 		{
+			"Name": "GameplayAbilities",
+			"Enabled": true
+		},
+		{
+			"Name": "ALS",
+			"Enabled": true
+		},
+		{
+			"Name": "OnlineSubsystem",
+			"Enabled": true
+		},
+		{
+			"Name": "OnlineSubsystemUtils",
+			"Enabled": true
+		},
+		{
+			"Name": "Flow",
+			"Enabled": true
+		},
+		{
 			"Name": "CommonUI",
+			"Enabled": true
+		},
+		{
+			"Name": "OUUTags",
+			"Enabled": true
+		},
+		{
+			"Name": "OpenUnrealUtilities",
+			"Enabled": true
+		},
+		{
+			"Name": "ProceduralDungeon",
+			"Enabled": true
+		},
+		{
+			"Name": "SignificanceManager",
+			"Enabled": true
+		},
+		{
+			"Name": "ModularGameplay",
+			"Enabled": true
+		},
+		{
+			"Name": "GameFeatures",
 			"Enabled": true
 		}
 	]

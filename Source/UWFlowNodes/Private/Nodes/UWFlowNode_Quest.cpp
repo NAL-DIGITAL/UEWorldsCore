@@ -7,8 +7,8 @@
 
 // ========== Base ==========
 
-UUWFlowNode_QuestBase::UUWFlowNode_QuestBase(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_QuestBase::UUWFlowNode_QuestBase()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Quest");
@@ -55,8 +55,8 @@ FString UUWFlowNode_QuestBase::GetNodeDescription() const
 
 // ========== Accept Quest ==========
 
-UUWFlowNode_AcceptQuest::UUWFlowNode_AcceptQuest(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_AcceptQuest::UUWFlowNode_AcceptQuest()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -95,8 +95,8 @@ void UUWFlowNode_AcceptQuest::ExecuteInput(const FName& PinName)
 
 // ========== Complete Quest ==========
 
-UUWFlowNode_CompleteQuest::UUWFlowNode_CompleteQuest(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_CompleteQuest::UUWFlowNode_CompleteQuest()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -134,8 +134,8 @@ void UUWFlowNode_CompleteQuest::ExecuteInput(const FName& PinName)
 
 // ========== Fail Quest ==========
 
-UUWFlowNode_FailQuest::UUWFlowNode_FailQuest(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_FailQuest::UUWFlowNode_FailQuest()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -173,8 +173,8 @@ void UUWFlowNode_FailQuest::ExecuteInput(const FName& PinName)
 
 // ========== Abandon Quest ==========
 
-UUWFlowNode_AbandonQuest::UUWFlowNode_AbandonQuest(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_AbandonQuest::UUWFlowNode_AbandonQuest()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -212,8 +212,8 @@ void UUWFlowNode_AbandonQuest::ExecuteInput(const FName& PinName)
 
 // ========== Check Quest Status ==========
 
-UUWFlowNode_CheckQuestStatus::UUWFlowNode_CheckQuestStatus(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_CheckQuestStatus::UUWFlowNode_CheckQuestStatus()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -261,8 +261,8 @@ void UUWFlowNode_CheckQuestStatus::ExecuteInput(const FName& PinName)
 
 // ========== Report Objective Progress ==========
 
-UUWFlowNode_ReportObjectiveProgress::UUWFlowNode_ReportObjectiveProgress(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_ReportObjectiveProgress::UUWFlowNode_ReportObjectiveProgress()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = { UFlowNode::DefaultOutputPin };
@@ -291,8 +291,8 @@ FString UUWFlowNode_ReportObjectiveProgress::GetNodeDescription() const
 
 // ========== Complete Objective ==========
 
-UUWFlowNode_CompleteObjective::UUWFlowNode_CompleteObjective(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_CompleteObjective::UUWFlowNode_CompleteObjective()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = { UFlowNode::DefaultOutputPin };

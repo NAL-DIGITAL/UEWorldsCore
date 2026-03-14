@@ -3,8 +3,8 @@
 #include "Nodes/UWFlowNode_Delay.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_Delay::UUWFlowNode_Delay(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_Delay::UUWFlowNode_Delay()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Utility");

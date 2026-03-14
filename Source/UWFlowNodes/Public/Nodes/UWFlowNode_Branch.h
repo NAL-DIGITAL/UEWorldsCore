@@ -13,7 +13,10 @@
 UCLASS(NotBlueprintable, meta = (DisplayName = "Branch (Tag Condition)"))
 class UWFLOWNODES_API UUWFlowNode_Branch : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_Branch();
 
 	/** GameplayTag to check for */
 	UPROPERTY(EditAnywhere, Category = "UW Utility")

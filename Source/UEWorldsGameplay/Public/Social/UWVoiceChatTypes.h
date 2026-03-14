@@ -3,210 +3,106 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UWSocialTypes.h"
 #include "UWVoiceChatTypes.generated.h"
 
-// Voice chat mode
+/** Voice chat channel type */
 UENUM(BlueprintType)
-enum class EUWVoiceMode : uint8
+enum class EUWVoiceChatChannel : uint8
 {
-	PushToTalk,
-	VoiceActivated,
-	AlwaysOn,
-	Muted
+	Proximity  UMETA(DisplayName = "Proximity"),
+	Group      UMETA(DisplayName = "Group"),
+	Team       UMETA(DisplayName = "Team"),
+	World      UMETA(DisplayName = "World"),
+	Custom     UMETA(DisplayName = "Custom")
 };
 
-// Voice channel type
+/** Push-to-talk mode */
 UENUM(BlueprintType)
-enum class EUWVoiceChannel : uint8
+enum class EUWVoiceActivation : uint8
 {
-	Proximity,    // Distance-based falloff
-	World,        // Everyone in world
-	Party,        // Party members only
-	Team,         // Team members only
-	Private       // Direct call
+	PushToTalk UMETA(DisplayName = "Push to Talk"),
+	OpenMic    UMETA(DisplayName = "Open Mic"),
+	Disabled   UMETA(DisplayName = "Disabled")
 };
 
-// Speaker state
+/** State of a voice chat participant */
 UENUM(BlueprintType)
-enum class EUWSpeakerState : uint8
+enum class EUWVoiceState : uint8
 {
-	Silent,
-	Speaking,
-	Muted,
-	Deafened
+	Idle       UMETA(DisplayName = "Idle"),
+	Speaking   UMETA(DisplayName = "Speaking"),
+	Muted      UMETA(DisplayName = "Muted"),
+	Deafened   UMETA(DisplayName = "Deafened")
 };
 
-// Voice chat participant
+/**
+ * Configuration for voice chat.
+ */
 USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWVoiceParticipant
+struct UEWORLDSGAMEPLAY_API FUWVoiceChatConfig
 {
 	GENERATED_BODY()
 
-	// Player ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
+	/** Activation mode */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW VoiceChat")
+	EUWVoiceActivation ActivationMode = EUWVoiceActivation::PushToTalk;
+
+	/** Input volume multiplier (0.0 - 2.0) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW VoiceChat", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float InputVolume = 1.0f;
+
+	/** Output volume multiplier (0.0 - 2.0) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW VoiceChat", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float OutputVolume = 1.0f;
+
+	/** Proximity range for spatial voice (cm) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW VoiceChat", meta = (ClampMin = "0.0"))
+	float ProximityRange = 5000.0f;
+
+	/** Active channel type */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW VoiceChat")
+	EUWVoiceChatChannel ActiveChannel = EUWVoiceChatChannel::Proximity;
+
+	/** Noise gate threshold for open mic (0.0 - 1.0) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW VoiceChat", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float NoiseGateThreshold = 0.01f;
+};
+
+/**
+ * Represents a participant in voice chat.
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSGAMEPLAY_API FUWVoiceChatParticipant
+{
+	GENERATED_BODY()
+
+	/** Player ID of the participant */
+	UPROPERTY(BlueprintReadOnly, Category = "UW VoiceChat")
 	FString PlayerID;
 
-	// Display name
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
+	/** Display name */
+	UPROPERTY(BlueprintReadOnly, Category = "UW VoiceChat")
 	FString DisplayName;
 
-	// Current state
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	EUWSpeakerState State = EUWSpeakerState::Silent;
+	/** Current voice state */
+	UPROPERTY(BlueprintReadOnly, Category = "UW VoiceChat")
+	EUWVoiceState VoiceState = EUWVoiceState::Idle;
 
-	// Voice volume (0-1)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float Volume = 1.0f;
-
-	// Current speaking volume level (for UI indicator)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
+	/** Current speaking volume level (0.0 - 1.0) */
+	UPROPERTY(BlueprintReadOnly, Category = "UW VoiceChat")
 	float SpeakingLevel = 0.0f;
 
-	// Distance from local player (for proximity)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float Distance = 0.0f;
-
-	// Is locally muted by player
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
+	/** Whether locally muted by the local player */
+	UPROPERTY(BlueprintReadOnly, Category = "UW VoiceChat")
 	bool bLocallyMuted = false;
 
-	// Is globally muted (server/moderation)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	bool bGloballyMuted = false;
-
-	// World position for spatialization
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FVector Position;
+	/** Per-player volume override (1.0 = default) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW VoiceChat", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float VolumeOverride = 1.0f;
 };
 
-// Voice zone - area with special voice settings
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWVoiceZone
-{
-	GENERATED_BODY()
+// ========== Delegates ==========
 
-	// Zone ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FString ZoneID;
-
-	// Zone name
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FString ZoneName;
-
-	// Voice channel override
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	EUWVoiceChannel ChannelOverride = EUWVoiceChannel::Proximity;
-
-	// Custom range override (0 = use default)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float RangeOverride = 0.0f;
-
-	// Isolate voice within zone
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	bool bIsolated = false;
-
-	// Echo/reverb settings
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float ReverbAmount = 0.0f;
-};
-
-// Voice chat settings
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWVoiceSettings
-{
-	GENERATED_BODY()
-
-	// Voice mode
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	EUWVoiceMode VoiceMode = EUWVoiceMode::PushToTalk;
-
-	// Input device name (empty = default)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FString InputDevice;
-
-	// Output device name (empty = default)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FString OutputDevice;
-
-	// Microphone volume (0-2, 1 = normal)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float MicrophoneVolume = 1.0f;
-
-	// Master voice volume (0-1)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float MasterVolume = 1.0f;
-
-	// Voice activation threshold (for voice activated mode)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float ActivationThreshold = 0.02f;
-
-	// Proximity range (in cm, max distance to hear)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float ProximityRange = 2000.0f;
-
-	// Proximity falloff start (in cm, distance at which falloff begins)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	float ProximityFalloffStart = 500.0f;
-
-	// Enable 3D spatialization
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	bool bEnable3DAudio = true;
-
-	// Enable noise suppression
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	bool bNoiseSuppression = true;
-
-	// Enable echo cancellation
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	bool bEchoCancellation = true;
-
-	// Enable automatic gain control
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	bool bAutomaticGainControl = true;
-
-	// Who can hear you
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	EUWPrivacySetting WhoCanHear = EUWPrivacySetting::Everyone;
-
-	// Push to talk key
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FKey PushToTalkKey;
-
-	// Mute key
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FKey MuteKey;
-
-	// Deafen key
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FKey DeafenKey;
-};
-
-// Private call
-USTRUCT(BlueprintType)
-struct UEWORLDSGAMEPLAY_API FUWPrivateCall
-{
-	GENERATED_BODY()
-
-	// Call ID
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FString CallID;
-
-	// Other participant
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FUWPlayerProfile OtherParticipant;
-
-	// Is incoming call
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	bool bIsIncoming = false;
-
-	// Call start time
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	FDateTime StartTime;
-
-	// Is call active
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Voice")
-	bool bIsActive = false;
-
-	FUWPrivateCall() : StartTime(FDateTime::Now()) {}
-};
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnVoiceStateChanged, const FString&, PlayerID, EUWVoiceState, NewState);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnVoiceSpeakingLevelChanged, const FString&, PlayerID, float, Level);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnVoiceChannelChanged, EUWVoiceChatChannel, NewChannel);

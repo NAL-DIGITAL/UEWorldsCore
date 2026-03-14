@@ -7,8 +7,8 @@
 
 // ========== Base ==========
 
-UUWFlowNode_InventoryBase::UUWFlowNode_InventoryBase(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_InventoryBase::UUWFlowNode_InventoryBase()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Inventory");
@@ -46,8 +46,8 @@ FString UUWFlowNode_InventoryBase::GetNodeDescription() const
 
 // ========== Add Item ==========
 
-UUWFlowNode_AddItem::UUWFlowNode_AddItem(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_AddItem::UUWFlowNode_AddItem()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -97,8 +97,8 @@ FString UUWFlowNode_AddItem::GetNodeDescription() const
 
 // ========== Remove Item ==========
 
-UUWFlowNode_RemoveItem::UUWFlowNode_RemoveItem(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_RemoveItem::UUWFlowNode_RemoveItem()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -147,8 +147,8 @@ FString UUWFlowNode_RemoveItem::GetNodeDescription() const
 
 // ========== Has Item ==========
 
-UUWFlowNode_HasItem::UUWFlowNode_HasItem(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_HasItem::UUWFlowNode_HasItem()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -197,8 +197,8 @@ FString UUWFlowNode_HasItem::GetNodeDescription() const
 
 // ========== Use Item ==========
 
-UUWFlowNode_UseItem::UUWFlowNode_UseItem(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_UseItem::UUWFlowNode_UseItem()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -247,8 +247,8 @@ FString UUWFlowNode_UseItem::GetNodeDescription() const
 
 // ========== Equip Item ==========
 
-UUWFlowNode_EquipItem::UUWFlowNode_EquipItem(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_EquipItem::UUWFlowNode_EquipItem()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -279,8 +279,8 @@ void UUWFlowNode_EquipItem::ExecuteInput(const FName& PinName)
 
 // ========== Clear Inventory ==========
 
-UUWFlowNode_ClearInventory::UUWFlowNode_ClearInventory(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_ClearInventory::UUWFlowNode_ClearInventory()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {

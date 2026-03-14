@@ -14,7 +14,10 @@ class UUWHUDSubsystem;
 UCLASS(NotBlueprintable, meta = (DisplayName = "Show Notification"))
 class UWFLOWNODES_API UUWFlowNode_Notification : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_Notification();
 
 	/** Message text to display */
 	UPROPERTY(EditAnywhere, Category = "UW World")

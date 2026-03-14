@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
-#include "Score/UWScoreTypes.h"
+#include "GameModes/UWScoreTypes.h"
 #include "UWGameStateBase.generated.h"
 
 class AUWPlayerState;

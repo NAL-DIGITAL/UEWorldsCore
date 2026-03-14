@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Avatar/UWAvatarUGCSubsystem.h"
-#include "Moderation/UWModerationSubsystem.h"
+#include "Social/UWModerationSubsystem.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
 #include "Rendering/SkeletalMeshRenderData.h"
@@ -933,9 +933,6 @@ void UUWAvatarUGCSubsystem::SaveData()
 
 FString UUWAvatarUGCSubsystem::GetLocalPlayerID() const
 {
-	if (UUWModerationSubsystem* ModerationSubsystem = GetGameInstance()->GetSubsystem<UUWModerationSubsystem>())
-	{
-		return ModerationSubsystem->GetLocalTrustData().PlayerID;
-	}
+	// TODO: Implement proper player ID retrieval from auth/session system
 	return TEXT("");
 }

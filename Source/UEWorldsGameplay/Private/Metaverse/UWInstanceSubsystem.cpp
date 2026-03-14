@@ -2,7 +2,7 @@
 
 #include "Metaverse/UWInstanceSubsystem.h"
 #include "Social/UWSocialSubsystem.h"
-#include "Moderation/UWModerationSubsystem.h"
+#include "Social/UWModerationSubsystem.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
@@ -64,11 +64,8 @@ bool UUWInstanceSubsystem::CreateInstance(const FUWInstanceCreateParams& Params)
 	NewInstance.Status = EUWInstanceStatus::Creating;
 	NewInstance.CreatedAt = FDateTime::Now();
 
-	// Set owner
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		NewInstance.Owner = SocialSubsystem->GetLocalProfile();
-	}
+	// Set owner (placeholder — GetLocalProfile not yet available on UWSocialSubsystem)
+	NewInstance.Owner = FUWPlayerProfile();
 
 	// TODO: Send create request to server
 	// For now, simulate success
@@ -124,10 +121,8 @@ bool UUWInstanceSubsystem::JoinInstance(const FString& InstanceID)
 	CurrentInstance = *Instance;
 	CurrentInstance.PlayerCount++;
 
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		CurrentInstance.Players.Add(SocialSubsystem->GetLocalProfile());
-	}
+	// Placeholder — GetLocalProfile not yet available on UWSocialSubsystem
+	CurrentInstance.Players.Add(FUWPlayerProfile());
 
 	OnInstanceJoinResult.Broadcast(EUWInstanceJoinResult::Success, CurrentInstance);
 
@@ -449,7 +444,7 @@ bool UUWInstanceSubsystem::InviteToInstance(const FString& PlayerID, const FStri
 	// Check if blocked
 	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
 	{
-		if (SocialSubsystem->IsPlayerBlocked(PlayerID))
+		if (SocialSubsystem->IsBlocked(PlayerID))
 		{
 			return false;
 		}
@@ -464,10 +459,8 @@ bool UUWInstanceSubsystem::InviteToInstance(const FString& PlayerID, const FStri
 	Invite.SentAt = FDateTime::Now();
 	Invite.ExpiresAt = FDateTime::Now() + FTimespan::FromHours(1);
 
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		Invite.Inviter = SocialSubsystem->GetLocalProfile();
-	}
+	// Placeholder — GetLocalProfile not yet available on UWSocialSubsystem
+	Invite.Inviter = FUWPlayerProfile();
 
 	// TODO: Send to server
 	return true;
@@ -575,10 +568,7 @@ bool UUWInstanceSubsystem::BanPlayerFromInstance(const FString& PlayerID)
 
 FString UUWInstanceSubsystem::GetLocalPlayerID() const
 {
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		return SocialSubsystem->GetLocalProfile().PlayerID;
-	}
+	// Placeholder — GetLocalProfile not yet available on UWSocialSubsystem
 	return FString();
 }
 
@@ -630,7 +620,7 @@ void UUWInstanceSubsystem::HandleIncomingInvite(const FUWInstanceInvite& Invite)
 	// Check if blocked
 	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
 	{
-		if (SocialSubsystem->IsPlayerBlocked(Invite.Inviter.PlayerID))
+		if (SocialSubsystem->IsBlocked(Invite.Inviter.PlayerID))
 		{
 			return;
 		}

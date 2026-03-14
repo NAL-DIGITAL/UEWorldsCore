@@ -14,7 +14,10 @@
 UCLASS(NotBlueprintable, meta = (DisplayName = "Counter"))
 class UWFLOWNODES_API UUWFlowNode_Counter : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_Counter();
 
 	/** Number of triggers required */
 	UPROPERTY(EditAnywhere, Category = "UW Utility", meta = (ClampMin = "1"))

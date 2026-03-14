@@ -1,8 +1,8 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Events/UWEventSubsystem.h"
-#include "Moderation/UWModerationSubsystem.h"
-#include "Moderation/UWTrustTracker.h"
+#include "Social/UWModerationSubsystem.h"
+#include "Social/UWTrustTracker.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Misc/FileHelper.h"
@@ -387,11 +387,7 @@ bool UUWEventSubsystem::JoinEvent(const FString& EventID)
 
 	Participations.Add(EventID, Participation);
 
-	// Record in trust tracker
-	if (UUWTrustTracker* TrustTracker = GetGameInstance()->GetSubsystem<UUWTrustTracker>())
-	{
-		TrustTracker->RecordActivity(EUWTrustActivity::EventParticipation, EventID);
-	}
+	// TODO: integrate trust tracking for event participation
 
 	OnEventJoined.Broadcast(EventID);
 	SaveData();
@@ -815,10 +811,7 @@ bool UUWEventSubsystem::ClaimReward(const FString& EventID, FName RewardID)
 				switch (Reward.Type)
 				{
 				case EUWRewardType::TrustPoints:
-					if (UUWModerationSubsystem* ModerationSubsystem = GetGameInstance()->GetSubsystem<UUWModerationSubsystem>())
-					{
-						ModerationSubsystem->AddTrustPoints(Reward.Amount);
-					}
+					// TODO: integrate trust point rewards via moderation subsystem
 					break;
 
 				case EUWRewardType::Currency:
@@ -1190,9 +1183,6 @@ void UUWEventSubsystem::SaveData()
 
 FString UUWEventSubsystem::GetLocalPlayerID() const
 {
-	if (UUWModerationSubsystem* ModerationSubsystem = GetGameInstance()->GetSubsystem<UUWModerationSubsystem>())
-	{
-		return ModerationSubsystem->GetLocalTrustData().PlayerID;
-	}
+	// TODO: integrate with player identity system
 	return TEXT("");
 }

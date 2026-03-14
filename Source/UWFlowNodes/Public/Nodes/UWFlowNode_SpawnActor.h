@@ -13,7 +13,10 @@
 UCLASS(NotBlueprintable, meta = (DisplayName = "Spawn Actor"))
 class UWFLOWNODES_API UUWFlowNode_SpawnActor : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_SpawnActor();
 
 	/** Actor class to spawn */
 	UPROPERTY(EditAnywhere, Category = "UW World")

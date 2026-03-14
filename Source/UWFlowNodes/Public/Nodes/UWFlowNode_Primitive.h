@@ -16,7 +16,10 @@ class AUWPrimitive;
 UCLASS(Abstract)
 class UWFLOWNODES_API UUWFlowNode_PrimitiveBase : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_PrimitiveBase();
 
 protected:
 	/** Primitive ID to target (if empty, uses tags) */
@@ -44,7 +47,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Activate Primitive"))
 class UWFLOWNODES_API UUWFlowNode_ActivatePrimitive : public UUWFlowNode_PrimitiveBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_ActivatePrimitive();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -56,7 +62,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Deactivate Primitive"))
 class UWFLOWNODES_API UUWFlowNode_DeactivatePrimitive : public UUWFlowNode_PrimitiveBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_DeactivatePrimitive();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -68,7 +77,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Reset Primitive"))
 class UWFLOWNODES_API UUWFlowNode_ResetPrimitive : public UUWFlowNode_PrimitiveBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_ResetPrimitive();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -80,7 +92,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Disable Primitive"))
 class UWFLOWNODES_API UUWFlowNode_DisablePrimitive : public UUWFlowNode_PrimitiveBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_DisablePrimitive();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;
@@ -92,7 +107,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Send Signal"))
 class UWFLOWNODES_API UUWFlowNode_SendSignal : public UUWFlowNode_PrimitiveBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_SendSignal();
 
 protected:
 	/** Signal name to send */
@@ -112,7 +130,10 @@ protected:
 UCLASS(NotBlueprintable, meta = (DisplayName = "Check Primitive State"))
 class UWFLOWNODES_API UUWFlowNode_CheckPrimitiveState : public UUWFlowNode_PrimitiveBase
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_CheckPrimitiveState();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;

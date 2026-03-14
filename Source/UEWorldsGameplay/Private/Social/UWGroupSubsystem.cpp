@@ -1,619 +1,489 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Social/UWGroupSubsystem.h"
-#include "Social/UWSocialSubsystem.h"
-#include "Metaverse/UWInstanceSubsystem.h"
-#include "Engine/World.h"
-#include "TimerManager.h"
+#include "UEWorldsGameplay.h"
+#include "Engine/GameInstance.h"
+
+UUWGroupSubsystem* UUWGroupSubsystem::Get(const UObject* WorldContextObject)
+{
+	if (!WorldContextObject)
+	{
+		return nullptr;
+	}
+
+	const UWorld* World = WorldContextObject->GetWorld();
+	if (!World)
+	{
+		return nullptr;
+	}
+
+	UGameInstance* GI = World->GetGameInstance();
+	if (!GI)
+	{
+		return nullptr;
+	}
+
+	return GI->GetSubsystem<UUWGroupSubsystem>();
+}
 
 void UUWGroupSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-
-	LoadData();
-
-	// Check events every minute
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().SetTimer(
-			EventCheckTimer,
-			this,
-			&UUWGroupSubsystem::CheckEventStartTimes,
-			60.0f,
-			true
-		);
-	}
+	UE_LOG(LogUWSocial, Log, TEXT("UWGroupSubsystem initialized"));
 }
 
 void UUWGroupSubsystem::Deinitialize()
 {
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(EventCheckTimer);
-	}
-
-	SaveData();
+	Groups.Empty();
+	PendingInvites.Empty();
 	Super::Deinitialize();
 }
 
-bool UUWGroupSubsystem::GetGroup(const FString& GroupID, FUWGroupInfo& OutGroup) const
+// ========================================================================
+// Group Lifecycle
+// ========================================================================
+
+FString UUWGroupSubsystem::CreateGroup(const FString& GroupName, EUWGroupType GroupType, int32 MaxMembers)
 {
-	if (const FUWGroupInfo* Group = GroupCache.Find(GroupID))
-	{
-		OutGroup = *Group;
-		return true;
-	}
+	FUWGroup NewGroup;
+	NewGroup.GroupID = GenerateGroupID();
+	NewGroup.GroupName = GroupName;
+	NewGroup.GroupType = GroupType;
+	NewGroup.MaxMembers = FMath::Max(MaxMembers, 2);
+	NewGroup.JoinPolicy = EUWGroupJoinPolicy::Invite;
+	NewGroup.LeaderID = LocalPlayerID;
 
-	// Check my groups
-	for (const FUWGroupInfo& Group : MyGroups)
-	{
-		if (Group.GroupID == GroupID)
-		{
-			OutGroup = Group;
-			return true;
-		}
-	}
+	// Add the creator as leader
+	FUWGroupMember LeaderMember;
+	LeaderMember.Player.PlayerID = LocalPlayerID;
+	LeaderMember.Role = EUWGroupRole::Leader;
+	LeaderMember.JoinedAt = FDateTime::UtcNow();
+	NewGroup.Members.Add(LeaderMember);
 
-	return false;
+	Groups.Add(NewGroup.GroupID, NewGroup);
+
+	UE_LOG(LogUWSocial, Log, TEXT("Created group '%s' (ID: %s, Type: %d)"), *GroupName, *NewGroup.GroupID, static_cast<int32>(GroupType));
+	OnGroupUpdated.Broadcast(NewGroup);
+
+	return NewGroup.GroupID;
 }
 
-TArray<FUWGroupInfo> UUWGroupSubsystem::SearchGroups(const FString& Query, int32 MaxResults) const
+bool UUWGroupSubsystem::DisbandGroup(const FString& GroupID)
 {
-	TArray<FUWGroupInfo> Results;
-
-	// Search cached groups
-	for (const auto& Pair : GroupCache)
+	FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
 	{
-		if (Pair.Value.GroupName.Contains(Query, ESearchCase::IgnoreCase) ||
-			Pair.Value.Description.Contains(Query, ESearchCase::IgnoreCase))
-		{
-			Results.Add(Pair.Value);
-			if (Results.Num() >= MaxResults)
-			{
-				break;
-			}
-		}
-	}
-
-	// TODO: Search server
-
-	return Results;
-}
-
-TArray<FUWGroupInfo> UUWGroupSubsystem::GetFeaturedGroups() const
-{
-	TArray<FUWGroupInfo> Featured;
-
-	for (const auto& Pair : GroupCache)
-	{
-		if (Pair.Value.bIsVerified)
-		{
-			Featured.Add(Pair.Value);
-		}
-	}
-
-	return Featured;
-}
-
-bool UUWGroupSubsystem::CreateGroup(const FString& Name, const FString& Description, EUWGroupType Type)
-{
-	FUWGroupInfo NewGroup;
-	NewGroup.GroupID = FGuid::NewGuid().ToString();
-	NewGroup.GroupName = Name;
-	NewGroup.Description = Description;
-	NewGroup.GroupType = Type;
-	NewGroup.CreatedAt = FDateTime::Now();
-	NewGroup.MemberCount = 1;
-
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		NewGroup.Owner = SocialSubsystem->GetLocalProfile();
-	}
-
-	// Add to my groups as owner
-	MyGroups.Add(NewGroup);
-	MyGroupRoles.Add(NewGroup.GroupID, EUWGroupRole::Owner);
-	GroupCache.Add(NewGroup.GroupID, NewGroup);
-
-	OnGroupJoined.Broadcast(NewGroup);
-	SaveData();
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::JoinGroup(const FString& GroupID)
-{
-	FUWGroupInfo Group;
-	if (!GetGroup(GroupID, Group))
-	{
+		UE_LOG(LogUWSocial, Warning, TEXT("Cannot disband group %s: not found"), *GroupID);
 		return false;
 	}
 
-	if (IsMemberOfGroup(GroupID))
+	if (Group->LeaderID != LocalPlayerID)
 	{
+		UE_LOG(LogUWSocial, Warning, TEXT("Cannot disband group %s: not the leader"), *GroupID);
 		return false;
 	}
 
-	if (Group.GroupType != EUWGroupType::Public)
-	{
-		return false;
-	}
+	Groups.Remove(GroupID);
+	UE_LOG(LogUWSocial, Log, TEXT("Disbanded group %s"), *GroupID);
+	OnGroupDisbanded.Broadcast(GroupID);
 
-	if (Group.MemberCount >= Group.MaxMembers)
-	{
-		return false;
-	}
-
-	// Add to my groups
-	MyGroups.Add(Group);
-	MyGroupRoles.Add(GroupID, EUWGroupRole::Member);
-
-	OnGroupJoined.Broadcast(Group);
-	SaveData();
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::RequestJoinGroup(const FString& GroupID, const FString& Message)
-{
-	FUWGroupInfo Group;
-	if (!GetGroup(GroupID, Group))
-	{
-		return false;
-	}
-
-	if (IsMemberOfGroup(GroupID))
-	{
-		return false;
-	}
-
-	if (Group.GroupType != EUWGroupType::RequestOnly)
-	{
-		return false;
-	}
-
-	// TODO: Send request to server
 	return true;
 }
 
 bool UUWGroupSubsystem::LeaveGroup(const FString& GroupID)
 {
-	if (!IsMemberOfGroup(GroupID))
+	FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
 	{
 		return false;
 	}
 
-	// Can't leave if owner (must transfer or delete)
-	if (GetMyRoleInGroup(GroupID) == EUWGroupRole::Owner)
+	const int32 MemberIndex = Group->Members.IndexOfByPredicate([this](const FUWGroupMember& M)
 	{
-		return false;
-	}
-
-	MyGroups.RemoveAll([&GroupID](const FUWGroupInfo& G) {
-		return G.GroupID == GroupID;
-	});
-	MyGroupRoles.Remove(GroupID);
-
-	OnGroupLeft.Broadcast(GroupID);
-	SaveData();
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::IsMemberOfGroup(const FString& GroupID) const
-{
-	return MyGroupRoles.Contains(GroupID);
-}
-
-EUWGroupRole UUWGroupSubsystem::GetMyRoleInGroup(const FString& GroupID) const
-{
-	if (const EUWGroupRole* Role = MyGroupRoles.Find(GroupID))
-	{
-		return *Role;
-	}
-	return EUWGroupRole::Member;
-}
-
-TArray<FUWGroupMember> UUWGroupSubsystem::GetGroupMembers(const FString& GroupID) const
-{
-	if (const FUWGroupMemberArray* MemberArray = GroupMembersCache.Find(GroupID))
-	{
-		return MemberArray->Members;
-	}
-	return TArray<FUWGroupMember>();
-}
-
-bool UUWGroupSubsystem::InviteToGroup(const FString& GroupID, const FString& PlayerID)
-{
-	EUWGroupRole MyRole = GetMyRoleInGroup(GroupID);
-	if (MyRole < EUWGroupRole::Admin)
-	{
-		return false;
-	}
-
-	// TODO: Send invite to server
-	return true;
-}
-
-bool UUWGroupSubsystem::KickFromGroup(const FString& GroupID, const FString& PlayerID)
-{
-	EUWGroupRole MyRole = GetMyRoleInGroup(GroupID);
-	if (MyRole < EUWGroupRole::Moderator)
-	{
-		return false;
-	}
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::BanFromGroup(const FString& GroupID, const FString& PlayerID)
-{
-	EUWGroupRole MyRole = GetMyRoleInGroup(GroupID);
-	if (MyRole < EUWGroupRole::Moderator)
-	{
-		return false;
-	}
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::SetMemberRole(const FString& GroupID, const FString& PlayerID, EUWGroupRole Role)
-{
-	EUWGroupRole MyRole = GetMyRoleInGroup(GroupID);
-	if (MyRole < EUWGroupRole::Admin)
-	{
-		return false;
-	}
-
-	// Can't set role higher than own
-	if (Role > MyRole)
-	{
-		return false;
-	}
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::AcceptJoinRequest(const FString& GroupID, const FString& RequestID)
-{
-	EUWGroupRole MyRole = GetMyRoleInGroup(GroupID);
-	if (MyRole < EUWGroupRole::Moderator)
-	{
-		return false;
-	}
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::DeclineJoinRequest(const FString& GroupID, const FString& RequestID)
-{
-	EUWGroupRole MyRole = GetMyRoleInGroup(GroupID);
-	if (MyRole < EUWGroupRole::Moderator)
-	{
-		return false;
-	}
-
-	// TODO: Send to server
-	return true;
-}
-
-TArray<FUWGroupJoinRequest> UUWGroupSubsystem::GetPendingJoinRequests(const FString& GroupID) const
-{
-	// TODO: Fetch from server
-	return TArray<FUWGroupJoinRequest>();
-}
-
-bool UUWGroupSubsystem::UpdateGroupInfo(const FUWGroupInfo& GroupInfo)
-{
-	EUWGroupRole MyRole = GetMyRoleInGroup(GroupInfo.GroupID);
-	if (MyRole < EUWGroupRole::Admin)
-	{
-		return false;
-	}
-
-	GroupCache.Add(GroupInfo.GroupID, GroupInfo);
-
-	// Update in my groups
-	for (FUWGroupInfo& Group : MyGroups)
-	{
-		if (Group.GroupID == GroupInfo.GroupID)
-		{
-			Group = GroupInfo;
-			break;
-		}
-	}
-
-	OnGroupUpdated.Broadcast(GroupInfo);
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::DeleteGroup(const FString& GroupID)
-{
-	if (GetMyRoleInGroup(GroupID) != EUWGroupRole::Owner)
-	{
-		return false;
-	}
-
-	MyGroups.RemoveAll([&GroupID](const FUWGroupInfo& G) {
-		return G.GroupID == GroupID;
-	});
-	MyGroupRoles.Remove(GroupID);
-	GroupCache.Remove(GroupID);
-
-	OnGroupLeft.Broadcast(GroupID);
-	SaveData();
-
-	// TODO: Send to server
-	return true;
-}
-
-TArray<FUWEventInfo> UUWGroupSubsystem::GetUpcomingEvents() const
-{
-	TArray<FUWEventInfo> Upcoming;
-	FDateTime Now = FDateTime::Now();
-
-	for (const auto& Pair : EventCache)
-	{
-		if (Pair.Value.StartTime > Now && Pair.Value.Status == EUWEventStatus::Scheduled)
-		{
-			Upcoming.Add(Pair.Value);
-		}
-	}
-
-	// Sort by start time
-	Upcoming.Sort([](const FUWEventInfo& A, const FUWEventInfo& B) {
-		return A.StartTime < B.StartTime;
+		return M.Player.PlayerID == LocalPlayerID;
 	});
 
-	return Upcoming;
+	if (MemberIndex == INDEX_NONE)
+	{
+		return false;
+	}
+
+	Group->Members.RemoveAt(MemberIndex);
+
+	// If leader left and members remain, promote the first officer or first member
+	if (Group->LeaderID == LocalPlayerID && Group->Members.Num() > 0)
+	{
+		// Find an officer first
+		FUWGroupMember* NewLeader = Group->Members.FindByPredicate([](const FUWGroupMember& M)
+		{
+			return M.Role == EUWGroupRole::Officer;
+		});
+
+		if (!NewLeader)
+		{
+			NewLeader = &Group->Members[0];
+		}
+
+		NewLeader->Role = EUWGroupRole::Leader;
+		Group->LeaderID = NewLeader->Player.PlayerID;
+		OnGroupRoleChanged.Broadcast(NewLeader->Player.PlayerID, EUWGroupRole::Leader);
+	}
+
+	OnGroupMemberLeft.Broadcast(LocalPlayerID);
+
+	// Disband if empty
+	if (Group->Members.Num() == 0)
+	{
+		const FString ID = GroupID;
+		Groups.Remove(GroupID);
+		OnGroupDisbanded.Broadcast(ID);
+	}
+	else
+	{
+		OnGroupUpdated.Broadcast(*Group);
+	}
+
+	return true;
 }
 
-TArray<FUWEventInfo> UUWGroupSubsystem::GetGroupEvents(const FString& GroupID) const
-{
-	TArray<FUWEventInfo> GroupEvents;
+// ========================================================================
+// Invites
+// ========================================================================
 
-	for (const auto& Pair : EventCache)
+bool UUWGroupSubsystem::InvitePlayer(const FString& GroupID, const FString& PlayerID)
+{
+	const FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
 	{
-		if (Pair.Value.GroupID == GroupID)
+		return false;
+	}
+
+	if (!HasManagementPermission(GroupID))
+	{
+		UE_LOG(LogUWSocial, Warning, TEXT("Cannot invite to group %s: insufficient permissions"), *GroupID);
+		return false;
+	}
+
+	if (Group->Members.Num() >= Group->MaxMembers)
+	{
+		UE_LOG(LogUWSocial, Warning, TEXT("Cannot invite to group %s: group is full"), *GroupID);
+		return false;
+	}
+
+	// Check if already a member
+	for (const FUWGroupMember& Member : Group->Members)
+	{
+		if (Member.Player.PlayerID == PlayerID)
 		{
-			GroupEvents.Add(Pair.Value);
+			return false;
 		}
 	}
 
-	return GroupEvents;
+	UE_LOG(LogUWSocial, Log, TEXT("Sent group invite to %s for group %s"), *PlayerID, *GroupID);
+	return true;
 }
 
-TArray<FUWEventInfo> UUWGroupSubsystem::GetMyEvents() const
+bool UUWGroupSubsystem::AcceptInvite(const FString& GroupID)
 {
-	TArray<FUWEventInfo> MyEvents;
-
-	for (const FString& EventID : MyEventRSVPs)
+	const int32 InviteIndex = PendingInvites.IndexOfByPredicate([&GroupID](const FUWGroupInvite& Inv)
 	{
-		if (const FUWEventInfo* Event = EventCache.Find(EventID))
-		{
-			MyEvents.Add(*Event);
-		}
+		return Inv.GroupID == GroupID;
+	});
+
+	if (InviteIndex == INDEX_NONE)
+	{
+		return false;
 	}
 
-	return MyEvents;
-}
-
-bool UUWGroupSubsystem::GetEvent(const FString& EventID, FUWEventInfo& OutEvent) const
-{
-	if (const FUWEventInfo* Event = EventCache.Find(EventID))
+	FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
 	{
-		OutEvent = *Event;
-		return true;
+		PendingInvites.RemoveAt(InviteIndex);
+		return false;
 	}
-	return false;
+
+	if (Group->Members.Num() >= Group->MaxMembers)
+	{
+		PendingInvites.RemoveAt(InviteIndex);
+		return false;
+	}
+
+	FUWGroupMember NewMember;
+	NewMember.Player.PlayerID = LocalPlayerID;
+	NewMember.Role = EUWGroupRole::Member;
+	NewMember.JoinedAt = FDateTime::UtcNow();
+	Group->Members.Add(NewMember);
+
+	PendingInvites.RemoveAt(InviteIndex);
+
+	OnGroupMemberJoined.Broadcast(NewMember);
+	OnGroupUpdated.Broadcast(*Group);
+
+	return true;
 }
 
-TArray<FUWEventInfo> UUWGroupSubsystem::SearchEvents(const FString& Query, int32 MaxResults) const
+bool UUWGroupSubsystem::DeclineInvite(const FString& GroupID)
 {
-	TArray<FUWEventInfo> Results;
-
-	for (const auto& Pair : EventCache)
+	const int32 InviteIndex = PendingInvites.IndexOfByPredicate([&GroupID](const FUWGroupInvite& Inv)
 	{
-		if (Pair.Value.EventName.Contains(Query, ESearchCase::IgnoreCase) ||
-			Pair.Value.Description.Contains(Query, ESearchCase::IgnoreCase))
+		return Inv.GroupID == GroupID;
+	});
+
+	if (InviteIndex == INDEX_NONE)
+	{
+		return false;
+	}
+
+	PendingInvites.RemoveAt(InviteIndex);
+	return true;
+}
+
+TArray<FUWGroupInvite> UUWGroupSubsystem::GetPendingInvites() const
+{
+	return PendingInvites;
+}
+
+// ========================================================================
+// Membership Management
+// ========================================================================
+
+bool UUWGroupSubsystem::KickMember(const FString& GroupID, const FString& PlayerID)
+{
+	FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
+	{
+		return false;
+	}
+
+	if (!HasManagementPermission(GroupID))
+	{
+		return false;
+	}
+
+	// Cannot kick the leader
+	if (PlayerID == Group->LeaderID)
+	{
+		return false;
+	}
+
+	const int32 MemberIndex = Group->Members.IndexOfByPredicate([&PlayerID](const FUWGroupMember& M)
+	{
+		return M.Player.PlayerID == PlayerID;
+	});
+
+	if (MemberIndex == INDEX_NONE)
+	{
+		return false;
+	}
+
+	Group->Members.RemoveAt(MemberIndex);
+	OnGroupMemberLeft.Broadcast(PlayerID);
+	OnGroupUpdated.Broadcast(*Group);
+
+	return true;
+}
+
+bool UUWGroupSubsystem::PromoteMember(const FString& GroupID, const FString& PlayerID, EUWGroupRole NewRole)
+{
+	FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
+	{
+		return false;
+	}
+
+	// Only leader can promote
+	if (Group->LeaderID != LocalPlayerID)
+	{
+		return false;
+	}
+
+	FUWGroupMember* Member = Group->Members.FindByPredicate([&PlayerID](const FUWGroupMember& M)
+	{
+		return M.Player.PlayerID == PlayerID;
+	});
+
+	if (!Member)
+	{
+		return false;
+	}
+
+	Member->Role = NewRole;
+	OnGroupRoleChanged.Broadcast(PlayerID, NewRole);
+	OnGroupUpdated.Broadcast(*Group);
+
+	return true;
+}
+
+bool UUWGroupSubsystem::TransferLeadership(const FString& GroupID, const FString& NewLeaderID)
+{
+	FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
+	{
+		return false;
+	}
+
+	if (Group->LeaderID != LocalPlayerID)
+	{
+		return false;
+	}
+
+	// Find the new leader
+	FUWGroupMember* NewLeader = Group->Members.FindByPredicate([&NewLeaderID](const FUWGroupMember& M)
+	{
+		return M.Player.PlayerID == NewLeaderID;
+	});
+
+	if (!NewLeader)
+	{
+		return false;
+	}
+
+	// Demote current leader to officer
+	FUWGroupMember* OldLeader = Group->Members.FindByPredicate([this](const FUWGroupMember& M)
+	{
+		return M.Player.PlayerID == LocalPlayerID;
+	});
+
+	if (OldLeader)
+	{
+		OldLeader->Role = EUWGroupRole::Officer;
+	}
+
+	NewLeader->Role = EUWGroupRole::Leader;
+	Group->LeaderID = NewLeaderID;
+
+	OnGroupRoleChanged.Broadcast(LocalPlayerID, EUWGroupRole::Officer);
+	OnGroupRoleChanged.Broadcast(NewLeaderID, EUWGroupRole::Leader);
+	OnGroupUpdated.Broadcast(*Group);
+
+	return true;
+}
+
+// ========================================================================
+// Queries
+// ========================================================================
+
+bool UUWGroupSubsystem::GetGroup(const FString& GroupID, FUWGroup& OutGroup) const
+{
+	const FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
+	{
+		return false;
+	}
+
+	OutGroup = *Group;
+	return true;
+}
+
+TArray<FUWGroup> UUWGroupSubsystem::GetMyGroups() const
+{
+	TArray<FUWGroup> Result;
+	for (const auto& Pair : Groups)
+	{
+		for (const FUWGroupMember& Member : Pair.Value.Members)
 		{
-			Results.Add(Pair.Value);
-			if (Results.Num() >= MaxResults)
+			if (Member.Player.PlayerID == LocalPlayerID)
 			{
+				Result.Add(Pair.Value);
 				break;
 			}
 		}
 	}
-
-	return Results;
+	return Result;
 }
 
-bool UUWGroupSubsystem::CreateEvent(const FUWEventInfo& EventInfo)
+bool UUWGroupSubsystem::IsInGroup() const
 {
-	FUWEventInfo NewEvent = EventInfo;
-	NewEvent.EventID = FGuid::NewGuid().ToString();
-	NewEvent.Status = EUWEventStatus::Scheduled;
-	NewEvent.AttendeeCount = 1;
-
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		NewEvent.Host = SocialSubsystem->GetLocalProfile();
-	}
-
-	EventCache.Add(NewEvent.EventID, NewEvent);
-	MyEventRSVPs.AddUnique(NewEvent.EventID);
-
-	OnEventCreated.Broadcast(NewEvent);
-	SaveData();
-
-	// TODO: Send to server
-	return true;
+	return GetMyGroups().Num() > 0;
 }
 
-bool UUWGroupSubsystem::UpdateEvent(const FUWEventInfo& EventInfo)
+bool UUWGroupSubsystem::GetCurrentParty(FUWGroup& OutParty) const
 {
-	FUWEventInfo* ExistingEvent = EventCache.Find(EventInfo.EventID);
-	if (!ExistingEvent)
+	for (const auto& Pair : Groups)
 	{
-		return false;
-	}
-
-	// Check if host
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		if (ExistingEvent->Host.PlayerID != SocialSubsystem->GetLocalProfile().PlayerID)
-		{
-			return false;
-		}
-	}
-
-	*ExistingEvent = EventInfo;
-	OnEventUpdated.Broadcast(EventInfo);
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::CancelEvent(const FString& EventID)
-{
-	FUWEventInfo* Event = EventCache.Find(EventID);
-	if (!Event)
-	{
-		return false;
-	}
-
-	// Check if host
-	if (UUWSocialSubsystem* SocialSubsystem = GetGameInstance()->GetSubsystem<UUWSocialSubsystem>())
-	{
-		if (Event->Host.PlayerID != SocialSubsystem->GetLocalProfile().PlayerID)
-		{
-			return false;
-		}
-	}
-
-	Event->Status = EUWEventStatus::Cancelled;
-	OnEventUpdated.Broadcast(*Event);
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::RSVPEvent(const FString& EventID, bool bGoing)
-{
-	FUWEventInfo* Event = EventCache.Find(EventID);
-	if (!Event)
-	{
-		return false;
-	}
-
-	if (bGoing)
-	{
-		if (Event->MaxAttendees > 0 && Event->AttendeeCount >= Event->MaxAttendees)
-		{
-			return false;
-		}
-
-		MyEventRSVPs.AddUnique(EventID);
-		Event->AttendeeCount++;
-	}
-	else
-	{
-		MyEventRSVPs.Remove(EventID);
-		Event->AttendeeCount = FMath::Max(0, Event->AttendeeCount - 1);
-	}
-
-	OnEventRSVP.Broadcast(*Event);
-	SaveData();
-
-	// TODO: Send to server
-	return true;
-}
-
-bool UUWGroupSubsystem::IsGoingToEvent(const FString& EventID) const
-{
-	return MyEventRSVPs.Contains(EventID);
-}
-
-TArray<FUWEventRSVP> UUWGroupSubsystem::GetEventAttendees(const FString& EventID) const
-{
-	if (const FUWEventRSVPArray* RSVPArray = EventAttendeesCache.Find(EventID))
-	{
-		return RSVPArray->RSVPs;
-	}
-	return TArray<FUWEventRSVP>();
-}
-
-bool UUWGroupSubsystem::JoinEventInstance(const FString& EventID)
-{
-	FUWEventInfo Event;
-	if (!GetEvent(EventID, Event))
-	{
-		return false;
-	}
-
-	if (Event.InstanceID.IsEmpty())
-	{
-		return false;
-	}
-
-	if (UUWInstanceSubsystem* InstanceSubsystem = GetGameInstance()->GetSubsystem<UUWInstanceSubsystem>())
-	{
-		return InstanceSubsystem->JoinInstance(Event.InstanceID);
-	}
-
-	return false;
-}
-
-void UUWGroupSubsystem::CheckEventStartTimes()
-{
-	FDateTime Now = FDateTime::Now();
-
-	for (const FString& EventID : MyEventRSVPs)
-	{
-		FUWEventInfo* Event = EventCache.Find(EventID);
-		if (!Event)
+		if (Pair.Value.GroupType != EUWGroupType::Party)
 		{
 			continue;
 		}
 
-		// Notify 15 minutes before
-		FTimespan TimeTillStart = Event->StartTime - Now;
-		if (TimeTillStart.GetTotalMinutes() <= 15 && TimeTillStart.GetTotalMinutes() > 14)
+		for (const FUWGroupMember& Member : Pair.Value.Members)
 		{
-			OnEventStarting.Broadcast(*Event);
-		}
-
-		// Update status if started
-		if (Event->StartTime <= Now && Event->Status == EUWEventStatus::Scheduled)
-		{
-			Event->Status = EUWEventStatus::Live;
-			OnEventUpdated.Broadcast(*Event);
-		}
-
-		// Update status if ended
-		if (Event->EndTime <= Now && Event->Status == EUWEventStatus::Live)
-		{
-			Event->Status = EUWEventStatus::Ended;
-			OnEventUpdated.Broadcast(*Event);
+			if (Member.Player.PlayerID == LocalPlayerID)
+			{
+				OutParty = Pair.Value;
+				return true;
+			}
 		}
 	}
+	return false;
 }
 
-void UUWGroupSubsystem::LoadData()
+int32 UUWGroupSubsystem::GetMemberCount(const FString& GroupID) const
 {
-	// TODO: Load from save game
+	const FUWGroup* Group = Groups.Find(GroupID);
+	return Group ? Group->Members.Num() : 0;
 }
 
-void UUWGroupSubsystem::SaveData()
+// ========================================================================
+// Settings
+// ========================================================================
+
+bool UUWGroupSubsystem::SetGroupJoinPolicy(const FString& GroupID, EUWGroupJoinPolicy Policy)
 {
-	// TODO: Save to save game
+	FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group || !HasManagementPermission(GroupID))
+	{
+		return false;
+	}
+
+	Group->JoinPolicy = Policy;
+	OnGroupUpdated.Broadcast(*Group);
+	return true;
+}
+
+bool UUWGroupSubsystem::SetGroupMaxMembers(const FString& GroupID, int32 NewMax)
+{
+	FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group || !HasManagementPermission(GroupID))
+	{
+		return false;
+	}
+
+	Group->MaxMembers = FMath::Max(NewMax, Group->Members.Num());
+	OnGroupUpdated.Broadcast(*Group);
+	return true;
+}
+
+// ========================================================================
+// Internal
+// ========================================================================
+
+FString UUWGroupSubsystem::GenerateGroupID() const
+{
+	return FGuid::NewGuid().ToString(EGuidFormats::Short);
+}
+
+EUWGroupRole UUWGroupSubsystem::GetLocalPlayerRole(const FString& GroupID) const
+{
+	const FUWGroup* Group = Groups.Find(GroupID);
+	if (!Group)
+	{
+		return EUWGroupRole::Member;
+	}
+
+	for (const FUWGroupMember& Member : Group->Members)
+	{
+		if (Member.Player.PlayerID == LocalPlayerID)
+		{
+			return Member.Role;
+		}
+	}
+
+	return EUWGroupRole::Member;
+}
+
+bool UUWGroupSubsystem::HasManagementPermission(const FString& GroupID) const
+{
+	const EUWGroupRole Role = GetLocalPlayerRole(GroupID);
+	return Role == EUWGroupRole::Leader || Role == EUWGroupRole::Officer;
 }

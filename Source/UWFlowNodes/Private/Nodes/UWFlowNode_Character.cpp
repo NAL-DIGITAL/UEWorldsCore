@@ -7,8 +7,8 @@
 
 // ========== Base ==========
 
-UUWFlowNode_CharacterBase::UUWFlowNode_CharacterBase(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_CharacterBase::UUWFlowNode_CharacterBase()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Character");
@@ -50,8 +50,8 @@ FString UUWFlowNode_CharacterBase::GetNodeDescription() const
 
 // ========== Modify Metric ==========
 
-UUWFlowNode_ModifyMetric::UUWFlowNode_ModifyMetric(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_ModifyMetric::UUWFlowNode_ModifyMetric()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -84,8 +84,8 @@ FString UUWFlowNode_ModifyMetric::GetNodeDescription() const
 
 // ========== Set Metric ==========
 
-UUWFlowNode_SetMetric::UUWFlowNode_SetMetric(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_SetMetric::UUWFlowNode_SetMetric()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -116,8 +116,8 @@ FString UUWFlowNode_SetMetric::GetNodeDescription() const
 
 // ========== Check Metric ==========
 
-UUWFlowNode_CheckMetric::UUWFlowNode_CheckMetric(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_CheckMetric::UUWFlowNode_CheckMetric()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -161,8 +161,8 @@ FString UUWFlowNode_CheckMetric::GetNodeDescription() const
 
 // ========== Apply Modifier ==========
 
-UUWFlowNode_ApplyModifier::UUWFlowNode_ApplyModifier(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_ApplyModifier::UUWFlowNode_ApplyModifier()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -197,8 +197,8 @@ FString UUWFlowNode_ApplyModifier::GetNodeDescription() const
 
 // ========== Remove Modifier ==========
 
-UUWFlowNode_RemoveModifier::UUWFlowNode_RemoveModifier(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_RemoveModifier::UUWFlowNode_RemoveModifier()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -229,8 +229,8 @@ FString UUWFlowNode_RemoveModifier::GetNodeDescription() const
 
 // ========== Kill Character ==========
 
-UUWFlowNode_KillCharacter::UUWFlowNode_KillCharacter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_KillCharacter::UUWFlowNode_KillCharacter()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -261,8 +261,8 @@ void UUWFlowNode_KillCharacter::ExecuteInput(const FName& PinName)
 
 // ========== Respawn Character ==========
 
-UUWFlowNode_RespawnCharacter::UUWFlowNode_RespawnCharacter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_RespawnCharacter::UUWFlowNode_RespawnCharacter()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -293,8 +293,8 @@ void UUWFlowNode_RespawnCharacter::ExecuteInput(const FName& PinName)
 
 // ========== Check Death State ==========
 
-UUWFlowNode_CheckDeathState::UUWFlowNode_CheckDeathState(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_CheckDeathState::UUWFlowNode_CheckDeathState()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {

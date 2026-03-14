@@ -7,8 +7,8 @@
 
 // ========== Base ==========
 
-UUWFlowNode_PrimitiveBase::UUWFlowNode_PrimitiveBase(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_PrimitiveBase::UUWFlowNode_PrimitiveBase()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Primitive");
@@ -78,8 +78,8 @@ FString UUWFlowNode_PrimitiveBase::GetNodeDescription() const
 
 // ========== Activate ==========
 
-UUWFlowNode_ActivatePrimitive::UUWFlowNode_ActivatePrimitive(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_ActivatePrimitive::UUWFlowNode_ActivatePrimitive()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -111,8 +111,8 @@ void UUWFlowNode_ActivatePrimitive::ExecuteInput(const FName& PinName)
 
 // ========== Deactivate ==========
 
-UUWFlowNode_DeactivatePrimitive::UUWFlowNode_DeactivatePrimitive(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_DeactivatePrimitive::UUWFlowNode_DeactivatePrimitive()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -144,8 +144,8 @@ void UUWFlowNode_DeactivatePrimitive::ExecuteInput(const FName& PinName)
 
 // ========== Reset ==========
 
-UUWFlowNode_ResetPrimitive::UUWFlowNode_ResetPrimitive(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_ResetPrimitive::UUWFlowNode_ResetPrimitive()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -177,8 +177,8 @@ void UUWFlowNode_ResetPrimitive::ExecuteInput(const FName& PinName)
 
 // ========== Disable ==========
 
-UUWFlowNode_DisablePrimitive::UUWFlowNode_DisablePrimitive(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_DisablePrimitive::UUWFlowNode_DisablePrimitive()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -210,8 +210,8 @@ void UUWFlowNode_DisablePrimitive::ExecuteInput(const FName& PinName)
 
 // ========== Send Signal ==========
 
-UUWFlowNode_SendSignal::UUWFlowNode_SendSignal(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_SendSignal::UUWFlowNode_SendSignal()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {
@@ -259,8 +259,8 @@ FString UUWFlowNode_SendSignal::GetNodeDescription() const
 
 // ========== Check State ==========
 
-UUWFlowNode_CheckPrimitiveState::UUWFlowNode_CheckPrimitiveState(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_CheckPrimitiveState::UUWFlowNode_CheckPrimitiveState()
+	: Super()
 {
 	InputPins = { UFlowNode::DefaultInputPin };
 	OutputPins = {

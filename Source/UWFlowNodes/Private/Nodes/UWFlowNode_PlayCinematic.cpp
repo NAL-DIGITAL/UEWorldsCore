@@ -8,8 +8,8 @@
 // AUWCinematicTrigger forward-declared in header; we operate via UWPrimitive signals
 // since the class may not be available yet.
 
-UUWFlowNode_PlayCinematic::UUWFlowNode_PlayCinematic(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_PlayCinematic::UUWFlowNode_PlayCinematic()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW World");

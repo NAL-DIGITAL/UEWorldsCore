@@ -21,8 +21,9 @@ public class UWFlowNodes : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"GameplayAbilities", // ApplyEffect node
-			"UWCommonUI"         // Notification node (HUD subsystem)
+			"GameplayAbilities",     // ApplyEffect node
+			"UWCommonUI",            // Notification node (HUD subsystem)
+			"ProceduralDungeon"      // Dungeon generation FlowNode
 		});
 	}
 }

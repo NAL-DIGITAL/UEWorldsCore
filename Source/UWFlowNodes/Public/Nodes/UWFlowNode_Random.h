@@ -13,7 +13,10 @@
 UCLASS(NotBlueprintable, meta = (DisplayName = "Random"))
 class UWFLOWNODES_API UUWFlowNode_Random : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_Random();
 
 	/** Number of outputs to use (1..4) */
 	UPROPERTY(EditAnywhere, Category = "UW Utility", meta = (ClampMin = "1", ClampMax = "4"))

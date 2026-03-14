@@ -5,8 +5,8 @@
 #include "Engine/World.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_Notification::UUWFlowNode_Notification(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_Notification::UUWFlowNode_Notification()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW World");

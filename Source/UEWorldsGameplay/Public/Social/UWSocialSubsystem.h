@@ -4,21 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
-#include "UWSocialTypes.h"
+#include "Social/UWSocialTypes.h"
 #include "UWSocialSubsystem.generated.h"
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFriendRequestReceived, const FUWFriendRequest&, Request);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFriendAdded, const FUWFriendData&, Friend);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWFriendRemoved, const FString&, PlayerID);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFriendStatusChanged, const FUWFriendData&, Friend);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerBlocked, const FUWBlockedPlayer&, BlockedPlayer);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerUnblocked, const FString&, PlayerID);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWInviteReceived, const FUWInvite&, Invite);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPartyUpdated, const FUWPartyData&, Party);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPartyLeft);
-
 /**
- * Social subsystem - manages friends, blocks, party, and invites
+ * UWSocialSubsystem - Core social system managing friends, blocking, muting,
+ * online presence, and social notifications.
  */
 UCLASS()
 class UEWORLDSGAMEPLAY_API UUWSocialSubsystem : public UGameInstanceSubsystem
@@ -26,281 +17,166 @@ class UEWORLDSGAMEPLAY_API UUWSocialSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	/** Get subsystem from world context */
+	UFUNCTION(BlueprintPure, Category = "UW Social", meta = (WorldContext = "WorldContextObject"))
+	static UUWSocialSubsystem* Get(const UObject* WorldContextObject);
+
+	// USubsystem interface
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	// --- Profile ---
+	// ========== Friend Management ==========
 
-	// Get local player profile
-	UFUNCTION(BlueprintCallable, Category = "Social|Profile")
-	FUWPlayerProfile GetLocalProfile() const { return LocalProfile; }
+	/** Send a friend request to a player */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Friends")
+	bool SendFriendRequest(const FString& PlayerID);
 
-	// Set local player profile
-	UFUNCTION(BlueprintCallable, Category = "Social|Profile")
-	void SetLocalProfile(const FUWPlayerProfile& Profile);
+	/** Accept an incoming friend request */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Friends")
+	bool AcceptFriendRequest(const FString& PlayerID);
 
-	// Update online status
-	UFUNCTION(BlueprintCallable, Category = "Social|Profile")
-	void SetOnlineStatus(EUWOnlineStatus Status);
+	/** Decline an incoming friend request */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Friends")
+	bool DeclineFriendRequest(const FString& PlayerID);
 
-	// Update current world
-	UFUNCTION(BlueprintCallable, Category = "Social|Profile")
-	void SetCurrentWorld(const FString& WorldID, const FString& WorldName);
-
-	// Get player profile by ID (async - returns cached if available)
-	UFUNCTION(BlueprintCallable, Category = "Social|Profile")
-	bool GetPlayerProfile(const FString& PlayerID, FUWPlayerProfile& OutProfile) const;
-
-	// --- Friends ---
-
-	// Get all friends
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	TArray<FUWFriendData> GetFriends() const { return Friends; }
-
-	// Get online friends
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	TArray<FUWFriendData> GetOnlineFriends() const;
-
-	// Get friends in specific world
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	TArray<FUWFriendData> GetFriendsInWorld(const FString& WorldID) const;
-
-	// Get best friends
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	TArray<FUWFriendData> GetBestFriends() const;
-
-	// Get favorite friends
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	TArray<FUWFriendData> GetFavoriteFriends() const;
-
-	// Check if player is friend
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool IsFriend(const FString& PlayerID) const;
-
-	// Check if player is best friend
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool IsBestFriend(const FString& PlayerID) const;
-
-	// Get relationship with player
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	EUWRelationshipType GetRelationship(const FString& PlayerID) const;
-
-	// Send friend request
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool SendFriendRequest(const FString& PlayerID, const FString& Message = TEXT(""));
-
-	// Get pending friend requests (incoming)
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	TArray<FUWFriendRequest> GetIncomingFriendRequests() const { return IncomingRequests; }
-
-	// Get sent friend requests (outgoing)
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	TArray<FUWFriendRequest> GetOutgoingFriendRequests() const { return OutgoingRequests; }
-
-	// Accept friend request
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool AcceptFriendRequest(const FString& RequestID);
-
-	// Decline friend request
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool DeclineFriendRequest(const FString& RequestID);
-
-	// Cancel outgoing friend request
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool CancelFriendRequest(const FString& RequestID);
-
-	// Remove friend
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
+	/** Remove a friend */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Friends")
 	bool RemoveFriend(const FString& PlayerID);
 
-	// Set friend as best friend
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool SetBestFriend(const FString& PlayerID, bool bBestFriend);
+	/** Get all friends */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Friends")
+	TArray<FUWSocialPlayer> GetFriendsList() const;
 
-	// Set friend as favorite
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool SetFriendFavorite(const FString& PlayerID, bool bFavorite);
+	/** Get online friends only */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Friends")
+	TArray<FUWSocialPlayer> GetOnlineFriends() const;
 
-	// Set friend nickname
-	UFUNCTION(BlueprintCallable, Category = "Social|Friends")
-	bool SetFriendNickname(const FString& PlayerID, const FString& Nickname);
+	/** Get pending friend requests (incoming) */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Friends")
+	TArray<FUWSocialPlayer> GetPendingFriendRequests() const;
 
-	// --- Blocking ---
+	/** Check if a player is a friend */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Friends")
+	bool IsFriend(const FString& PlayerID) const;
 
-	// Get blocked players
-	UFUNCTION(BlueprintCallable, Category = "Social|Block")
-	TArray<FUWBlockedPlayer> GetBlockedPlayers() const { return BlockedPlayers; }
+	// ========== Block / Mute ==========
 
-	// Check if player is blocked
-	UFUNCTION(BlueprintCallable, Category = "Social|Block")
-	bool IsPlayerBlocked(const FString& PlayerID) const;
+	/** Block a player */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Block")
+	bool BlockPlayer(const FString& PlayerID);
 
-	// Block player
-	UFUNCTION(BlueprintCallable, Category = "Social|Block")
-	bool BlockPlayer(const FString& PlayerID, const FString& Reason = TEXT(""));
-
-	// Unblock player
-	UFUNCTION(BlueprintCallable, Category = "Social|Block")
+	/** Unblock a player */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Block")
 	bool UnblockPlayer(const FString& PlayerID);
 
-	// --- Privacy ---
+	/** Mute a player (voice/text) */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Block")
+	bool MutePlayer(const FString& PlayerID);
 
-	// Get privacy settings
-	UFUNCTION(BlueprintCallable, Category = "Social|Privacy")
-	FUWPrivacySettings GetPrivacySettings() const { return PrivacySettings; }
+	/** Unmute a player */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Block")
+	bool UnmutePlayer(const FString& PlayerID);
 
-	// Set privacy settings
-	UFUNCTION(BlueprintCallable, Category = "Social|Privacy")
-	void SetPrivacySettings(const FUWPrivacySettings& Settings);
+	/** Check if a player is blocked */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Block")
+	bool IsBlocked(const FString& PlayerID) const;
 
-	// Check if action is allowed for player based on privacy
-	UFUNCTION(BlueprintCallable, Category = "Social|Privacy")
-	bool IsActionAllowed(const FString& PlayerID, EUWPrivacySetting Setting) const;
+	/** Check if a player is muted */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Block")
+	bool IsMuted(const FString& PlayerID) const;
 
-	// --- Party ---
+	/** Get all blocked players */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Block")
+	TArray<FUWSocialPlayer> GetBlockedPlayers() const;
 
-	// Get current party
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	FUWPartyData GetParty() const { return CurrentParty; }
+	// ========== Presence ==========
 
-	// Is in party
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	bool IsInParty() const { return !CurrentParty.PartyID.IsEmpty(); }
+	/** Set the local player's online status */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Presence")
+	void SetOnlineStatus(EUWOnlineStatus Status);
 
-	// Is party leader
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	bool IsPartyLeader() const;
+	/** Set the local player's status message */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Presence")
+	void SetStatusMessage(const FString& Message);
 
-	// Create party
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	bool CreateParty(int32 MaxSize = 8, bool bPublic = false);
+	/** Get the relationship with a player */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Query")
+	EUWSocialRelationship GetRelationship(const FString& PlayerID) const;
 
-	// Leave party
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	bool LeaveParty();
+	/** Look up a player by ID */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Query")
+	bool GetPlayerInfo(const FString& PlayerID, FUWSocialPlayer& OutPlayer) const;
 
-	// Invite to party
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	bool InviteToParty(const FString& PlayerID);
+	// ========== Notifications ==========
 
-	// Kick from party (leader only)
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	bool KickFromParty(const FString& PlayerID);
+	/** Get all unread notifications */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Notifications")
+	TArray<FUWSocialNotification> GetUnreadNotifications() const;
 
-	// Transfer party leadership
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	bool TransferPartyLeadership(const FString& PlayerID);
+	/** Mark a notification as read */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Notifications")
+	void MarkNotificationRead(const FString& NotificationID);
 
-	// Set party public/private
-	UFUNCTION(BlueprintCallable, Category = "Social|Party")
-	bool SetPartyPublic(bool bPublic);
+	/** Clear all notifications */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Notifications")
+	void ClearAllNotifications();
 
-	// --- Invites ---
+	// ========== Privacy ==========
 
-	// Get pending invites
-	UFUNCTION(BlueprintCallable, Category = "Social|Invites")
-	TArray<FUWInvite> GetPendingInvites() const { return PendingInvites; }
+	/** Set default privacy level */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Privacy")
+	void SetPrivacyLevel(EUWPrivacyLevel Level);
 
-	// Send invite
-	UFUNCTION(BlueprintCallable, Category = "Social|Invites")
-	bool SendInvite(const FString& PlayerID, EUWInviteType Type, const FString& TargetID, const FString& Message = TEXT(""));
+	/** Get current privacy level */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Privacy")
+	EUWPrivacyLevel GetPrivacyLevel() const;
 
-	// Accept invite
-	UFUNCTION(BlueprintCallable, Category = "Social|Invites")
-	bool AcceptInvite(const FString& InviteID);
+	// ========== Events ==========
 
-	// Decline invite
-	UFUNCTION(BlueprintCallable, Category = "Social|Invites")
-	bool DeclineInvite(const FString& InviteID);
+	/** Fired when a friend request is received */
+	UPROPERTY(BlueprintAssignable, Category = "UW Social|Events")
+	FUWOnFriendRequestReceived OnFriendRequestReceived;
 
-	// --- Events ---
+	/** Fired when a friend is added */
+	UPROPERTY(BlueprintAssignable, Category = "UW Social|Events")
+	FUWOnFriendAdded OnFriendAdded;
 
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnFriendRequestReceived OnFriendRequestReceived;
+	/** Fired when a friend is removed */
+	UPROPERTY(BlueprintAssignable, Category = "UW Social|Events")
+	FUWOnFriendRemoved OnFriendRemoved;
 
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnFriendAdded OnFriendAdded;
+	/** Fired when a relationship changes */
+	UPROPERTY(BlueprintAssignable, Category = "UW Social|Events")
+	FUWOnRelationshipChanged OnRelationshipChanged;
 
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FUWFriendRemoved OnFriendRemoved;
-
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnFriendStatusChanged OnFriendStatusChanged;
-
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnPlayerBlocked OnPlayerBlocked;
-
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnPlayerUnblocked OnPlayerUnblocked;
-
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FUWInviteReceived OnInviteReceived;
-
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnPartyUpdated OnPartyUpdated;
-
-	UPROPERTY(BlueprintAssignable, Category = "Social|Events")
-	FOnPartyLeft OnPartyLeft;
+	/** Fired when a player's status changes */
+	UPROPERTY(BlueprintAssignable, Category = "UW Social|Events")
+	FUWOnPlayerStatusChanged OnPlayerStatusChanged;
 
 protected:
-	// Local player profile
+	/** All known players indexed by ID */
 	UPROPERTY()
-	FUWPlayerProfile LocalProfile;
+	TMap<FString, FUWSocialPlayer> KnownPlayers;
 
-	// Friends list
+	/** Notifications */
 	UPROPERTY()
-	TArray<FUWFriendData> Friends;
+	TArray<FUWSocialNotification> Notifications;
 
-	// Incoming friend requests
-	UPROPERTY()
-	TArray<FUWFriendRequest> IncomingRequests;
+	/** Local player's current online status */
+	EUWOnlineStatus LocalStatus = EUWOnlineStatus::Online;
 
-	// Outgoing friend requests
-	UPROPERTY()
-	TArray<FUWFriendRequest> OutgoingRequests;
+	/** Local player's status message */
+	FString LocalStatusMessage;
 
-	// Blocked players
-	UPROPERTY()
-	TArray<FUWBlockedPlayer> BlockedPlayers;
+	/** Current privacy level */
+	EUWPrivacyLevel CurrentPrivacyLevel = EUWPrivacyLevel::Public;
 
-	// Privacy settings
-	UPROPERTY()
-	FUWPrivacySettings PrivacySettings;
+	/** Update a player's relationship and fire events */
+	void SetRelationship(const FString& PlayerID, EUWSocialRelationship NewRelationship);
 
-	// Current party
-	UPROPERTY()
-	FUWPartyData CurrentParty;
+	/** Add a notification */
+	void AddNotification(const FUWSocialPlayer& FromPlayer, const FText& Message);
 
-	// Pending invites
-	UPROPERTY()
-	TArray<FUWInvite> PendingInvites;
-
-	// Cached player profiles
-	UPROPERTY()
-	TMap<FString, FUWPlayerProfile> ProfileCache;
-
-	// Find friend by ID
-	FUWFriendData* FindFriend(const FString& PlayerID);
-	const FUWFriendData* FindFriend(const FString& PlayerID) const;
-
-	// Internal add friend
-	void AddFriend(const FUWFriendData& FriendData);
-
-	// Handle incoming friend request (from server)
-	void HandleIncomingFriendRequest(const FUWFriendRequest& Request);
-
-	// Handle friend status update (from server)
-	void HandleFriendStatusUpdate(const FString& PlayerID, EUWOnlineStatus Status, const FString& WorldID, const FString& WorldName);
-
-	// Handle incoming invite (from server)
-	void HandleIncomingInvite(const FUWInvite& Invite);
-
-	// Handle party update (from server)
-	void HandlePartyUpdate(const FUWPartyData& Party);
-
-	// Clean up expired invites
-	void CleanupExpiredInvites();
-
-	// Timer handle for periodic cleanup
-	FTimerHandle CleanupTimerHandle;
+	/** Generate a unique notification ID */
+	FString GenerateNotificationID() const;
 };

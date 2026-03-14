@@ -7,8 +7,8 @@
 #include "AbilitySystemInterface.h"
 #include "UWFlowNodes.h"
 
-UUWFlowNode_ApplyEffect::UUWFlowNode_ApplyEffect(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_ApplyEffect::UUWFlowNode_ApplyEffect()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Zone");

@@ -14,7 +14,10 @@ class UUWMatchFlowSubsystem;
 UCLASS(NotBlueprintable, meta = (DisplayName = "Start Match"))
 class UWFLOWNODES_API UUWFlowNode_StartMatch : public UFlowNode
 {
-	GENERATED_UCLASS_BODY()
+	GENERATED_BODY()
+
+public:
+	UUWFlowNode_StartMatch();
 
 protected:
 	virtual void ExecuteInput(const FName& PinName) override;

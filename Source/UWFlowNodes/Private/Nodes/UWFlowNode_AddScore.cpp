@@ -9,8 +9,8 @@
 // Forward-declared subsystem — include when available
 // #include "Teams/UWTeamSubsystem.h"
 
-UUWFlowNode_AddScore::UUWFlowNode_AddScore(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UUWFlowNode_AddScore::UUWFlowNode_AddScore()
+	: Super()
 {
 #if WITH_EDITOR
 	Category = TEXT("UW Match");
