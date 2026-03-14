@@ -3,7 +3,11 @@
 #include "Events/UWEventSubsystem.h"
 #include "Social/UWModerationSubsystem.h"
 #include "Social/UWTrustTracker.h"
+#include "Economy/UWEconomySubsystem.h"
 #include "Engine/World.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "TimerManager.h"
 #include "Misc/FileHelper.h"
 #include "HAL/PlatformFileManager.h"
@@ -387,7 +391,23 @@ bool UUWEventSubsystem::JoinEvent(const FString& EventID)
 
 	Participations.Add(EventID, Participation);
 
-	// TODO: integrate trust tracking for event participation
+	// Record event participation as positive trust signal
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UWorld* World = GI->GetWorld())
+		{
+			if (APlayerController* PC = World->GetFirstPlayerController())
+			{
+				if (APawn* Pawn = PC->GetPawn())
+				{
+					if (UUWTrustTracker* TrustTracker = Pawn->FindComponentByClass<UUWTrustTracker>())
+					{
+						TrustTracker->ModifyTrustScore(1.0f, FString::Printf(TEXT("Joined event: %s"), *EventID));
+					}
+				}
+			}
+		}
+	}
 
 	OnEventJoined.Broadcast(EventID);
 	SaveData();
@@ -811,12 +831,37 @@ bool UUWEventSubsystem::ClaimReward(const FString& EventID, FName RewardID)
 				switch (Reward.Type)
 				{
 				case EUWRewardType::TrustPoints:
-					// TODO: integrate trust point rewards via moderation subsystem
+				{
+					if (const UGameInstance* GI = GetGameInstance())
+					{
+						if (const UWorld* World = GI->GetWorld())
+						{
+							if (APlayerController* PC = World->GetFirstPlayerController())
+							{
+								if (APawn* Pawn = PC->GetPawn())
+								{
+									if (UUWTrustTracker* TrustTracker = Pawn->FindComponentByClass<UUWTrustTracker>())
+									{
+										TrustTracker->ModifyTrustScore(static_cast<float>(Reward.Amount), FString::Printf(TEXT("Event reward: %s"), *EventID));
+									}
+								}
+							}
+						}
+					}
 					break;
+				}
 
 				case EUWRewardType::Currency:
-					// TODO: Add to economy subsystem
+				{
+					if (UGameInstance* GI = GetGameInstance())
+					{
+						if (UUWEconomySubsystem* EconomySubsystem = GI->GetSubsystem<UUWEconomySubsystem>())
+						{
+							EconomySubsystem->AddCurrency(FName("Coins"), static_cast<int64>(Reward.Amount), EUWTransactionType::Reward);
+						}
+					}
 					break;
+				}
 
 				default:
 					// Other rewards would be handled by respective systems
@@ -894,12 +939,26 @@ TArray<FUWEventLeaderboardEntry> UUWEventSubsystem::GetLeaderboard(const FString
 
 int32 UUWEventSubsystem::GetPlayerRank(const FString& EventID) const
 {
-	// In a real implementation, this would be calculated server-side
-	if (Participations.Contains(EventID))
+	if (!Participations.Contains(EventID))
 	{
-		return 1; // Placeholder
+		return 0; // Not participating
 	}
-	return 0;
+
+	const FUWEventParticipation& MyParticipation = Participations[EventID];
+	int32 MyScore = MyParticipation.TotalPoints;
+
+	// Compute rank by counting leaderboard entries that outscore us
+	TArray<FUWEventLeaderboardEntry> Leaderboard = GetLeaderboard(EventID, 0, 1000);
+	int32 Rank = 1;
+	for (const FUWEventLeaderboardEntry& Entry : Leaderboard)
+	{
+		if (Entry.PlayerID != MyParticipation.PlayerID && Entry.Score > MyScore)
+		{
+			Rank++;
+		}
+	}
+
+	return Rank;
 }
 
 bool UUWEventSubsystem::CreateCommunityEvent(const FUWEventDefinition& EventDef, FString& OutEventID)
@@ -1183,6 +1242,27 @@ void UUWEventSubsystem::SaveData()
 
 FString UUWEventSubsystem::GetLocalPlayerID() const
 {
-	// TODO: integrate with player identity system
-	return TEXT("");
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UWorld* World = GI->GetWorld())
+		{
+			if (const ULocalPlayer* LP = World->GetFirstLocalPlayerFromController())
+			{
+				FUniqueNetIdRepl NetId = LP->GetPreferredUniqueNetId();
+				if (NetId.IsValid())
+				{
+					return NetId->ToString();
+				}
+			}
+			// Fallback: use player controller's PlayerState
+			if (APlayerController* PC = World->GetFirstPlayerController())
+			{
+				if (APlayerState* PS = PC->GetPlayerState<APlayerState>())
+				{
+					return FString::FromInt(PS->GetPlayerId());
+				}
+			}
+		}
+	}
+	return TEXT("local_player");
 }

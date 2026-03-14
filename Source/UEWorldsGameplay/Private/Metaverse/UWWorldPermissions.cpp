@@ -2,8 +2,8 @@
 
 #include "Metaverse/UWWorldPermissions.h"
 #include "Social/UWModerationSubsystem.h"
-// TODO: Economy integration should use event/interface, not direct dependency
-// #include "Economy/UWEconomySubsystem.h"
+#include "Social/UWTrustTracker.h"
+#include "Economy/UWEconomySubsystem.h"
 #include "Social/UWSocialSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
@@ -608,33 +608,75 @@ FUWPlayerWorldPermissions& UUWWorldPermissions::GetOrCreatePlayerPermissions(con
 
 bool UUWWorldPermissions::MeetsTrustRequirement(const FString& PlayerID, FName RequiredRank) const
 {
-	UGameInstance* GI = GetWorld()->GetGameInstance();
-	if (!GI)
+	// Map RequiredRank FName to EUWTrustLevel
+	EUWTrustLevel RequiredLevel = EUWTrustLevel::New;
+	FString RankStr = RequiredRank.ToString();
+	if (RankStr.Contains(TEXT("Veteran")))
 	{
-		return false;
+		RequiredLevel = EUWTrustLevel::Veteran;
+	}
+	else if (RankStr.Contains(TEXT("Trusted")))
+	{
+		RequiredLevel = EUWTrustLevel::Trusted;
+	}
+	else if (RankStr.Contains(TEXT("Regular")))
+	{
+		RequiredLevel = EUWTrustLevel::Regular;
+	}
+	else if (RankStr.Contains(TEXT("New")))
+	{
+		RequiredLevel = EUWTrustLevel::New;
+	}
+	else if (RankStr.Contains(TEXT("Untrusted")))
+	{
+		RequiredLevel = EUWTrustLevel::Untrusted;
 	}
 
-	// TODO: integrate trust rank checking via UWTrustTracker (EUWTrustLevel)
-	// For now, allow all trust ranks
-	return true;
+	// Find the player's pawn and check their TrustTracker
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+	{
+		if (APawn* Pawn = PC->GetPawn())
+		{
+			if (UUWTrustTracker* TrustTracker = Pawn->FindComponentByClass<UUWTrustTracker>())
+			{
+				return TrustTracker->HasMinimumTrust(RequiredLevel);
+			}
+		}
+	}
+
+	// If we can't find the trust tracker, deny access for safety
+	return false;
 }
 
 bool UUWWorldPermissions::HasRequiredGamePass(const FString& PlayerID, const TArray<FString>& GamePasses) const
 {
-	UGameInstance* GI = GetWorld()->GetGameInstance();
+	if (GamePasses.Num() == 0)
+	{
+		return true; // No passes required
+	}
+
+	UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
 	if (!GI)
 	{
 		return false;
 	}
 
-	// TODO: check game passes via economy interface/event system (not direct GF dependency)
-	// For now, deny access if game passes are required
-	if (GamePasses.Num() > 0)
+	UUWEconomySubsystem* EconomySubsystem = GI->GetSubsystem<UUWEconomySubsystem>();
+	if (!EconomySubsystem)
 	{
 		return false;
 	}
 
-	return false;
+	// Check if the player has ALL required game passes
+	for (const FString& PassID : GamePasses)
+	{
+		if (!EconomySubsystem->HasGamePass(PassID))
+		{
+			return false;
+		}
+	}
+
+	return true;
 }
 
 FString UUWWorldPermissions::GetLocalPlayerID() const

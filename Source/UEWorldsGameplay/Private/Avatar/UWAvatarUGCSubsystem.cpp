@@ -2,8 +2,11 @@
 
 #include "Avatar/UWAvatarUGCSubsystem.h"
 #include "Social/UWModerationSubsystem.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Misc/FileHelper.h"
 #include "HAL/PlatformFileManager.h"
@@ -933,6 +936,27 @@ void UUWAvatarUGCSubsystem::SaveData()
 
 FString UUWAvatarUGCSubsystem::GetLocalPlayerID() const
 {
-	// TODO: Implement proper player ID retrieval from auth/session system
-	return TEXT("");
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UWorld* World = GI->GetWorld())
+		{
+			if (const ULocalPlayer* LP = World->GetFirstLocalPlayerFromController())
+			{
+				FUniqueNetIdRepl NetId = LP->GetPreferredUniqueNetId();
+				if (NetId.IsValid())
+				{
+					return NetId->ToString();
+				}
+			}
+			// Fallback: use player controller's PlayerState
+			if (APlayerController* PC = World->GetFirstPlayerController())
+			{
+				if (APlayerState* PS = PC->GetPlayerState<APlayerState>())
+				{
+					return FString::FromInt(PS->GetPlayerId());
+				}
+			}
+		}
+	}
+	return TEXT("local_player");
 }
