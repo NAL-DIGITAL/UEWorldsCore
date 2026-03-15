@@ -15,8 +15,9 @@ public class UWFlowNodes : ModuleRules
 			"Engine",
 			"GameplayTags",
 			"Flow",           // FlowGraph plugin
-			"UEWorldsCore",   // Core primitives
-			"UEWorldsGameplay" // Character, Inventory, Quest
+			"UEWorldsCore",    // Core primitives, subsystem
+			"UWCharacter",     // UWCharacter (FlowNode_Character)
+			"UWGameplay"       // MatchFlowSubsystem (FlowNode_EndMatch)
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

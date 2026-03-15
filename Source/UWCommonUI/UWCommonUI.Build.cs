@@ -23,11 +23,10 @@ public class UWCommonUI : ModuleRules
 
 			// UEWorldsCore modules
 			"UEWorldsCore",
-			"UEWorldsGameplay"
+			"UWCharacter",      // Character types, UWCharacter class
+			"UWInventory",      // Inventory widget
+			"UWProgression"     // Quest widget
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[]
-		{
-		});
 	}
 }

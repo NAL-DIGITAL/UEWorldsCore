@@ -14,20 +14,13 @@ public class UEWorldsCore : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"GameplayTags",
-			"NetCore",
-			"Json",
-			"JsonUtilities",
-			"OUURuntime",           // Open Unreal Utilities: frame scheduler, containers, entitlements
-			"SignificanceManager"   // UE built-in: LOD/tick significance
+			"NetCore"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Slate",
-			"SlateCore",
-			"HTTPServer",
-			"Sockets",
-			"Networking"
+			"SlateCore"
 		});
 	}
 }
