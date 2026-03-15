@@ -1,0 +1,31 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+using UnrealBuildTool;
+
+public class UWSocial : ModuleRules
+{
+	public UWSocial(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+
+		PublicDependencyModuleNames.AddRange(new string[]
+		{
+			"Core",
+			"CoreUObject",
+			"Engine",
+			"GameplayTags",
+			"UEWorldsCore",
+			"UWCharacter"
+		});
+
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"CoreOnline",
+			"OnlineSubsystem",
+			"OnlineSubsystemUtils",
+			"UMG",
+			"Slate",
+			"SlateCore"
+		});
+	}
+}
