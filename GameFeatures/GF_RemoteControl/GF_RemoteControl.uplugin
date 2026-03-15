@@ -1,0 +1,21 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "GF_RemoteControl",
+	"Description": "Remote control for testing: player control, spectator, game state queries. Dev-only, never ship.",
+	"Category": "Testing",
+	"CreatedBy": "NAL",
+	"BuiltInInitialFeatureState": "Registered",
+	"ExplicitlyLoaded": true,
+	"Modules": [
+		{
+			"Name": "GFRemoteControl",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{ "Name": "UEWorldsCore", "Enabled": true }
+	]
+}
