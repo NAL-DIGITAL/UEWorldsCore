@@ -689,6 +689,9 @@ void UUWWeaponComponent::ApplyDamageToHitActor(AActor* HitActor, float DamageAmo
 			GetOwner(),
 			nullptr);
 	}
+
+	// Broadcast damage-dealt event for AI, scoring, and other systems
+	const_cast<UUWWeaponComponent*>(this)->OnDamageDealt.Broadcast(HitActor, DamageAmount, DmgType, GetOwner());
 }
 
 void UUWWeaponComponent::InitializeWeaponState(UUWWeaponData* WeaponData)

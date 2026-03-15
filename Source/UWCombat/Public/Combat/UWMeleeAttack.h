@@ -10,6 +10,7 @@
 // ========== Delegates ==========
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWOnMeleeHit, AActor*, HitActor, const FHitResult&, HitResult, int32, ComboIndex);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FUWOnMeleeDamageDealt, AActor*, DamagedActor, float, DamageAmount, const FGameplayTag&, DamageType, AActor*, Instigator);
 
 /**
  * UWMeleeAttack - Melee combat component for melee-focused characters.
@@ -82,6 +83,10 @@ public:
 	/** Broadcast each time a melee swing hits an actor */
 	UPROPERTY(BlueprintAssignable, Category = "UW Combat|Events")
 	FUWOnMeleeHit OnMeleeHit;
+
+	/** Broadcast when melee damage is successfully applied to an actor */
+	UPROPERTY(BlueprintAssignable, Category = "UW Combat|Events")
+	FUWOnMeleeDamageDealt OnDamageDealt;
 
 	/** Blueprint override for melee hit logic */
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Combat|Events", meta = (DisplayName = "On Melee Hit"))

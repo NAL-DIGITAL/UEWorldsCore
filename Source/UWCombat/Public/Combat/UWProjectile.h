@@ -16,6 +16,7 @@ class UNiagaraSystem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnProjectileHit, AUWProjectile*, Projectile, const FHitResult&, HitResult);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnProjectileExplode, AUWProjectile*, Projectile);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FUWOnProjectileDamageDealt, AActor*, DamagedActor, float, DamageAmount, const FGameplayTag&, DamageType, AActor*, Instigator);
 
 /**
  * UWProjectile - Base projectile actor for projectile-type weapons.
@@ -105,6 +106,10 @@ public:
 	/** Broadcast when the projectile explodes */
 	UPROPERTY(BlueprintAssignable, Category = "UW Combat|Events")
 	FUWOnProjectileExplode OnProjectileExplode;
+
+	/** Broadcast when projectile damage is applied to an actor */
+	UPROPERTY(BlueprintAssignable, Category = "UW Combat|Events")
+	FUWOnProjectileDamageDealt OnDamageDealt;
 
 	/** Blueprint override for impact logic */
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Combat|Events", meta = (DisplayName = "On Impact"))

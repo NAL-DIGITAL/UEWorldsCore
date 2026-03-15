@@ -1,0 +1,156 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#include "AI/UWCombatAIBridge.h"
+#include "AI/UWAIPerceptionComponent.h"
+#include "AI/UWAIMemoryComponent.h"
+#include "AI/UWAISubsystem.h"
+#include "AI/UWRpaiStateAdapter.h"
+#include "AI/UWAITypes.h"
+#include "Components/UWAggroComponent.h"
+#include "Character/UWCharacter.h"
+#include "UWAI.h"
+
+UUWCombatAIBridge::UUWCombatAIBridge()
+{
+	PrimaryComponentTick.bCanEverTick = false;
+}
+
+void UUWCombatAIBridge::BeginPlay()
+{
+	Super::BeginPlay();
+
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+
+	// Default damage stimulus tag
+	if (!DamageStimulusTag.IsValid())
+	{
+		DamageStimulusTag = FGameplayTag::RequestGameplayTag(TEXT("UW.AI.Stimulus.Damage"), false);
+	}
+
+	// Cache sibling components
+	AggroComp = Owner->FindComponentByClass<UUWAggroComponent>();
+	PerceptionComp = Owner->FindComponentByClass<UUWAIPerceptionComponent>();
+	MemoryComp = Owner->FindComponentByClass<UUWAIMemoryComponent>();
+	StateAdapter = Owner->FindComponentByClass<UUWRpaiStateAdapter>();
+
+	BindToDamageEvents();
+
+	UE_LOG(LogUWAI, Log, TEXT("UWCombatAIBridge [%s]: Initialized (Aggro=%s, Perception=%s, Memory=%s)"),
+		*Owner->GetName(),
+		AggroComp ? TEXT("yes") : TEXT("no"),
+		PerceptionComp ? TEXT("yes") : TEXT("no"),
+		MemoryComp ? TEXT("yes") : TEXT("no"));
+}
+
+void UUWCombatAIBridge::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UnbindFromDamageEvents();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UUWCombatAIBridge::BindToDamageEvents()
+{
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+
+	// Bind to the generic UE OnTakeAnyDamage — this captures all damage sources
+	// including weapon, melee, projectile, and environmental damage
+	Owner->OnTakeAnyDamage.AddDynamic(this, &UUWCombatAIBridge::OnOwnerTakeAnyDamage);
+}
+
+void UUWCombatAIBridge::UnbindFromDamageEvents()
+{
+	AActor* Owner = GetOwner();
+	if (Owner)
+	{
+		Owner->OnTakeAnyDamage.RemoveDynamic(this, &UUWCombatAIBridge::OnOwnerTakeAnyDamage);
+	}
+}
+
+void UUWCombatAIBridge::OnOwnerTakeAnyDamage(AActor* DamagedActor, float DamageAmount,
+	const UDamageType* InDamageType, AController* InstigatedBy, AActor* DamageCauser)
+{
+	// Determine attacker — prefer the instigator's pawn, fall back to damage causer
+	AActor* Attacker = nullptr;
+	if (InstigatedBy)
+	{
+		Attacker = InstigatedBy->GetPawn();
+	}
+	if (!Attacker)
+	{
+		Attacker = DamageCauser;
+	}
+
+	HandleDamage(Attacker, DamageAmount);
+}
+
+void UUWCombatAIBridge::NotifyDamageReceived(AActor* Attacker, float DamageAmount, const FGameplayTag& DamageType)
+{
+	HandleDamage(Attacker, DamageAmount);
+}
+
+void UUWCombatAIBridge::HandleDamage(AActor* Attacker, float DamageAmount)
+{
+	if (DamageAmount <= 0.0f)
+	{
+		return;
+	}
+
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+
+	// 1. Add threat to aggro table
+	if (AggroComp && Attacker)
+	{
+		AggroComp->AddThreat(Attacker, DamageAmount * ThreatPerDamage);
+	}
+
+	// 2. Create perception stimulus for the attacker
+	if (PerceptionComp && Attacker)
+	{
+		FUWAIStimulus Stimulus;
+		Stimulus.StimulusType = DamageStimulusTag;
+		Stimulus.Source = TWeakObjectPtr<AActor>(Attacker);
+		Stimulus.Location = Attacker->GetActorLocation();
+		Stimulus.Strength = FMath::Clamp(DamageAmount / 100.0f, 0.2f, 1.0f);
+		Stimulus.Timestamp = GetWorld()->GetTimeSeconds();
+
+		PerceptionComp->ReceiveStimulus(Stimulus);
+	}
+
+	// 3. Store attacker in memory
+	if (MemoryComp && Attacker)
+	{
+		FGameplayTag AttackerTag = FGameplayTag::RequestGameplayTag(TEXT("UW.AI.Memory.Attacker"), false);
+		if (AttackerTag.IsValid())
+		{
+			MemoryComp->Remember(Attacker, AttackerTag, Attacker->GetActorLocation(), DamageAmount, 60.0f);
+		}
+	}
+
+	// 4. Broadcast combat stimulus to nearby NPCs
+	if (DamageStimulusTag.IsValid() && DamageStimulusRange > 0.0f)
+	{
+		if (UUWAISubsystem* AISub = GetWorld()->GetSubsystem<UUWAISubsystem>())
+		{
+			AISub->BroadcastStimulus(
+				Owner->GetActorLocation(),
+				DamageStimulusRange,
+				DamageStimulusTag,
+				Attacker);
+		}
+	}
+
+	UE_LOG(LogUWAI, Verbose, TEXT("UWCombatAIBridge [%s]: Took %.1f damage from %s"),
+		*Owner->GetName(), DamageAmount, Attacker ? *Attacker->GetName() : TEXT("unknown"));
+}

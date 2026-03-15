@@ -22,7 +22,8 @@ public class UWAI : ModuleRules
 		{
 			"AIModule",
 			"NavigationSystem",
-			"ReasonablePlanningAI"   // GOAP planner, composer, brain component
+			"ReasonablePlanningAI",  // GOAP planner, composer, brain component
+			"UWCombat"               // Combat-AI bridge (damage events, aggro)
 		});
 	}
 }

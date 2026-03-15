@@ -185,6 +185,7 @@ void UUWMeleeAttack::PerformSwing()
 		}
 
 		// Broadcast events
+		OnDamageDealt.Broadcast(HitActor, FinalDamage, DamageType, Owner);
 		OnMeleeHit.Broadcast(HitActor, Hit, CurrentComboIndex);
 		K2_OnMeleeHit(HitActor, Hit);
 	}

@@ -18,6 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWOnReloadEnd);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnWeaponSwitched, EUWWeaponSlot, NewSlot);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnAmmoChanged, int32, CurrentAmmo, int32, ReserveAmmo);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnHit, const FHitResult&, HitResult);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FUWOnDamageDealt, AActor*, DamagedActor, float, DamageAmount, const FGameplayTag&, DamageType, AActor*, Instigator);
 
 /**
  * UWWeaponComponent - Gives an actor ranged and melee weapon capabilities.
@@ -109,6 +110,10 @@ public:
 	/** Broadcast when a hitscan or melee attack hits something */
 	UPROPERTY(BlueprintAssignable, Category = "UW Combat|Events")
 	FUWOnHit OnHitTarget;
+
+	/** Broadcast when damage is successfully applied to an actor */
+	UPROPERTY(BlueprintAssignable, Category = "UW Combat|Events")
+	FUWOnDamageDealt OnDamageDealt;
 
 	// ========== Blueprint Implementable Events ==========
 

@@ -141,6 +141,10 @@ void AUWProjectile::ApplyDirectDamage(AActor* HitActor, const FHitResult& HitRes
 			this,
 			nullptr);
 	}
+
+	// Broadcast damage event for AI and scoring systems
+	AActor* InstigatorActor = InstigatorController ? static_cast<AActor*>(InstigatorController->GetPawn()) : GetInstigator();
+	OnDamageDealt.Broadcast(HitActor, Damage, DamageType, InstigatorActor);
 }
 
 void AUWProjectile::Explode()
