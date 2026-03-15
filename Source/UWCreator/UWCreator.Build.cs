@@ -17,7 +17,8 @@ public class UWCreator : ModuleRules
 			"Json",
 			"JsonUtilities",
 			"HTTPServer",
-			"UEWorldsCore"
+			"UEWorldsCore",
+			"UWTaxonomy"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

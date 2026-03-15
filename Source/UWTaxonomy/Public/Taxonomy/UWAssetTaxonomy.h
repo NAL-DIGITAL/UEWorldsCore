@@ -14,7 +14,7 @@
  * Loaded from DataTables + INI config + runtime registration.
  */
 UCLASS()
-class UEWORLDSCORE_API UUWAssetTaxonomy : public UGameInstanceSubsystem
+class UWTAXONOMY_API UUWAssetTaxonomy : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 

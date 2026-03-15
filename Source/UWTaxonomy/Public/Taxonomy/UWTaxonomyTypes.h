@@ -13,7 +13,7 @@
  * Inherits FTableRowBase so rules can be loaded from DataTables.
  */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWTaxonomyRule : public FTableRowBase
+struct UWTAXONOMY_API FUWTaxonomyRule : public FTableRowBase
 {
 	GENERATED_BODY()
 
@@ -48,7 +48,7 @@ struct UEWORLDSCORE_API FUWTaxonomyRule : public FTableRowBase
 
 /** Result of classifying a mesh */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWClassificationResult
+struct UWTAXONOMY_API FUWClassificationResult
 {
 	GENERATED_BODY()
 
@@ -80,7 +80,7 @@ struct UEWORLDSCORE_API FUWClassificationResult
 
 /** Tag-to-property mapping: when a tag is present, apply these property defaults */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWTagPropertyMapping
+struct UWTAXONOMY_API FUWTagPropertyMapping
 {
 	GENERATED_BODY()
 

@@ -13,7 +13,7 @@ class UUWCreatorSubsystem;
 
 /** Result of auto-wrapping a mesh */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWWrapResult
+struct UWTAXONOMY_API FUWWrapResult
 {
 	GENERATED_BODY()
 
@@ -49,7 +49,7 @@ struct UEWORLDSCORE_API FUWWrapResult
  * for undo/redo support.
  */
 UCLASS(BlueprintType)
-class UEWORLDSCORE_API UUWAutoWrapper : public UObject
+class UWTAXONOMY_API UUWAutoWrapper : public UObject
 {
 	GENERATED_BODY()
 

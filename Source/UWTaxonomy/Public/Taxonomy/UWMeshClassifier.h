@@ -23,7 +23,7 @@ class UUWAssetTaxonomy;
  * 6. Wrapper class resolution from final tag set
  */
 UCLASS(BlueprintType)
-class UEWORLDSCORE_API UUWMeshClassifier : public UObject
+class UWTAXONOMY_API UUWMeshClassifier : public UObject
 {
 	GENERATED_BODY()
 
