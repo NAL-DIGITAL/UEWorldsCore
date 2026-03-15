@@ -77,11 +77,6 @@
 			"LoadingPhase": "Default"
 		},
 		{
-			"Name": "UEWorldsGameplay",
-			"Type": "Runtime",
-			"LoadingPhase": "Default"
-		},
-		{
 			"Name": "UWFlowNodes",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
