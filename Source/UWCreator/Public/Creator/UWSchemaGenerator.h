@@ -13,7 +13,7 @@
  * The output is a machine-readable schema the AI agent consumes.
  */
 UCLASS()
-class UEWORLDSCORE_API UUWSchemaGenerator : public UBlueprintFunctionLibrary
+class UWCREATOR_API UUWSchemaGenerator : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

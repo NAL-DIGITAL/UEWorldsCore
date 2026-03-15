@@ -140,6 +140,22 @@ void UUWEditorHttpServer::StartServer(int32 Port)
 		EHttpServerRequestVerbs::VERB_GET,
 		FHttpRequestHandler::CreateUObject(this, &UUWEditorHttpServer::HandleGetTaxonomyMappings));
 
+	// Register built-in paths for conflict detection
+	RegisteredPaths.Add(TEXT("/api/schema"));
+	RegisteredPaths.Add(TEXT("/api/catalog"));
+	RegisteredPaths.Add(TEXT("/api/world"));
+	RegisteredPaths.Add(TEXT("/api/actors"));
+	RegisteredPaths.Add(TEXT("/api/actors/*"));
+	RegisteredPaths.Add(TEXT("/api/connect"));
+	RegisteredPaths.Add(TEXT("/api/undo"));
+	RegisteredPaths.Add(TEXT("/api/redo"));
+	RegisteredPaths.Add(TEXT("/api/history"));
+	RegisteredPaths.Add(TEXT("/api/batch"));
+	RegisteredPaths.Add(TEXT("/api/taxonomy/classify"));
+	RegisteredPaths.Add(TEXT("/api/taxonomy/wrap"));
+	RegisteredPaths.Add(TEXT("/api/taxonomy/rules"));
+	RegisteredPaths.Add(TEXT("/api/taxonomy/mappings"));
+
 	HttpServerModule.StartAllListeners();
 
 	// Bind world change callback to invalidate cache
@@ -159,6 +175,20 @@ void UUWEditorHttpServer::StopServer()
 	{
 		return;
 	}
+
+	// Clean up provider routes before stopping
+	for (auto& Pair : ProviderRegistrations)
+	{
+		for (const FHttpRouteHandle& Handle : Pair.Value.Handles)
+		{
+			if (Handle.IsValid())
+			{
+				HttpRouter->UnbindRoute(Handle);
+			}
+		}
+	}
+	ProviderRegistrations.Empty();
+	RegisteredPaths.Empty();
 
 	FHttpServerModule::Get().StopAllListeners();
 	HttpRouter.Reset();
@@ -1401,4 +1431,88 @@ bool UUWEditorHttpServer::HandleGetTaxonomyMappings(const FHttpServerRequest& Re
 
 	SendJsonResponse(OnComplete, 200, OutputString);
 	return true;
+}
+
+// ============================================================================
+// Route Provider Registration
+// ============================================================================
+
+bool UUWEditorHttpServer::RegisterRouteProvider(IUWHttpRouteProvider* Provider)
+{
+	if (!Provider || !HttpRouter.IsValid())
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWEditorHttpServer: Cannot register provider - server not running or null provider"));
+		return false;
+	}
+
+	TArray<IUWHttpRouteProvider::FRouteDefinition> Routes = Provider->GetRouteDefinitions();
+
+	// Check for conflicts first
+	for (const auto& Route : Routes)
+	{
+		if (RegisteredPaths.Contains(Route.Path))
+		{
+			UE_LOG(LogTemp, Error, TEXT("UWEditorHttpServer: Route conflict - '%s' already registered"), *Route.Path);
+			return false;
+		}
+	}
+
+	// Bind all routes — atomic: rollback on any failure
+	FProviderRegistration Registration;
+	for (const auto& Route : Routes)
+	{
+		FHttpRouteHandle Handle = HttpRouter->BindRoute(FHttpPath(Route.Path), Route.Verbs, Route.Handler);
+		if (Handle.IsValid())
+		{
+			Registration.Handles.Add(Handle);
+			Registration.Paths.Add(Route.Path);
+			RegisteredPaths.Add(Route.Path);
+			UE_LOG(LogTemp, Log, TEXT("UWEditorHttpServer: Registered route '%s'"), *Route.Path);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("UWEditorHttpServer: Failed to bind route '%s', rolling back provider"), *Route.Path);
+			// Rollback already-bound routes
+			for (const FHttpRouteHandle& BoundHandle : Registration.Handles)
+			{
+				if (BoundHandle.IsValid())
+				{
+					HttpRouter->UnbindRoute(BoundHandle);
+				}
+			}
+			for (const FString& BoundPath : Registration.Paths)
+			{
+				RegisteredPaths.Remove(BoundPath);
+			}
+			return false;
+		}
+	}
+
+	ProviderRegistrations.Add(Provider, MoveTemp(Registration));
+	return true;
+}
+
+void UUWEditorHttpServer::UnregisterRouteProvider(IUWHttpRouteProvider* Provider)
+{
+	if (!Provider || !HttpRouter.IsValid())
+	{
+		return;
+	}
+
+	if (FProviderRegistration* Reg = ProviderRegistrations.Find(Provider))
+	{
+		for (const FHttpRouteHandle& Handle : Reg->Handles)
+		{
+			if (Handle.IsValid())
+			{
+				HttpRouter->UnbindRoute(Handle);
+			}
+		}
+		for (const FString& Path : Reg->Paths)
+		{
+			RegisteredPaths.Remove(Path);
+		}
+		ProviderRegistrations.Remove(Provider);
+		UE_LOG(LogTemp, Log, TEXT("UWEditorHttpServer: Unregistered route provider"));
+	}
 }

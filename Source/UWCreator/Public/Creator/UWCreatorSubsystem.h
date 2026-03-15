@@ -18,7 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWWorldChangedDelegate, const FStri
  * Uses UUWSubsystem for primitive registration (do not duplicate tracking).
  */
 UCLASS()
-class UEWORLDSCORE_API UUWCreatorSubsystem : public UWorldSubsystem
+class UWCREATOR_API UUWCreatorSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

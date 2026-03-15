@@ -10,6 +10,7 @@
 #include "HttpResultCallback.h"
 #include "HttpServerResponse.h"
 #include "Creator/UWWorldFormat.h"
+#include "Creator/IUWHttpRouteProvider.h"
 #include "UWEditorHttpServer.generated.h"
 
 class UUWCreatorSubsystem;
@@ -42,7 +43,7 @@ class FJsonObject;
  *   GET  /api/taxonomy/mappings    - List tag-to-property mappings
  */
 UCLASS()
-class UEWORLDSCORE_API UUWEditorHttpServer : public UGameInstanceSubsystem
+class UWCREATOR_API UUWEditorHttpServer : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 
@@ -62,6 +63,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "UW Creator|Server")
 	int32 GetPort() const { return ServerPort; }
+
+	/** Register an external route provider. Returns false if any route path conflicts. */
+	bool RegisterRouteProvider(IUWHttpRouteProvider* Provider);
+
+	/** Unregister a provider and unbind all its routes. */
+	void UnregisterRouteProvider(IUWHttpRouteProvider* Provider);
 
 private:
 	bool bIsRunning = false;
@@ -120,4 +127,15 @@ private:
 	static FUWPropertyValue JsonToPropertyValue(const TSharedPtr<FJsonObject>& PropObj);
 
 	UUWCreatorSubsystem* GetCreator() const;
+
+	/** Registered path strings for conflict detection. */
+	TSet<FString> RegisteredPaths;
+
+	/** Map provider → {route handles, registered paths} for cleanup. */
+	struct FProviderRegistration
+	{
+		TArray<FHttpRouteHandle> Handles;
+		TArray<FString> Paths;
+	};
+	TMap<IUWHttpRouteProvider*, FProviderRegistration> ProviderRegistrations;
 };

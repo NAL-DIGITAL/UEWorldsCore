@@ -15,7 +15,7 @@ class UWorld;
  * Static utility class — no state.
  */
 UCLASS()
-class UEWORLDSCORE_API UUWWorldSerializer : public UBlueprintFunctionLibrary
+class UWCREATOR_API UUWWorldSerializer : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

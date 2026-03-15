@@ -15,7 +15,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWCommandExecutedDelegate, UUWCreat
  * Max history depth is configurable to limit memory usage.
  */
 UCLASS(BlueprintType)
-class UEWORLDSCORE_API UUWCommandHistory : public UObject
+class UWCREATOR_API UUWCommandHistory : public UObject
 {
 	GENERATED_BODY()
 

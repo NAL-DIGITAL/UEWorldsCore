@@ -10,7 +10,7 @@
  * Base class for all creator commands. Supports execute/undo.
  */
 UCLASS(Abstract, BlueprintType)
-class UEWORLDSCORE_API UUWCreatorCommand : public UObject
+class UWCREATOR_API UUWCreatorCommand : public UObject
 {
 	GENERATED_BODY()
 
@@ -25,7 +25,7 @@ public:
 
 /** Spawn an actor from a record */
 UCLASS()
-class UEWORLDSCORE_API UUWSpawnActorCommand : public UUWCreatorCommand
+class UWCREATOR_API UUWSpawnActorCommand : public UUWCreatorCommand
 {
 	GENERATED_BODY()
 
@@ -43,7 +43,7 @@ private:
 
 /** Delete an actor */
 UCLASS()
-class UEWORLDSCORE_API UUWDeleteActorCommand : public UUWCreatorCommand
+class UWCREATOR_API UUWDeleteActorCommand : public UUWCreatorCommand
 {
 	GENERATED_BODY()
 
@@ -62,7 +62,7 @@ private:
 
 /** Transform an actor */
 UCLASS()
-class UEWORLDSCORE_API UUWTransformActorCommand : public UUWCreatorCommand
+class UWCREATOR_API UUWTransformActorCommand : public UUWCreatorCommand
 {
 	GENERATED_BODY()
 
@@ -91,7 +91,7 @@ private:
 
 /** Set a property value on an actor */
 UCLASS()
-class UEWORLDSCORE_API UUWSetPropertyCommand : public UUWCreatorCommand
+class UWCREATOR_API UUWSetPropertyCommand : public UUWCreatorCommand
 {
 	GENERATED_BODY()
 
@@ -116,7 +116,7 @@ private:
 
 /** Connect two primitives */
 UCLASS()
-class UEWORLDSCORE_API UUWConnectPrimitivesCommand : public UUWCreatorCommand
+class UWCREATOR_API UUWConnectPrimitivesCommand : public UUWCreatorCommand
 {
 	GENERATED_BODY()
 
@@ -134,7 +134,7 @@ public:
 
 /** Batch command — wraps multiple commands as one undo unit */
 UCLASS()
-class UEWORLDSCORE_API UUWBatchCommand : public UUWCreatorCommand
+class UWCREATOR_API UUWBatchCommand : public UUWCreatorCommand
 {
 	GENERATED_BODY()
 

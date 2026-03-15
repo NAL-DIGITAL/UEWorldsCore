@@ -8,7 +8,7 @@
 
 /** Variant property value for JSON serialization */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWPropertyValue
+struct UWCREATOR_API FUWPropertyValue
 {
 	GENERATED_BODY()
 
@@ -40,7 +40,7 @@ struct UEWORLDSCORE_API FUWPropertyValue
 
 /** Single component record within an actor */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWComponentRecord
+struct UWCREATOR_API FUWComponentRecord
 {
 	GENERATED_BODY()
 
@@ -56,7 +56,7 @@ struct UEWORLDSCORE_API FUWComponentRecord
 
 /** Single actor record in the world document */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWActorRecord
+struct UWCREATOR_API FUWActorRecord
 {
 	GENERATED_BODY()
 
@@ -105,7 +105,7 @@ struct UEWORLDSCORE_API FUWActorRecord
 
 /** Connection between two primitives */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWConnectionRecord
+struct UWCREATOR_API FUWConnectionRecord
 {
 	GENERATED_BODY()
 
@@ -121,7 +121,7 @@ struct UEWORLDSCORE_API FUWConnectionRecord
 
 /** World-level metadata */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWWorldMetadata
+struct UWCREATOR_API FUWWorldMetadata
 {
 	GENERATED_BODY()
 
@@ -158,7 +158,7 @@ struct UEWORLDSCORE_API FUWWorldMetadata
 
 /** Complete world document — the root serialization unit */
 USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWWorldDocument
+struct UWCREATOR_API FUWWorldDocument
 {
 	GENERATED_BODY()
 
