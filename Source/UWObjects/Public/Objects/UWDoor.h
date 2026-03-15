@@ -37,7 +37,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWDoorStateChangedDelegate, AUWDoo
  * Can be locked, require keys, or triggered by zones/events.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWDoor : public AUWPrimitive
+class UWOBJECTS_API AUWDoor : public AUWPrimitive
 {
 	GENERATED_BODY()
 

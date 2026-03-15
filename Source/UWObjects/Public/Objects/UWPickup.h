@@ -31,7 +31,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWPickupCollectedDelegate, AUWPi
  * Can respawn, stack, and modify metrics when collected.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWPickup : public AUWPrimitive
+class UWOBJECTS_API AUWPickup : public AUWPrimitive
 {
 	GENERATED_BODY()
 

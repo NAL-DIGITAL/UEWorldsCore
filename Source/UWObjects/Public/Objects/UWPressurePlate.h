@@ -17,7 +17,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWPressurePlateDelegate, AUWPressur
  * activation/deactivation delays, and actor class filtering.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWPressurePlate : public AUWPrimitive
+class UWOBJECTS_API AUWPressurePlate : public AUWPrimitive
 {
 	GENERATED_BODY()
 

@@ -62,7 +62,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWPlatformPassengerChangedDelegate,
  * Carries passengers (players, objects) along with it.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWPlatform : public AUWPrimitive
+class UWOBJECTS_API AUWPlatform : public AUWPrimitive
 {
 	GENERATED_BODY()
 

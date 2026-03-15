@@ -30,7 +30,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWLogicGateOutputDelegate, AUWLogi
  * Supports AND, OR, NOT, XOR, NAND, NOR gate types.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWLogicGate : public AUWPrimitive
+class UWOBJECTS_API AUWLogicGate : public AUWPrimitive
 {
 	GENERATED_BODY()
 

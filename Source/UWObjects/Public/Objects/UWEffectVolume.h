@@ -17,7 +17,7 @@ class UAbilitySystemComponent;
  * Handles tag-based filtering and tracks active effect handles for clean removal on exit.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWEffectVolume : public AUWZone
+class UWOBJECTS_API AUWEffectVolume : public AUWZone
 {
 	GENERATED_BODY()
 

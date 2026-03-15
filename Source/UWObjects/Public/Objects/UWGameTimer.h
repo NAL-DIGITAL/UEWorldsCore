@@ -25,7 +25,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWGameTimerDelegate, AUWGameTimer*,
  * Responds to incoming signals and fires signals on timer events.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWGameTimer : public AUWPrimitive
+class UWOBJECTS_API AUWGameTimer : public AUWPrimitive
 {
 	GENERATED_BODY()
 

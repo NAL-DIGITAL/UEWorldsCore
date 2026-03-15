@@ -52,7 +52,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWWaveDelegate, AUWSpawner*, Spawn
  * Supports various spawn modes, pools, random selection, and waves.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWSpawner : public AUWPrimitive
+class UWOBJECTS_API AUWSpawner : public AUWPrimitive
 {
 	GENERATED_BODY()
 

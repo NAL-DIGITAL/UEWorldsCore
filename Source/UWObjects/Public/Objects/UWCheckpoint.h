@@ -17,7 +17,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWCheckpointReachedDelegate, AUW
  * and notifies the game mode when a player reaches it.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWCheckpoint : public AUWPrimitive
+class UWOBJECTS_API AUWCheckpoint : public AUWPrimitive
 {
 	GENERATED_BODY()
 

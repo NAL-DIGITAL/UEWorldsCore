@@ -29,7 +29,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWSwitchDelegate, AUWSwitch*, Swit
  * Implements IUWInteractable for player interaction.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWSwitch : public AUWPrimitive, public IUWInteractable
+class UWOBJECTS_API AUWSwitch : public AUWPrimitive, public IUWInteractable
 {
 	GENERATED_BODY()
 

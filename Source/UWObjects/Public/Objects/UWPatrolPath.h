@@ -44,7 +44,7 @@ enum class EUWPatrolLoopMode : uint8
  * for wait times, speed, and gameplay actions.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWPatrolPath : public AActor
+class UWOBJECTS_API AUWPatrolPath : public AActor
 {
 	GENERATED_BODY()
 

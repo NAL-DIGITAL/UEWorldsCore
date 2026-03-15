@@ -17,7 +17,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWCinematicFinished, AUWCinematicTr
  * Supports input locking, camera override, and networked multicast playback.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWCinematicTrigger : public AUWPrimitive
+class UWOBJECTS_API AUWCinematicTrigger : public AUWPrimitive
 {
 	GENERATED_BODY()
 

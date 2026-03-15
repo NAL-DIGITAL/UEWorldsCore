@@ -28,7 +28,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWTeleportDelegate, AUWTeleporte
  * Supports linked teleporters (two-way), destinations, and cooldowns.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWTeleporter : public AUWPrimitive
+class UWOBJECTS_API AUWTeleporter : public AUWPrimitive
 {
 	GENERATED_BODY()
 

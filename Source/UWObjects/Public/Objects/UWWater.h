@@ -15,7 +15,7 @@ class AUWCharacter;
  * After BreathDuration expires, drowning damage is applied periodically.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWWater : public AUWZone
+class UWOBJECTS_API AUWWater : public AUWZone
 {
 	GENERATED_BODY()
 

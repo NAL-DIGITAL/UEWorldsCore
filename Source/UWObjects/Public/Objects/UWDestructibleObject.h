@@ -20,7 +20,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWObjectDestroyed, AUWDestructible
  * Swaps meshes on destruction and optionally spawns drop actors.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWDestructibleObject : public AUWPrimitive, public IUWDamageable
+class UWOBJECTS_API AUWDestructibleObject : public AUWPrimitive, public IUWDamageable
 {
 	GENERATED_BODY()
 

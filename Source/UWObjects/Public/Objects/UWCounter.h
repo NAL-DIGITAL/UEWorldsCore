@@ -15,7 +15,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWCounterTargetDelegate, AUWCounter
  * Sends signals when count changes or target is reached.
  */
 UCLASS(Blueprintable)
-class UEWORLDSGAMEPLAY_API AUWCounter : public AUWPrimitive
+class UWOBJECTS_API AUWCounter : public AUWPrimitive
 {
 	GENERATED_BODY()
 
