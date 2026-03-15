@@ -1,8 +1,11 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "AI/UWAISubsystem.h"
-#include "Character/UWCharacter.h"
 #include "AI/UWAINPCData.h"
+#include "AI/UWAIPerceptionComponent.h"
+#include "AI/UWAIMemoryComponent.h"
+#include "AI/UWAITypes.h"
+#include "Character/UWCharacter.h"
 #include "BehaviorTree/BehaviorTree.h"
 #include "AIController.h"
 #include "UWAI.h"
@@ -45,6 +48,14 @@ void UUWAISubsystem::BroadcastStimulus(FVector Location, float Range, FGameplayT
 
 	const float RangeSquared = Range * Range;
 	int32 NotifiedCount = 0;
+	const double CurrentTime = GetWorld()->GetTimeSeconds();
+
+	// Build the stimulus event
+	FUWAIStimulus Stimulus;
+	Stimulus.StimulusType = StimulusType;
+	Stimulus.Source = TWeakObjectPtr<AActor>(Source);
+	Stimulus.Location = Location;
+	Stimulus.Timestamp = CurrentTime;
 
 	// Clean up stale entries and notify NPCs in range
 	TArray<TWeakObjectPtr<AUWCharacter>> StaleKeys;
@@ -66,16 +77,28 @@ void UUWAISubsystem::BroadcastStimulus(FVector Location, float Range, FGameplayT
 
 		if (DistSquared <= EffectiveRangeSquared)
 		{
-			// Report stimulus to NPC's AI controller
-			if (AAIController* AICtrl = Cast<AAIController>(NPC->GetController()))
+			// Calculate stimulus strength based on distance (linear falloff)
+			const float Dist = FMath::Sqrt(DistSquared);
+			Stimulus.Strength = FMath::Clamp(1.0f - (Dist / EffectiveRange), 0.0f, 1.0f);
+
+			// Deliver to perception component
+			UUWAIPerceptionComponent* Perception = NPC->FindComponentByClass<UUWAIPerceptionComponent>();
+			if (Perception)
 			{
-				// Subclasses or listeners can hook into this via gameplay events
-				// For now, log the stimulus reception
-				UE_LOG(LogUWAI, Verbose, TEXT("UWAISubsystem: NPC %s received stimulus %s from %s (dist: %.0f)"),
-					*NPC->GetName(), *StimulusType.ToString(),
-					Source ? *Source->GetName() : TEXT("None"),
-					FMath::Sqrt(DistSquared));
+				Perception->ReceiveStimulus(Stimulus);
 			}
+
+			// Also store in memory for investigation behavior
+			UUWAIMemoryComponent* Memory = NPC->FindComponentByClass<UUWAIMemoryComponent>();
+			if (Memory)
+			{
+				FGameplayTag InvestigateTag = FGameplayTag::RequestGameplayTag(TEXT("UW.AI.Memory.InvestigatePoint"), false);
+				if (InvestigateTag.IsValid())
+				{
+					Memory->Remember(Source, InvestigateTag, Location, Stimulus.Strength, 30.0f);
+				}
+			}
+
 			NotifiedCount++;
 		}
 	}
@@ -132,7 +155,7 @@ AUWCharacter* UUWAISubsystem::SpawnTestAgent(TSubclassOf<AUWCharacter> AgentClas
 		return nullptr;
 	}
 
-	// Run behavior tree if provided
+	// Run behavior tree if provided (legacy/testing path)
 	if (TestBehavior)
 	{
 		if (AAIController* AICtrl = Cast<AAIController>(Agent->GetController()))
@@ -141,15 +164,10 @@ AUWCharacter* UUWAISubsystem::SpawnTestAgent(TSubclassOf<AUWCharacter> AgentClas
 			UE_LOG(LogUWAI, Log, TEXT("UWAISubsystem: Spawned test agent %s with behavior tree %s"),
 				*Agent->GetName(), *TestBehavior->GetName());
 		}
-		else
-		{
-			UE_LOG(LogUWAI, Warning, TEXT("UWAISubsystem: Test agent %s has no AIController — behavior tree not started"),
-				*Agent->GetName());
-		}
 	}
 	else
 	{
-		UE_LOG(LogUWAI, Log, TEXT("UWAISubsystem: Spawned test agent %s (no behavior tree)"), *Agent->GetName());
+		UE_LOG(LogUWAI, Log, TEXT("UWAISubsystem: Spawned test agent %s"), *Agent->GetName());
 	}
 
 	return Agent;

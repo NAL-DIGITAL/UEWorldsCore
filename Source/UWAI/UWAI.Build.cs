@@ -21,7 +21,8 @@ public class UWAI : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"AIModule",
-			"NavigationSystem"
+			"NavigationSystem",
+			"ReasonablePlanningAI"   // GOAP planner, composer, brain component
 		});
 	}
 }

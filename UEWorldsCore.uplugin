@@ -152,6 +152,10 @@
 		{
 			"Name": "LGUI",
 			"Enabled": true
+		},
+		{
+			"Name": "ReasonablePlanningAI",
+			"Enabled": true
 		}
 	]
 }
