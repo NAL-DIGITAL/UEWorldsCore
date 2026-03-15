@@ -5,10 +5,9 @@
 #include "CoreMinimal.h"
 #include "CommonActivatableWidget.h"
 #include "Inventory/UWInventoryTypes.h"
+#include "Inventory/UWInventoryComponent.h"
+#include "Inventory/UWItem.h"
 #include "UWInventoryWidget.generated.h"
-
-class UUWInventoryComponent;
-class UUWItem;
 
 /**
  * Base widget for displaying inventory.

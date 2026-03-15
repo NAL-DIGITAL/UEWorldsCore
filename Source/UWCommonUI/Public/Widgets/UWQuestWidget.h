@@ -6,10 +6,9 @@
 #include "CommonActivatableWidget.h"
 #include "CommonUserWidget.h"
 #include "Quest/UWQuestTypes.h"
+#include "Quest/UWQuestComponent.h"
+#include "Quest/UWQuest.h"
 #include "UWQuestWidget.generated.h"
-
-class UUWQuestComponent;
-class UUWQuest;
 
 /**
  * Base widget for displaying quest information.
