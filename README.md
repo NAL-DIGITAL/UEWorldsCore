@@ -183,19 +183,7 @@ All modes inherit from `AUWGameModeBase` with shared `AUWGameStateBase` and `AUW
 
 </details>
 
-<details>
-<summary><b>Metaverse</b> — Multi-world infrastructure</summary>
-
-- `UUWInstanceSubsystem` — World instance creation, joining, permissions
-- `UUWLevelLoader` — Runtime PAK file mounting and level streaming
-- `UUWLevelPackager` — Level packaging for distribution
-- `UUWLevelService` — HTTP client for world upload/download
-- `UUWWorldPermissions` — Trust-based and game-pass-based access control
-- `UUWSharedWorldStateSubsystem` — Cross-instance state synchronization
-- `AUWPortal` — In-world portal to other instances
-- `AUWWorldGate` — World hub gateway with info display
-
-</details>
+> **Metaverse** systems (instances, portals, permissions, level transport) have moved to the **[UEWorldsTransport](../UEWorldsTransport/)** plugin.
 
 ### Visual Scripting
 
@@ -242,7 +230,6 @@ UEWorldsCore (plugin)
 │   ├── Economy, Quest           Currencies, quests
 │   ├── Social                   Chat, trust, moderation
 │   ├── Environment              Weather, day/night, hazards
-│   ├── Metaverse                Instances, portals, permissions
 │   ├── Network                  Teams, sessions, optimization
 │   └── Objects/                 16 concrete primitives
 │
