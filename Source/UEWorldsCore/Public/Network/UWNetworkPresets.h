@@ -25,7 +25,7 @@ enum class EUWNetworkPreset : uint8
 };
 
 USTRUCT(BlueprintType)
-struct UWGAMEPLAY_API FUWNetworkSettings
+struct UEWORLDSCORE_API FUWNetworkSettings
 {
 	GENERATED_BODY()
 
@@ -55,7 +55,7 @@ struct UWGAMEPLAY_API FUWNetworkSettings
  * Static helper for applying network optimization presets to actors.
  */
 UCLASS()
-class UWGAMEPLAY_API UUWNetworkPresets : public UBlueprintFunctionLibrary
+class UEWORLDSCORE_API UUWNetworkPresets : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Social/UWVoiceChatSubsystem.h"
-#include "UEWorldsGameplay.h"
+#include "UWSocial.h"
 #include "Engine/GameInstance.h"
 
 UUWVoiceChatSubsystem* UUWVoiceChatSubsystem::Get(const UObject* WorldContextObject)

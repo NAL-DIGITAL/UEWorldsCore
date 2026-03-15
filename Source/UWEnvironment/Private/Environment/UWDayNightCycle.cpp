@@ -5,7 +5,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWEnvironment.h"
 
 AUWDayNightCycle::AUWDayNightCycle()
 {

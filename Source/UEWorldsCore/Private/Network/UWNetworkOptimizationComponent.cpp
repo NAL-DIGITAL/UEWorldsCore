@@ -2,7 +2,7 @@
 
 #include "Network/UWNetworkOptimizationComponent.h"
 #include "GameFramework/Character.h"
-#include "UEWorldsGameplay.h"
+#include "UEWorldsCore.h"
 
 UUWNetworkOptimizationComponent::UUWNetworkOptimizationComponent()
 {
@@ -43,7 +43,7 @@ void UUWNetworkOptimizationComponent::ApplyNetworkPreset()
 	{
 		UUWNetworkPresets::ApplyPresetToActor(Owner, ResolvedPreset);
 
-		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("NetworkOptimization: Applied preset %d to %s"),
+		UE_LOG(LogUEWorldsCore, Verbose, TEXT("NetworkOptimization: Applied preset %d to %s"),
 			static_cast<uint8>(ResolvedPreset), *Owner->GetName());
 	}
 	else
@@ -51,7 +51,7 @@ void UUWNetworkOptimizationComponent::ApplyNetworkPreset()
 		// Still Custom after auto-detect — apply custom settings directly
 		UUWNetworkPresets::ApplySettingsToActor(Owner, CustomSettings);
 
-		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("NetworkOptimization: Applied custom settings to %s"),
+		UE_LOG(LogUEWorldsCore, Verbose, TEXT("NetworkOptimization: Applied custom settings to %s"),
 			*Owner->GetName());
 	}
 }

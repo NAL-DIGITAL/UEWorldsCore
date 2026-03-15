@@ -11,7 +11,7 @@
 #include "Core/UWGameplayTags.h"
 #include "Engine/DamageEvents.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWEnvironment.h"
 
 AUWMovingHazard::AUWMovingHazard()
 {

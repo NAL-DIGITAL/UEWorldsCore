@@ -6,7 +6,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWEnvironment.h"
 
 AUWLaunchPad::AUWLaunchPad()
 {

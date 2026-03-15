@@ -5,7 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWTeleporter::AUWTeleporter()
 {
@@ -175,7 +175,7 @@ void AUWTeleporter::ExecuteTeleport(AActor* Actor, const FTransform& Destination
 
 	TeleportingActors.Remove(Actor);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Teleporter %s: Teleported %s to %s"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Teleporter %s: Teleported %s to %s"),
 		*GetName(), *Actor->GetName(), *DestLocation.ToString());
 }
 

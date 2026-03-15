@@ -4,7 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWDestructibleObject::AUWDestructibleObject()
 {
@@ -59,7 +59,7 @@ float AUWDestructibleObject::ApplyDamage_Implementation(const FUWDamageContext& 
 
 	CurrentHealth = FMath::Max(CurrentHealth - FinalDamage, 0.0f);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Destructible %s: Took %.1f damage (%.1f remaining)"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Destructible %s: Took %.1f damage (%.1f remaining)"),
 		*GetName(), FinalDamage, CurrentHealth);
 
 	K2_OnDamageTaken(FinalDamage, CurrentHealth);
@@ -102,7 +102,7 @@ void AUWDestructibleObject::Break(const FUWDamageContext& FinalHit)
 	Payload.Location = FinalHit.HitLocation;
 	SendSignal(TEXT("Destroyed"), Payload);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Destructible %s: Destroyed"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Destructible %s: Destroyed"), *GetName());
 }
 
 void AUWDestructibleObject::SwapMeshes()
@@ -150,7 +150,7 @@ void AUWDestructibleObject::SpawnDrops()
 		AActor* SpawnedDrop = World->SpawnActor<AActor>(DropClass, SpawnLocation, SpawnRotation, SpawnParams);
 		if (SpawnedDrop)
 		{
-			UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Destructible %s: Spawned drop %s"),
+			UE_LOG(LogUWObjects, Verbose, TEXT("Destructible %s: Spawned drop %s"),
 				*GetName(), *SpawnedDrop->GetName());
 		}
 	}

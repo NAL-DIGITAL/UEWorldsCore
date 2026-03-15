@@ -5,7 +5,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Types/UWDamageTypes.h"
 #include "Core/UWGameplayTags.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWWater::AUWWater()
 {
@@ -66,7 +66,7 @@ void AUWWater::HandleActorEntered(AUWZone* Zone, AActor* Actor)
 	EnterSwimming(Character);
 	BreathTimers.Add(Character, 0.0f);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Water %s: Character %s entered water"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Water %s: Character %s entered water"),
 		*GetName(), *Character->GetName());
 
 	K2_OnCharacterEnteredWater(Character);
@@ -83,7 +83,7 @@ void AUWWater::HandleActorExited(AUWZone* Zone, AActor* Actor)
 	ExitSwimming(Character);
 	BreathTimers.Remove(Character);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Water %s: Character %s exited water"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Water %s: Character %s exited water"),
 		*GetName(), *Character->GetName());
 
 	K2_OnCharacterExitedWater(Character);
@@ -179,7 +179,7 @@ void AUWWater::ApplyDrowningDamage(AUWCharacter* Character, float DeltaTime)
 
 	Character->ModifyMetric(TEXT("Health"), -DamageThisTick, this, true);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Water %s: Drowning damage %.1f to %s"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Water %s: Drowning damage %.1f to %s"),
 		*GetName(), DamageThisTick, *Character->GetName());
 }
 

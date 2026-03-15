@@ -5,7 +5,7 @@
 #include "Core/UWSubsystem.h"
 #include "Core/UWGameplayTags.h"
 #include "Primitives/UWInteraction.h"
-#include "UEWorldsGameplay.h"
+#include "UWCharacterModule.h"
 #include "Kismet/GameplayStatics.h"
 
 AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
@@ -97,7 +97,7 @@ void AUWCharacter::BeginPlay()
 		// Character registration could be added here if needed
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: BeginPlay"), *GetName());
+	UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: BeginPlay"), *GetName());
 }
 
 void AUWCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -220,7 +220,7 @@ void AUWCharacter::Internal_ModifyMetric(FUWCharacterMetric& Metric, float Delta
 		OnMetricChanged.Broadcast(this, ChangeInfo);
 		K2_OnMetricChanged(ChangeInfo);
 
-		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Metric %s changed %.1f -> %.1f (delta: %.1f)"),
+		UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: Metric %s changed %.1f -> %.1f (delta: %.1f)"),
 			*GetName(), *Metric.MetricName.ToString(), OldValue, Metric.CurrentValue, Delta);
 
 		// Check for death
@@ -326,7 +326,7 @@ void AUWCharacter::HandleDeath(AActor* Killer)
 	OnDeath.Broadcast(this, DeathContext);
 	K2_OnDeath(DeathContext);
 
-	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWCharacter %s: Died (killer: %s)"),
+	UE_LOG(LogUWCharacter, Log, TEXT("UWCharacter %s: Died (killer: %s)"),
 		*GetName(), Killer ? *Killer->GetName() : TEXT("None"));
 
 	// Defer to Dead state to allow Dying animations/effects
@@ -359,7 +359,7 @@ void AUWCharacter::StartRespawn()
 	// Stop ragdoll
 	StopRagdolling();
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Starting respawn"), *GetName());
+	UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: Starting respawn"), *GetName());
 }
 
 void AUWCharacter::FinishRespawn()
@@ -387,7 +387,7 @@ void AUWCharacter::FinishRespawn()
 
 	K2_OnRespawn();
 
-	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWCharacter %s: Respawned"), *GetName());
+	UE_LOG(LogUWCharacter, Log, TEXT("UWCharacter %s: Respawned"), *GetName());
 }
 
 // ========== Modifiers ==========
@@ -429,7 +429,7 @@ void AUWCharacter::ApplyModifier(const FUWActiveModifier& Modifier)
 	OnModifierApplied.Broadcast(this, Modifier);
 	K2_OnModifierApplied(Modifier);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Modifier %s applied"),
+	UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: Modifier %s applied"),
 		*GetName(), *Modifier.ModifierID.ToString());
 }
 
@@ -451,7 +451,7 @@ void AUWCharacter::RemoveModifier(FName ModifierID)
 			OnModifierRemoved.Broadcast(this, Removed);
 			K2_OnModifierRemoved(Removed);
 
-			UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Modifier %s removed"),
+			UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: Modifier %s removed"),
 				*GetName(), *ModifierID.ToString());
 			return;
 		}
@@ -547,7 +547,7 @@ void AUWCharacter::UpdateModifiers(float DeltaTime)
 				OnModifierRemoved.Broadcast(this, Removed);
 				K2_OnModifierRemoved(Removed);
 
-				UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWCharacter %s: Modifier %s expired"),
+				UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: Modifier %s expired"),
 					*GetName(), *Removed.ModifierID.ToString());
 			}
 		}

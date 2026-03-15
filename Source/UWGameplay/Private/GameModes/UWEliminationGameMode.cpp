@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "GameModes/UWEliminationGameMode.h"
+#include "UWGameplay.h"
 #include "GameModes/UWGameStateBase.h"
 #include "GameModes/UWPlayerState.h"
 #include "Core/UWGameplayTags.h"
@@ -118,7 +119,7 @@ void AUWEliminationGameMode::OnPlayerDeath(AController* Player, AActor* Killer)
 				KillerPS->AddScore(EliminationPoints);
 			}
 
-			UE_LOG(LogUWGameModes, Log, TEXT("Elimination: %s eliminated. %d players remain."),
+			UE_LOG(LogUWGameplay, Log, TEXT("Elimination: %s eliminated. %d players remain."),
 				VictimPS ? *VictimPS->GetPlayerName() : TEXT("Unknown"), Remaining);
 		}
 		else
@@ -258,7 +259,7 @@ void AUWEliminationGameMode::StartNewRound()
 	OnRoundStart.Broadcast(CurrentRound, RoundsToWin);
 	K2_OnRoundStart(CurrentRound);
 
-	UE_LOG(LogUWGameModes, Log, TEXT("Elimination: Round %d started"), CurrentRound);
+	UE_LOG(LogUWGameplay, Log, TEXT("Elimination: Round %d started"), CurrentRound);
 }
 
 void AUWEliminationGameMode::EndRound(int32 WinningTeamOrPlayerId, bool bTimerExpired)
@@ -324,7 +325,7 @@ void AUWEliminationGameMode::EndRound(int32 WinningTeamOrPlayerId, bool bTimerEx
 	OnRoundEnd.Broadcast(CurrentRound, WinningTeamOrPlayerId, bTimerExpired);
 	K2_OnRoundEnd(CurrentRound, WinningTeamOrPlayerId);
 
-	UE_LOG(LogUWGameModes, Log, TEXT("Elimination: Round %d ended. Winner: %d%s"),
+	UE_LOG(LogUWGameplay, Log, TEXT("Elimination: Round %d ended. Winner: %d%s"),
 		CurrentRound, WinningTeamOrPlayerId, bTimerExpired ? TEXT(" (timer)") : TEXT(""));
 
 	// Check if match is over

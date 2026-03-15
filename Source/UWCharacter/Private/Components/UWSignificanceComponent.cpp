@@ -6,7 +6,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "UEWorldsGameplay.h"
+#include "UWCharacterModule.h"
 
 // ========== Constructor ==========
 
@@ -51,7 +51,7 @@ void UUWSignificanceComponent::RegisterOwner()
 	USignificanceManager* Manager = USignificanceManager::Get(World);
 	if (!Manager)
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("UWSignificance: SignificanceManager not available"));
+		UE_LOG(LogUWCharacter, Warning, TEXT("UWSignificance: SignificanceManager not available"));
 		return;
 	}
 

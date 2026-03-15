@@ -13,7 +13,7 @@
  * If NetworkPreset is left as Custom, attempts to auto-detect from actor class.
  */
 UCLASS(ClassGroup = (UWorlds), meta = (BlueprintSpawnableComponent))
-class UWGAMEPLAY_API UUWNetworkOptimizationComponent : public UActorComponent
+class UEWORLDSCORE_API UUWNetworkOptimizationComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

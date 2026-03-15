@@ -5,19 +5,19 @@
 #include "AI/UWAINPCData.h"
 #include "BehaviorTree/BehaviorTree.h"
 #include "AIController.h"
-#include "UEWorldsGameplay.h"
+#include "UWAI.h"
 
 void UUWAISubsystem::RegisterNPC(AUWCharacter* NPC, UUWAINPCData* Data)
 {
 	if (!NPC || !Data)
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("UWAISubsystem::RegisterNPC: Invalid NPC or Data"));
+		UE_LOG(LogUWAI, Warning, TEXT("UWAISubsystem::RegisterNPC: Invalid NPC or Data"));
 		return;
 	}
 
 	RegisteredNPCs.Add(TWeakObjectPtr<AUWCharacter>(NPC), Data);
 
-	UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWAISubsystem: Registered NPC %s (ID: %s, Type: %s)"),
+	UE_LOG(LogUWAI, Log, TEXT("UWAISubsystem: Registered NPC %s (ID: %s, Type: %s)"),
 		*NPC->GetName(), *Data->NPCID.ToString(), *Data->NPCType.ToString());
 }
 
@@ -31,7 +31,7 @@ void UUWAISubsystem::UnregisterNPC(AUWCharacter* NPC)
 	const int32 Removed = RegisteredNPCs.Remove(TWeakObjectPtr<AUWCharacter>(NPC));
 	if (Removed > 0)
 	{
-		UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWAISubsystem: Unregistered NPC %s"), *NPC->GetName());
+		UE_LOG(LogUWAI, Log, TEXT("UWAISubsystem: Unregistered NPC %s"), *NPC->GetName());
 	}
 }
 
@@ -39,7 +39,7 @@ void UUWAISubsystem::BroadcastStimulus(FVector Location, float Range, FGameplayT
 {
 	if (!StimulusType.IsValid())
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("UWAISubsystem::BroadcastStimulus: Invalid StimulusType tag"));
+		UE_LOG(LogUWAI, Warning, TEXT("UWAISubsystem::BroadcastStimulus: Invalid StimulusType tag"));
 		return;
 	}
 
@@ -71,7 +71,7 @@ void UUWAISubsystem::BroadcastStimulus(FVector Location, float Range, FGameplayT
 			{
 				// Subclasses or listeners can hook into this via gameplay events
 				// For now, log the stimulus reception
-				UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWAISubsystem: NPC %s received stimulus %s from %s (dist: %.0f)"),
+				UE_LOG(LogUWAI, Verbose, TEXT("UWAISubsystem: NPC %s received stimulus %s from %s (dist: %.0f)"),
 					*NPC->GetName(), *StimulusType.ToString(),
 					Source ? *Source->GetName() : TEXT("None"),
 					FMath::Sqrt(DistSquared));
@@ -86,7 +86,7 @@ void UUWAISubsystem::BroadcastStimulus(FVector Location, float Range, FGameplayT
 		RegisteredNPCs.Remove(Key);
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("UWAISubsystem: Broadcast stimulus %s at (%.0f, %.0f, %.0f) range %.0f — notified %d NPCs"),
+	UE_LOG(LogUWAI, Verbose, TEXT("UWAISubsystem: Broadcast stimulus %s at (%.0f, %.0f, %.0f) range %.0f — notified %d NPCs"),
 		*StimulusType.ToString(), Location.X, Location.Y, Location.Z, Range, NotifiedCount);
 }
 
@@ -118,7 +118,7 @@ AUWCharacter* UUWAISubsystem::SpawnTestAgent(TSubclassOf<AUWCharacter> AgentClas
 	UWorld* World = GetWorld();
 	if (!World || !AgentClass)
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("UWAISubsystem::SpawnTestAgent: Invalid world or agent class"));
+		UE_LOG(LogUWAI, Warning, TEXT("UWAISubsystem::SpawnTestAgent: Invalid world or agent class"));
 		return nullptr;
 	}
 
@@ -128,7 +128,7 @@ AUWCharacter* UUWAISubsystem::SpawnTestAgent(TSubclassOf<AUWCharacter> AgentClas
 	AUWCharacter* Agent = World->SpawnActor<AUWCharacter>(AgentClass, SpawnTransform, SpawnParams);
 	if (!Agent)
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("UWAISubsystem::SpawnTestAgent: Failed to spawn agent"));
+		UE_LOG(LogUWAI, Warning, TEXT("UWAISubsystem::SpawnTestAgent: Failed to spawn agent"));
 		return nullptr;
 	}
 
@@ -138,18 +138,18 @@ AUWCharacter* UUWAISubsystem::SpawnTestAgent(TSubclassOf<AUWCharacter> AgentClas
 		if (AAIController* AICtrl = Cast<AAIController>(Agent->GetController()))
 		{
 			AICtrl->RunBehaviorTree(TestBehavior);
-			UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWAISubsystem: Spawned test agent %s with behavior tree %s"),
+			UE_LOG(LogUWAI, Log, TEXT("UWAISubsystem: Spawned test agent %s with behavior tree %s"),
 				*Agent->GetName(), *TestBehavior->GetName());
 		}
 		else
 		{
-			UE_LOG(LogUEWorldsGameplay, Warning, TEXT("UWAISubsystem: Test agent %s has no AIController — behavior tree not started"),
+			UE_LOG(LogUWAI, Warning, TEXT("UWAISubsystem: Test agent %s has no AIController — behavior tree not started"),
 				*Agent->GetName());
 		}
 	}
 	else
 	{
-		UE_LOG(LogUEWorldsGameplay, Log, TEXT("UWAISubsystem: Spawned test agent %s (no behavior tree)"), *Agent->GetName());
+		UE_LOG(LogUWAI, Log, TEXT("UWAISubsystem: Spawned test agent %s (no behavior tree)"), *Agent->GetName());
 	}
 
 	return Agent;

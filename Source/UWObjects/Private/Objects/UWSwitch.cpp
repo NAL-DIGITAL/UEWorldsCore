@@ -4,7 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWSwitch::AUWSwitch()
 {
@@ -96,7 +96,7 @@ bool AUWSwitch::SetState(bool bNewOn, AActor* InteractingActor)
 
 	BroadcastStateChange();
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Switch %s: State set to %s by %s"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Switch %s: State set to %s by %s"),
 		*GetName(),
 		bIsOn ? TEXT("ON") : TEXT("OFF"),
 		InteractingActor ? *InteractingActor->GetName() : TEXT("NULL"));
@@ -120,7 +120,7 @@ void AUWSwitch::Release(AActor* InteractingActor)
 	BroadcastStateChange();
 	K2_OnSwitchReleasedFX();
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Switch %s: Released by %s"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Switch %s: Released by %s"),
 		*GetName(),
 		InteractingActor ? *InteractingActor->GetName() : TEXT("NULL"));
 }

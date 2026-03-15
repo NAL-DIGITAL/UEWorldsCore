@@ -2,7 +2,7 @@
 
 #include "Objects/UWCounter.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWCounter::AUWCounter()
 {
@@ -107,7 +107,7 @@ void AUWCounter::ApplyCount(int32 NewCount)
 	CurrentCount = ClampedCount;
 	BroadcastCountChanged();
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Counter %s: Count = %d (target = %d)"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Counter %s: Count = %d (target = %d)"),
 		*GetName(), CurrentCount, TargetCount);
 
 	// Check target condition
@@ -165,7 +165,7 @@ void AUWCounter::BroadcastTargetReached()
 	Payload.RelatedActor = this;
 	SendSignal(FName(TEXT("TargetReached")), Payload);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Counter %s: Target reached! (%d)"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Counter %s: Target reached! (%d)"),
 		*GetName(), TargetCount);
 }
 

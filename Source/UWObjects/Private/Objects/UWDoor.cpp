@@ -5,7 +5,7 @@
 #include "Inventory/UWInventoryComponent.h"
 #include "Inventory/UWItem.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWDoor::AUWDoor()
 {
@@ -129,7 +129,7 @@ bool AUWDoor::Open(AActor* Opener)
 	TargetOpenPercent = 1.0f;
 	SetDoorState(EUWDoorState::Opening);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Door %s: Opening"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Door %s: Opening"), *GetName());
 	return true;
 }
 
@@ -143,7 +143,7 @@ bool AUWDoor::Close()
 	TargetOpenPercent = 0.0f;
 	SetDoorState(EUWDoorState::Closing);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Door %s: Closing"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Door %s: Closing"), *GetName());
 	return true;
 }
 
@@ -198,7 +198,7 @@ bool AUWDoor::TryUnlock(AActor* Opener, FName KeyID)
 	}
 
 	Unlock();
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Door %s: Unlocked with key %s"), *GetName(), *RequiredKeyID.ToString());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Door %s: Unlocked with key %s"), *GetName(), *RequiredKeyID.ToString());
 	return true;
 }
 

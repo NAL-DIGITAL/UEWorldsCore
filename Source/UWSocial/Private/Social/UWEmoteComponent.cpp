@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Social/UWEmoteComponent.h"
-#include "UEWorldsGameplay.h"
+#include "UWSocial.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"

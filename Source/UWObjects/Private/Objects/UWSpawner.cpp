@@ -3,7 +3,7 @@
 #include "Objects/UWSpawner.h"
 #include "Components/BillboardComponent.h"
 #include "NavigationSystem.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWSpawner::AUWSpawner()
 {
@@ -175,7 +175,7 @@ AActor* AUWSpawner::SpawnClass(TSubclassOf<AActor> ActorClass)
 		OnActorSpawned.Broadcast(this, SpawnedActor, TotalSpawnCount);
 		K2_OnActorSpawned(SpawnedActor);
 
-		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Spawner %s: Spawned %s (total: %d, alive: %d)"),
+		UE_LOG(LogUWObjects, Verbose, TEXT("Spawner %s: Spawned %s (total: %d, alive: %d)"),
 			*GetName(), *SpawnedActor->GetName(), TotalSpawnCount, GetAliveCount());
 	}
 
@@ -193,14 +193,14 @@ void AUWSpawner::StartSpawning()
 		StartNextWave();
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Spawner %s: Started spawning"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Spawner %s: Started spawning"), *GetName());
 }
 
 void AUWSpawner::StopSpawning()
 {
 	bIsSpawning = false;
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Spawner %s: Stopped spawning"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Spawner %s: Stopped spawning"), *GetName());
 }
 
 void AUWSpawner::DestroyAllSpawned()
@@ -233,7 +233,7 @@ void AUWSpawner::StartNextWave()
 		SpawnOne();
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Spawner %s: Started wave %d (%d actors)"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("Spawner %s: Started wave %d (%d actors)"),
 		*GetName(), CurrentWave, WaveSpawnCount);
 }
 

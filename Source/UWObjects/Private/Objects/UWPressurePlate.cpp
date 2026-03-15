@@ -5,7 +5,7 @@
 #include "Components/BoxComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWPressurePlate::AUWPressurePlate()
 {
@@ -205,7 +205,7 @@ void AUWPressurePlate::DoPress()
 	Payload.RelatedActor = this;
 	SendSignal(FName(TEXT("Pressed")), Payload);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("PressurePlate %s: Pressed (weight %.1f)"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("PressurePlate %s: Pressed (weight %.1f)"),
 		*GetName(), CurrentWeight);
 }
 
@@ -227,7 +227,7 @@ void AUWPressurePlate::DoRelease()
 	Payload.RelatedActor = this;
 	SendSignal(FName(TEXT("Released")), Payload);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("PressurePlate %s: Released (weight %.1f)"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("PressurePlate %s: Released (weight %.1f)"),
 		*GetName(), CurrentWeight);
 }
 

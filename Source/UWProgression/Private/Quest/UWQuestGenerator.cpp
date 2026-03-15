@@ -3,7 +3,7 @@
 #include "Quest/UWQuestGenerator.h"
 #include "Quest/UWQuestTypes.h"
 #include "Character/UWCharacter.h"
-#include "UEWorldsGameplay.h"
+#include "UWProgression.h"
 
 UUWQuestData* UUWQuestGeneratorSubsystem::GenerateQuest(FGameplayTag QuestType, int32 Difficulty, AUWCharacter* ForPlayer)
 {
@@ -11,7 +11,7 @@ UUWQuestData* UUWQuestGeneratorSubsystem::GenerateQuest(FGameplayTag QuestType, 
 
 	if (Candidates.Num() == 0)
 	{
-		UE_LOG(LogUWQuests, Warning, TEXT("UWQuestGenerator: No templates match QuestType=%s Difficulty=%d"),
+		UE_LOG(LogUWProgression, Warning, TEXT("UWQuestGenerator: No templates match QuestType=%s Difficulty=%d"),
 			*QuestType.ToString(), Difficulty);
 		return nullptr;
 	}
@@ -25,7 +25,7 @@ UUWQuestData* UUWQuestGeneratorSubsystem::GenerateQuest(FGameplayTag QuestType, 
 	{
 		GeneratedQuests.Add(Quest);
 
-		UE_LOG(LogUWQuests, Log, TEXT("UWQuestGenerator: Generated quest %s (type=%s, difficulty=%d) from template %s"),
+		UE_LOG(LogUWProgression, Log, TEXT("UWQuestGenerator: Generated quest %s (type=%s, difficulty=%d) from template %s"),
 			*Quest->QuestID.ToString(), *QuestType.ToString(), Difficulty, *ChosenTemplate->GetName());
 	}
 
@@ -42,7 +42,7 @@ void UUWQuestGeneratorSubsystem::RegisterTemplatePool(const TArray<UUWQuestTempl
 		}
 	}
 
-	UE_LOG(LogUWQuests, Log, TEXT("UWQuestGenerator: Registered %d templates (total: %d)"),
+	UE_LOG(LogUWProgression, Log, TEXT("UWQuestGenerator: Registered %d templates (total: %d)"),
 		Templates.Num(), AllTemplates.Num());
 }
 

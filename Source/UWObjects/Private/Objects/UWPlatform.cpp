@@ -3,7 +3,7 @@
 #include "Objects/UWPlatform.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SplineComponent.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWPlatform::AUWPlatform()
 {
@@ -100,7 +100,7 @@ void AUWPlatform::StartMoving()
 	PlatformState = EUWPlatformState::Moving;
 	CurrentSpeed = 0.0f;
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Platform %s: Started moving"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Platform %s: Started moving"), *GetName());
 }
 
 void AUWPlatform::StopMoving()
@@ -108,7 +108,7 @@ void AUWPlatform::StopMoving()
 	PlatformState = EUWPlatformState::Stopped;
 	CurrentSpeed = 0.0f;
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Platform %s: Stopped"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Platform %s: Stopped"), *GetName());
 }
 
 void AUWPlatform::MoveToWaypoint(int32 WaypointIndex)

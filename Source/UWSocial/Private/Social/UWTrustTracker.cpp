@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Social/UWTrustTracker.h"
-#include "UEWorldsGameplay.h"
+#include "UWSocial.h"
 #include "Net/UnrealNetwork.h"
 
 UUWTrustTracker::UUWTrustTracker()

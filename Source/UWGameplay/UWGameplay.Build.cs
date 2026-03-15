@@ -18,12 +18,16 @@ public class UWGameplay : ModuleRules
 			"GameplayTasks",
 			"UEWorldsCore",
 			"UWCharacter",
+			"UWInventory",       // Save helpers (public header) expose inventory types
+			"UWProgression",     // Save helpers (public header) expose quest types
 			"SignificanceManager"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"UWCombat",
+			"UWObjects",         // Game modes reference primitives (UWCheckpoint)
+			"UWSocial",          // Event subsystem references moderation
 			"CoreOnline",
 			"OnlineSubsystem",
 			"OnlineSubsystemUtils",

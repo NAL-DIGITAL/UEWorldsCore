@@ -4,7 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "GameplayTagAssetInterface.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWEffectVolume::AUWEffectVolume()
 {
@@ -90,7 +90,7 @@ void AUWEffectVolume::ApplyEffectsToActor(AActor* Actor)
 	UAbilitySystemComponent* ASC = GetASCFromActor(Actor);
 	if (!ASC)
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("EffectVolume %s: Actor %s has no AbilitySystemComponent"),
+		UE_LOG(LogUWObjects, Warning, TEXT("EffectVolume %s: Actor %s has no AbilitySystemComponent"),
 			*GetName(), *Actor->GetName());
 		return;
 	}
@@ -124,7 +124,7 @@ void AUWEffectVolume::ApplyEffectsToActor(AActor* Actor)
 		}
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("EffectVolume %s: Applied %d effects to %s"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("EffectVolume %s: Applied %d effects to %s"),
 		*GetName(), Handles.Num(), *Actor->GetName());
 
 	K2_OnEffectsApplied(Actor);
@@ -152,7 +152,7 @@ void AUWEffectVolume::RemoveEffectsFromActor(AActor* Actor)
 		}
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("EffectVolume %s: Removed %d effects from %s"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("EffectVolume %s: Removed %d effects from %s"),
 		*GetName(), Handles.Num(), *Actor->GetName());
 
 	K2_OnEffectsRemoved(Actor);

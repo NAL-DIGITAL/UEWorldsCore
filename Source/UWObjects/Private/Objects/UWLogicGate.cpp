@@ -2,7 +2,7 @@
 
 #include "Objects/UWLogicGate.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWLogicGate::AUWLogicGate()
 {
@@ -42,7 +42,7 @@ void AUWLogicGate::BeginPlay()
 		}
 		else
 		{
-			UE_LOG(LogUEWorldsGameplay, Warning,
+			UE_LOG(LogUWObjects, Warning,
 				TEXT("LogicGate %s: Input primitive at index %d is null"), *GetName(), i);
 		}
 	}
@@ -143,7 +143,7 @@ void AUWLogicGate::Evaluate()
 		Payload.RelatedActor = this;
 		SendSignal(FName(TEXT("GateOutput")), Payload);
 
-		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("LogicGate %s (%s): Output = %s"),
+		UE_LOG(LogUWObjects, Verbose, TEXT("LogicGate %s (%s): Output = %s"),
 			*GetName(),
 			*UEnum::GetValueAsString(GateType),
 			bCurrentOutput ? TEXT("TRUE") : TEXT("FALSE"));

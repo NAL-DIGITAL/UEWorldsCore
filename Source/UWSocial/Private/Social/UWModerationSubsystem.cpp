@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Social/UWModerationSubsystem.h"
-#include "UEWorldsGameplay.h"
+#include "UWSocial.h"
 #include "Engine/GameInstance.h"
 
 UUWModerationSubsystem* UUWModerationSubsystem::Get(const UObject* WorldContextObject)

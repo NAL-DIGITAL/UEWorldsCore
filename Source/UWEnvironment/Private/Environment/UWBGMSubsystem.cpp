@@ -4,7 +4,7 @@
 #include "Components/AudioComponent.h"
 #include "Sound/SoundBase.h"
 #include "Kismet/GameplayStatics.h"
-#include "UEWorldsGameplay.h"
+#include "UWEnvironment.h"
 
 // ========== UTickableWorldSubsystem ==========
 

@@ -1,6 +1,6 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
-#include "UWCharacter.h"
+#include "UWCharacterModule.h"
 
 DEFINE_LOG_CATEGORY(LogUWCharacter);
 

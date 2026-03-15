@@ -2,7 +2,7 @@
 
 #include "Objects/UWGameTimer.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWGameTimer::AUWGameTimer()
 {
@@ -182,7 +182,7 @@ void AUWGameTimer::Start()
 	Payload.RelatedActor = this;
 	SendSignal(FName(TEXT("TimerStarted")), Payload);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("GameTimer %s: Started (mode=%s, duration=%.1f)"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("GameTimer %s: Started (mode=%s, duration=%.1f)"),
 		*GetName(), *UEnum::GetValueAsString(TimerMode), Duration);
 }
 
@@ -206,7 +206,7 @@ void AUWGameTimer::Stop()
 	Payload.RelatedActor = this;
 	SendSignal(FName(TEXT("TimerStopped")), Payload);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("GameTimer %s: Stopped at %.1f"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("GameTimer %s: Stopped at %.1f"),
 		*GetName(), CurrentTime);
 }
 
@@ -220,7 +220,7 @@ void AUWGameTimer::Pause()
 	bIsRunning = false;
 	bIsPaused = true;
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("GameTimer %s: Paused at %.1f"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("GameTimer %s: Paused at %.1f"),
 		*GetName(), CurrentTime);
 }
 
@@ -234,7 +234,7 @@ void AUWGameTimer::Resume()
 	bIsRunning = true;
 	bIsPaused = false;
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("GameTimer %s: Resumed at %.1f"),
+	UE_LOG(LogUWObjects, Verbose, TEXT("GameTimer %s: Resumed at %.1f"),
 		*GetName(), CurrentTime);
 }
 
@@ -321,7 +321,7 @@ void AUWGameTimer::FireTimer()
 	Payload.RelatedActor = this;
 	SendSignal(FName(TEXT("TimerFired")), Payload);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("GameTimer %s: Fired"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("GameTimer %s: Fired"), *GetName());
 }
 
 void AUWGameTimer::SendTickSignal()

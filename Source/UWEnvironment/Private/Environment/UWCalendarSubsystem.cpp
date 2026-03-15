@@ -4,7 +4,7 @@
 #include "Environment/UWDayNightCycle.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
-#include "UEWorldsGameplay.h"
+#include "UWEnvironment.h"
 
 // ========== UTickableWorldSubsystem ==========
 

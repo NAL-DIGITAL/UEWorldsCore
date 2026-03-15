@@ -28,7 +28,11 @@ public class UWCharacter : ModuleRules
 			"Niagara",
 			"Slate",
 			"SlateCore",
-			"UMG"
+			"UMG",
+			"Json",                // Avatar UGC subsystem (JSON serialization)
+			"JsonUtilities",
+			"VRExpansionPlugin",   // VR hand provider (private — doesn't leak to dependents)
+			"HeadMountedDisplay"   // HMD queries for VR detection
 		});
 	}
 }

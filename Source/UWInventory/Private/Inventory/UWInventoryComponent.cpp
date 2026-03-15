@@ -4,7 +4,7 @@
 #include "Inventory/UWItem.h"
 #include "Character/UWCharacter.h"
 #include "Net/UnrealNetwork.h"
-#include "UEWorldsGameplay.h"
+#include "UWInventory.h"
 
 UUWInventoryComponent::UUWInventoryComponent()
 {

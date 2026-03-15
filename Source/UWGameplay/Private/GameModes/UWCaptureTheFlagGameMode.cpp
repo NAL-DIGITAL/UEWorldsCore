@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "GameModes/UWCaptureTheFlagGameMode.h"
+#include "UWGameplay.h"
 #include "GameModes/UWGameStateBase.h"
 #include "GameModes/UWPlayerState.h"
 #include "Core/UWGameplayTags.h"
@@ -170,7 +171,7 @@ bool AUWCaptureTheFlagGameMode::TryPickupFlag(AController* Player, int32 FlagTea
 	OnFlagPickedUp.Broadcast(FlagTeamId, PS, PickupLoc);
 	K2_OnFlagPickedUp(FlagTeamId, PS);
 
-	UE_LOG(LogUWGameModes, Log, TEXT("CTF: %s picked up Team %d flag"), *PS->GetPlayerName(), FlagTeamId);
+	UE_LOG(LogUWGameplay, Log, TEXT("CTF: %s picked up Team %d flag"), *PS->GetPlayerName(), FlagTeamId);
 
 	return true;
 }
@@ -202,7 +203,7 @@ void AUWCaptureTheFlagGameMode::DropFlag(AController* Player)
 
 			OnFlagDropped.Broadcast(Data.OwningTeamId, PS, DropLoc);
 
-			UE_LOG(LogUWGameModes, Log, TEXT("CTF: Team %d flag dropped at %s"),
+			UE_LOG(LogUWGameplay, Log, TEXT("CTF: Team %d flag dropped at %s"),
 				Data.OwningTeamId, *DropLoc.ToString());
 
 			return;
@@ -241,7 +242,7 @@ void AUWCaptureTheFlagGameMode::ReturnFlag(int32 FlagTeamId, AController* Return
 		OnGameEvent(Event);
 	}
 
-	UE_LOG(LogUWGameModes, Log, TEXT("CTF: Team %d flag returned%s"),
+	UE_LOG(LogUWGameplay, Log, TEXT("CTF: Team %d flag returned%s"),
 		FlagTeamId,
 		ReturnerPS ? *FString::Printf(TEXT(" by %s"), *ReturnerPS->GetPlayerName()) : TEXT(" (auto)"));
 }
@@ -475,7 +476,7 @@ void AUWCaptureTheFlagGameMode::TryCaptureFlag(AController* Player)
 	OnFlagCaptured.Broadcast(PS->GetTeamId(), PS);
 	K2_OnFlagCaptured(PS->GetTeamId(), PS);
 
-	UE_LOG(LogUWGameModes, Log, TEXT("CTF: %s captured Team %d flag! Team %d scores!"),
+	UE_LOG(LogUWGameplay, Log, TEXT("CTF: %s captured Team %d flag! Team %d scores!"),
 		*PS->GetPlayerName(), CarriedFlagTeam, PS->GetTeamId());
 }
 

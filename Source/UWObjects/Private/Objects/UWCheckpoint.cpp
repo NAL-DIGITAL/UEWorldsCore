@@ -4,7 +4,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/ArrowComponent.h"
 #include "GameFramework/GameModeBase.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWCheckpoint::AUWCheckpoint()
 {
@@ -81,7 +81,7 @@ void AUWCheckpoint::OnBoxBeginOverlap(UPrimitiveComponent* OverlappedComponent, 
 		return;
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Checkpoint %d reached by %s"), CheckpointIndex, *OtherActor->GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Checkpoint %d reached by %s"), CheckpointIndex, *OtherActor->GetName());
 
 	// Broadcast delegate
 	OnCheckpointReached.Broadcast(this, OtherActor, CheckpointIndex);

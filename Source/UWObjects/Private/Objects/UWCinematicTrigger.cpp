@@ -4,7 +4,7 @@
 #include "Character/UWCharacter.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWCinematicTrigger::AUWCinematicTrigger()
 {
@@ -16,19 +16,19 @@ void AUWCinematicTrigger::PlayCinematic(AUWCharacter* TriggeringPlayer)
 {
 	if (!IsActive())
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("CinematicTrigger %s: Cannot play - not active"), *GetName());
+		UE_LOG(LogUWObjects, Warning, TEXT("CinematicTrigger %s: Cannot play - not active"), *GetName());
 		return;
 	}
 
 	if (bIsPlaying)
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("CinematicTrigger %s: Cinematic already playing"), *GetName());
+		UE_LOG(LogUWObjects, Warning, TEXT("CinematicTrigger %s: Cinematic already playing"), *GetName());
 		return;
 	}
 
 	if (SequenceAsset.IsNull())
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("CinematicTrigger %s: No sequence asset assigned"), *GetName());
+		UE_LOG(LogUWObjects, Warning, TEXT("CinematicTrigger %s: No sequence asset assigned"), *GetName());
 		return;
 	}
 
@@ -54,7 +54,7 @@ void AUWCinematicTrigger::PlayCinematic(AUWCharacter* TriggeringPlayer)
 
 		SequencePlayer->Play();
 
-		UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("CinematicTrigger %s: Playing cinematic"), *GetName());
+		UE_LOG(LogUWObjects, Verbose, TEXT("CinematicTrigger %s: Playing cinematic"), *GetName());
 		K2_OnCinematicStarted(TriggeringPlayer);
 	}
 }
@@ -90,7 +90,7 @@ void AUWCinematicTrigger::Multicast_PlayCinematic_Implementation()
 
 	SequencePlayer->Play();
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("CinematicTrigger %s: Multicast playing cinematic"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("CinematicTrigger %s: Multicast playing cinematic"), *GetName());
 	K2_OnCinematicStarted(TriggeringPlayerRef.Get());
 }
 
@@ -99,7 +99,7 @@ bool AUWCinematicTrigger::CreateSequencePlayer()
 	ULevelSequence* Sequence = SequenceAsset.LoadSynchronous();
 	if (!Sequence)
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("CinematicTrigger %s: Failed to load sequence asset"), *GetName());
+		UE_LOG(LogUWObjects, Warning, TEXT("CinematicTrigger %s: Failed to load sequence asset"), *GetName());
 		return false;
 	}
 
@@ -117,7 +117,7 @@ bool AUWCinematicTrigger::CreateSequencePlayer()
 
 	if (!SequencePlayer)
 	{
-		UE_LOG(LogUEWorldsGameplay, Warning, TEXT("CinematicTrigger %s: Failed to create sequence player"), *GetName());
+		UE_LOG(LogUWObjects, Warning, TEXT("CinematicTrigger %s: Failed to create sequence player"), *GetName());
 		return false;
 	}
 
@@ -144,7 +144,7 @@ void AUWCinematicTrigger::OnSequenceFinished()
 	Payload.RelatedActor = TriggeringPlayerRef.Get();
 	SendSignal(TEXT("CinematicFinished"), Payload);
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("CinematicTrigger %s: Cinematic finished"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("CinematicTrigger %s: Cinematic finished"), *GetName());
 
 	TriggeringPlayerRef.Reset();
 }

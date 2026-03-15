@@ -4,7 +4,7 @@
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Components/ExponentialHeightFogComponent.h"
-#include "UEWorldsGameplay.h"
+#include "UWEnvironment.h"
 
 void UUWWeatherSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {

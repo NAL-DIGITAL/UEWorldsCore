@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Social/UWChatSubsystem.h"
-#include "UEWorldsGameplay.h"
+#include "UWSocial.h"
 #include "Engine/GameInstance.h"
 
 UUWChatSubsystem* UUWChatSubsystem::Get(const UObject* WorldContextObject)

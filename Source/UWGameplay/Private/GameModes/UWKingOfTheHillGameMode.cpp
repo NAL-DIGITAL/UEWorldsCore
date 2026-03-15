@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "GameModes/UWKingOfTheHillGameMode.h"
+#include "UWGameplay.h"
 #include "GameModes/UWGameStateBase.h"
 #include "GameModes/UWPlayerState.h"
 #include "Primitives/UWZone.h"
@@ -279,7 +280,7 @@ void AUWKingOfTheHillGameMode::TickCapture(float DeltaSeconds)
 		Event.EventType = UWTags::Score_ObjectiveCapture;
 		Event.Timestamp = CaptureTime;
 
-		UE_LOG(LogUWGameModes, Log, TEXT("KotH: Team %d captured the hill!"), AttackingTeam);
+		UE_LOG(LogUWGameplay, Log, TEXT("KotH: Team %d captured the hill!"), AttackingTeam);
 	}
 	else
 	{

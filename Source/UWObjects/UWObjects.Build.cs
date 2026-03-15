@@ -14,11 +14,14 @@ public class UWObjects : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"GameplayTags",
-			"UEWorldsCore"
+			"UEWorldsCore",
+			"UWCharacter"       // UWCinematicTrigger references AUWCharacter
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"UWInventory",              // UWDoor key check
+			"GameplayAbilities",        // UWEffectVolume applies GAS effects
 			"Niagara",
 			"LevelSequence",
 			"MovieScene",

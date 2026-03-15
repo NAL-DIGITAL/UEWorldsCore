@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "GameModes/UWRaceGameMode.h"
+#include "UWGameplay.h"
 #include "GameModes/UWGameStateBase.h"
 #include "GameModes/UWPlayerState.h"
 #include "Objects/UWCheckpoint.h"
@@ -255,7 +256,7 @@ void AUWRaceGameMode::OnCountdownComplete()
 	K2_OnCountdownTick(0); // 0 = GO!
 	K2_OnRaceStarted();
 
-	UE_LOG(LogUWGameModes, Log, TEXT("Race: GO!"));
+	UE_LOG(LogUWGameplay, Log, TEXT("Race: GO!"));
 }
 
 // ========== Internal: Checkpoint Resolution ==========
@@ -276,12 +277,12 @@ void AUWRaceGameMode::ResolveCheckpoints()
 		}
 		else
 		{
-			UE_LOG(LogUWGameModes, Warning, TEXT("Race: Failed to resolve checkpoint at index %d"), ResolvedCheckpoints.Num());
+			UE_LOG(LogUWGameplay, Warning, TEXT("Race: Failed to resolve checkpoint at index %d"), ResolvedCheckpoints.Num());
 			ResolvedCheckpoints.Add(nullptr);
 		}
 	}
 
-	UE_LOG(LogUWGameModes, Log, TEXT("Race: Resolved %d checkpoints"), ResolvedCheckpoints.Num());
+	UE_LOG(LogUWGameplay, Log, TEXT("Race: Resolved %d checkpoints"), ResolvedCheckpoints.Num());
 }
 
 void AUWRaceGameMode::InitializePlayerRaceData()
@@ -385,7 +386,7 @@ void AUWRaceGameMode::HandleCheckpointReached(AController* Player, int32 Checkpo
 
 	OnCheckpointReached.Broadcast(PS, CheckpointIndex, NumCheckpoints);
 
-	UE_LOG(LogUWGameModes, Verbose, TEXT("Race: %s reached checkpoint %d/%d (lap %d)"),
+	UE_LOG(LogUWGameplay, Verbose, TEXT("Race: %s reached checkpoint %d/%d (lap %d)"),
 		PS ? *PS->GetPlayerName() : TEXT("Unknown"), CheckpointIndex + 1, NumCheckpoints, Data->CurrentLap);
 
 	// Check if this is the start/finish line and we've hit all checkpoints this lap
@@ -433,7 +434,7 @@ void AUWRaceGameMode::HandleLapCompleted(AController* Player)
 
 	OnLapCompleted.Broadcast(PS, Data->CurrentLap, LapTime);
 
-	UE_LOG(LogUWGameModes, Log, TEXT("Race: %s completed lap %d in %.2fs"),
+	UE_LOG(LogUWGameplay, Log, TEXT("Race: %s completed lap %d in %.2fs"),
 		PS ? *PS->GetPlayerName() : TEXT("Unknown"), Data->CurrentLap, LapTime);
 
 	// Check if race is finished for this player
@@ -480,7 +481,7 @@ void AUWRaceGameMode::HandlePlayerFinished(AController* Player)
 	OnRaceFinished.Broadcast(PS, Data->FinishPosition, Data->TotalRaceTime);
 	K2_OnPlayerFinished(PS, Data->FinishPosition);
 
-	UE_LOG(LogUWGameModes, Log, TEXT("Race: %s finished in position %d! Time: %.2fs"),
+	UE_LOG(LogUWGameplay, Log, TEXT("Race: %s finished in position %d! Time: %.2fs"),
 		PS ? *PS->GetPlayerName() : TEXT("Unknown"), Data->FinishPosition, Data->TotalRaceTime);
 }
 
@@ -530,7 +531,7 @@ void AUWRaceGameMode::RespawnAtLastCheckpoint(AController* Player)
 		Player->Possess(NewPawn);
 	}
 
-	UE_LOG(LogUWGameModes, Verbose, TEXT("Race: Respawned %s at checkpoint %d"),
+	UE_LOG(LogUWGameplay, Verbose, TEXT("Race: Respawned %s at checkpoint %d"),
 		*Player->GetName(), RespawnCheckpointIndex);
 }
 

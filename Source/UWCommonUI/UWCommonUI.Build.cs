@@ -20,6 +20,7 @@ public class UWCommonUI : ModuleRules
 			"GameplayTags",
 			"CommonUI",
 			"CommonInput",
+			"LGUI",             // 3D UI framework (raycaster source base class)
 
 			// UEWorldsCore modules
 			"UEWorldsCore",

@@ -4,7 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Core/UWSubsystem.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWPickup::AUWPickup()
 {
@@ -92,7 +92,7 @@ bool AUWPickup::Collect(AActor* Collector)
 		return false;
 	}
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Pickup %s: Collected by %s"), *GetName(), *Collector->GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Pickup %s: Collected by %s"), *GetName(), *Collector->GetName());
 
 	// Modify metric if configured
 	if (bModifyMetric && !MetricKey.IsNone())
@@ -127,7 +127,7 @@ void AUWPickup::ForceRespawn()
 	SetAvailable(true);
 	K2_OnRespawned();
 
-	UE_LOG(LogUEWorldsGameplay, Verbose, TEXT("Pickup %s: Respawned"), *GetName());
+	UE_LOG(LogUWObjects, Verbose, TEXT("Pickup %s: Respawned"), *GetName());
 }
 
 void AUWPickup::OnPickupOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,

@@ -1,7 +1,6 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Avatar/UWAvatarUGCSubsystem.h"
-#include "Social/UWModerationSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"

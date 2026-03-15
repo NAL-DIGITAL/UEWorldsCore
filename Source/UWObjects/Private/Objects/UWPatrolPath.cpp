@@ -2,7 +2,7 @@
 
 #include "Objects/UWPatrolPath.h"
 #include "Components/SplineComponent.h"
-#include "UEWorldsGameplay.h"
+#include "UWObjects.h"
 
 AUWPatrolPath::AUWPatrolPath()
 {

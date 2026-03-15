@@ -24,6 +24,8 @@ public class UWFlowNodes : ModuleRules
 		{
 			"GameplayAbilities",     // ApplyEffect node
 			"UWCommonUI",            // Notification node (HUD subsystem)
+			"UWInventory",           // Inventory FlowNodes
+			"UWProgression",         // Quest FlowNodes
 			"ProceduralDungeon"      // Dungeon generation FlowNode
 		});
 	}
