@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameModes/UWScoreTypes.h"
+#include "GameModes/UWGameModeConfig.h"
 #include "UWGameModeBase.generated.h"
 
 class AUWPlayerState;
@@ -12,6 +13,7 @@ class AUWGameStateBase;
 class AUWCharacter;
 class AUWPlayerStart;
 class AUWScoreHUD;
+class UUWGameplayMessageSubsystem;
 
 /**
  * UWGameModeBase - Base game mode with team and scoring support.
@@ -101,6 +103,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
 	bool bAutoStartMatch = true;
 
+	/** Data-driven mode configuration. If assigned, overrides the properties above at BeginPlay.
+	 *  Create UUWGameModeConfig assets to configure game modes without Blueprint subclassing. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
+	TObjectPtr<UUWGameModeConfig> ModeConfig;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
@@ -120,9 +127,23 @@ protected:
 	/** Handle respawn timer */
 	void HandleRespawn(AController* Player);
 
+	/** Apply common config from a UUWGameModeConfig. Called in BeginPlay if ModeConfig is set. */
+	virtual void ApplyModeConfig(const UUWGameModeConfig* Config);
+
+	/** Get the gameplay message subsystem */
+	UUWGameplayMessageSubsystem* GetMessageSubsystem() const;
+
+	/** Helper: broadcast a gameplay message on a channel */
+	void BroadcastGameplayMessage(FGameplayTag Channel, AActor* Source = nullptr, AActor* Target = nullptr,
+		float Value = 0.0f, int32 IntValue = 0, const FGameplayTagContainer& ContextTags = FGameplayTagContainer());
+
 	/** Warmup timer */
 	FTimerHandle WarmupTimerHandle;
 
 	/** Respawn timers */
 	TMap<AController*, FTimerHandle> RespawnTimers;
+
+private:
+	/** Cached message subsystem */
+	mutable TWeakObjectPtr<UUWGameplayMessageSubsystem> CachedMessageSubsystem;
 };

@@ -79,11 +79,15 @@ public:
 
 	// ========== Event System ==========
 
-	/** Broadcast an event to all listeners */
-	UFUNCTION(BlueprintCallable, Category = "UE Worlds|Events")
+	/** Broadcast an event to all listeners.
+	 *  @deprecated Use UUWGameplayMessageSubsystem::BroadcastMessage with GameplayTag channels instead.
+	 *  This method still works but also forwards to the new message subsystem. */
+	UE_DEPRECATED(5.7, "Use UUWGameplayMessageSubsystem::BroadcastMessage instead.")
+	UFUNCTION(BlueprintCallable, Category = "UE Worlds|Events", meta = (DeprecatedFunction, DeprecationMessage = "Use UUWGameplayMessageSubsystem::BroadcastMessage instead."))
 	void BroadcastEvent(FName EventID, const FUWEventPayload& Payload);
 
-	/** Event delegate - bind to receive all events */
+	/** Event delegate - bind to receive all events.
+	 *  @deprecated Use UUWGameplayMessageSubsystem::ListenForMessage instead. */
 	UPROPERTY(BlueprintAssignable, Category = "UE Worlds|Events")
 	FUWEventDelegate OnEventBroadcast;
 

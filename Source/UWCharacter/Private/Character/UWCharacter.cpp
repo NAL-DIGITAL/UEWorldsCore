@@ -396,6 +396,9 @@ void AUWCharacter::Internal_ModifyMetric(FUWCharacterMetric& Metric, float Delta
 			RegenDelayTimers.Add(Metric.MetricName, Metric.RegenDelay);
 		}
 
+		// Sync to GAS attributes so they never drift from metrics
+		SyncMetricToGAS(Metric);
+
 		// Fire events
 		FUWMetricChangeInfo ChangeInfo;
 		ChangeInfo.MetricName = Metric.MetricName;
@@ -570,6 +573,10 @@ void AUWCharacter::FinishRespawn()
 	// Clear modifiers
 	ActiveModifiers.Empty();
 	RegenDelayTimers.Empty();
+
+	// Sync reset values to GAS
+	SyncMetricToGAS(Health);
+	SyncMetricToGAS(Stamina);
 
 	CharacterLifeState = UWTags::State_Character_Alive;
 
@@ -883,6 +890,27 @@ bool AUWCharacter::Server_RemoveModifier_Validate(FName ModifierID)
 void AUWCharacter::Server_RemoveModifier_Implementation(FName ModifierID)
 {
 	RemoveModifier(ModifierID);
+}
+
+// ========== GAS Sync ==========
+
+void AUWCharacter::SyncMetricToGAS(const FUWCharacterMetric& Metric)
+{
+	if (!AbilitySystemComponent || !AttributeSet)
+	{
+		return;
+	}
+
+	if (Metric.MetricName == Health.MetricName)
+	{
+		AbilitySystemComponent->SetNumericAttributeBase(UUWAttributeSet::GetHealthAttribute(), Metric.CurrentValue);
+		AbilitySystemComponent->SetNumericAttributeBase(UUWAttributeSet::GetMaxHealthAttribute(), Metric.MaxValue);
+	}
+	else if (Metric.MetricName == Stamina.MetricName)
+	{
+		AbilitySystemComponent->SetNumericAttributeBase(UUWAttributeSet::GetStaminaAttribute(), Metric.CurrentValue);
+		AbilitySystemComponent->SetNumericAttributeBase(UUWAttributeSet::GetMaxStaminaAttribute(), Metric.MaxValue);
+	}
 }
 
 // ========== Subsystem ==========

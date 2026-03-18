@@ -2,6 +2,7 @@
 
 #include "GameModes/UWSurvivalGameState.h"
 #include "Net/UnrealNetwork.h"
+#include "Net/Core/PushModel/PushModel.h"
 
 AUWSurvivalGameState::AUWSurvivalGameState()
 {
@@ -12,19 +13,22 @@ void AUWSurvivalGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AUWSurvivalGameState, CurrentWave);
-	DOREPLIFETIME(AUWSurvivalGameState, TotalWaves);
-	DOREPLIFETIME(AUWSurvivalGameState, WaveState);
-	DOREPLIFETIME(AUWSurvivalGameState, EnemiesAlive);
-	DOREPLIFETIME(AUWSurvivalGameState, EnemiesTotal);
-	DOREPLIFETIME(AUWSurvivalGameState, TotalEnemiesKilled);
-	DOREPLIFETIME(AUWSurvivalGameState, bCurrentWaveIsBoss);
-	DOREPLIFETIME(AUWSurvivalGameState, TeamTotalScore);
-	DOREPLIFETIME(AUWSurvivalGameState, CurrentDifficulty);
-	DOREPLIFETIME(AUWSurvivalGameState, WaveStartTime);
-	DOREPLIFETIME(AUWSurvivalGameState, RestStartTime);
-	DOREPLIFETIME(AUWSurvivalGameState, RestDuration);
-	DOREPLIFETIME(AUWSurvivalGameState, WaveHistory);
+	FDoRepLifetimeParams PushParams;
+	PushParams.bIsPushBased = true;
+
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, CurrentWave, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, TotalWaves, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, WaveState, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, EnemiesAlive, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, EnemiesTotal, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, TotalEnemiesKilled, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, bCurrentWaveIsBoss, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, TeamTotalScore, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, CurrentDifficulty, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, WaveStartTime, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, RestStartTime, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, RestDuration, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWSurvivalGameState, WaveHistory, PushParams);
 }
 
 float AUWSurvivalGameState::GetCurrentWaveElapsedTime() const
@@ -63,6 +67,7 @@ void AUWSurvivalGameState::SetWaveState(EUWSurvivalWaveState NewState)
 	if (WaveState != NewState)
 	{
 		WaveState = NewState;
+		MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, WaveState, this);
 		OnWaveStateChanged.Broadcast(NewState);
 	}
 }
@@ -72,6 +77,9 @@ void AUWSurvivalGameState::SetCurrentWaveInfo(int32 InWaveNumber, int32 InTotalW
 	CurrentWave = InWaveNumber;
 	TotalWaves = InTotalWaves;
 	bCurrentWaveIsBoss = bIsBoss;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, CurrentWave, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, TotalWaves, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, bCurrentWaveIsBoss, this);
 }
 
 void AUWSurvivalGameState::SetEnemyCounts(int32 InAlive, int32 InTotal)
@@ -79,6 +87,8 @@ void AUWSurvivalGameState::SetEnemyCounts(int32 InAlive, int32 InTotal)
 	bool bChanged = (EnemiesAlive != InAlive || EnemiesTotal != InTotal);
 	EnemiesAlive = InAlive;
 	EnemiesTotal = InTotal;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, EnemiesAlive, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, EnemiesTotal, this);
 
 	if (bChanged)
 	{
@@ -89,12 +99,15 @@ void AUWSurvivalGameState::SetEnemyCounts(int32 InAlive, int32 InTotal)
 void AUWSurvivalGameState::IncrementEnemiesKilled()
 {
 	TotalEnemiesKilled++;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, TotalEnemiesKilled, this);
 }
 
 void AUWSurvivalGameState::RecordEnemySpawned()
 {
 	EnemiesAlive++;
 	EnemiesTotal++;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, EnemiesAlive, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, EnemiesTotal, this);
 	OnEnemyCountChanged.Broadcast(EnemiesAlive, EnemiesTotal);
 }
 
@@ -102,36 +115,46 @@ void AUWSurvivalGameState::RecordEnemyKilled()
 {
 	EnemiesAlive = FMath::Max(0, EnemiesAlive - 1);
 	TotalEnemiesKilled++;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, EnemiesAlive, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, TotalEnemiesKilled, this);
 	OnEnemyCountChanged.Broadcast(EnemiesAlive, EnemiesTotal);
 }
 
 void AUWSurvivalGameState::SetCurrentDifficulty(const FUWWaveDifficultyMultipliers& InDifficulty)
 {
 	CurrentDifficulty = InDifficulty;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, CurrentDifficulty, this);
 }
 
 void AUWSurvivalGameState::AddTeamTotalScore(int32 Amount)
 {
 	TeamTotalScore += Amount;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, TeamTotalScore, this);
 }
 
 void AUWSurvivalGameState::RecordWaveStartTime()
 {
 	WaveStartTime = GetServerWorldTimeSeconds();
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, WaveStartTime, this);
 	// Reset per-wave enemy counts
 	EnemiesAlive = 0;
 	EnemiesTotal = 0;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, EnemiesAlive, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, EnemiesTotal, this);
 }
 
 void AUWSurvivalGameState::RecordRestStart(float Duration)
 {
 	RestStartTime = GetServerWorldTimeSeconds();
 	RestDuration = Duration;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, RestStartTime, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, RestDuration, this);
 }
 
 void AUWSurvivalGameState::AddWaveResult(const FUWWaveResult& Result)
 {
 	WaveHistory.Add(Result);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWSurvivalGameState, WaveHistory, this);
 }
 
 void AUWSurvivalGameState::CheckWinConditions()

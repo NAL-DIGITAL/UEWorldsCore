@@ -370,6 +370,9 @@ protected:
 	FUWCharacterMetric* FindMetricMutable(FName MetricName);
 	const FUWCharacterMetric* FindMetric(FName MetricName) const;
 
+	/** Sync a metric's current/max values to the corresponding GAS attribute (if any) */
+	void SyncMetricToGAS(const FUWCharacterMetric& Metric);
+
 	/** Update metric regeneration */
 	void UpdateMetricRegeneration(float DeltaTime);
 

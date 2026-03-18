@@ -1,15 +1,27 @@
 # UEWorldsCore — Compact Reference
 
-Tag-based game mechanics plugin for UE 5.7. 4 modules, 32 primitives, signal system, 5+ game modes.
+Tag-based game mechanics plugin for UE 5.7. 15 runtime modules + 1 test module, 32 primitives, signal system, 8+ game modes.
 
 ## Modules
 
 | Module | Type | Purpose |
 |--------|------|---------|
-| UEWorldsCore | Runtime+Editor | Core: signals, serialization, taxonomy, HTTP API |
-| UEWorldsGameplay | Runtime | Characters, combat, quests, economy, game modes, primitives |
-| UWFlowNodes | Editor | FlowGraph visual scripting (18 nodes) |
-| UWCommonUI | Runtime | HUD, scoreboards, widgets |
+| UEWorldsCore | Runtime | Core: primitives base, signal system, gameplay tags, subsystems |
+| UWCreator | Runtime | World serialization (FUWWorldDocument), HTTP API, undo/redo, taxonomy |
+| UWTaxonomy | Runtime | Mesh classification, auto-wrapper, tag mapping |
+| UWCharacter | Runtime | AUWCharacter (ALS-based), metrics, modifiers, input, interactions |
+| UWCombat | Runtime | Damage pipeline, weapons, projectiles, GAS abilities |
+| UWInventory | Runtime | Item definitions, equipment slots, inventory management |
+| UWProgression | Runtime | Quests, achievements, XP/leveling |
+| UWObjects | Runtime | Primitive subclasses (Switch, Door, Platform, Pickup, etc.) |
+| UWEnvironment | Runtime | Weather, time-of-day, environmental effects |
+| UWGameplay | Runtime | Game modes, scoring, teams, match flow, save system |
+| UWAI | Runtime | AI agents, MassEntity integration, RPAI, patrol, smart objects |
+| UWSocial | Runtime | Dialogue trees, social features, moderation |
+| UWAnimation | Runtime | ML motion capture, NNE integration, anim test actors |
+| UWFlowNodes | Runtime | FlowGraph visual scripting (18 nodes) |
+| UWCommonUI | Runtime | HUD, scoreboards, widgets (CommonUI + LGUI) |
+| UWTests | DeveloperTool | Automation tests for all modules above |
 
 ## Primitives Quick Reference
 

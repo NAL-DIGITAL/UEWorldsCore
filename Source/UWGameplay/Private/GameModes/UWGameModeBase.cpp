@@ -7,8 +7,11 @@
 #include "GameModes/UWPlayerStart.h"
 #include "GameModes/UWScoreHUD.h"
 #include "Core/UWGameplayTags.h"
+#include "Core/UWGameplayMessageSubsystem.h"
+#include "Core/UWMessageTags.h"
 #include "GameFramework/PlayerStart.h"
 #include "EngineUtils.h"
+#include "Net/Core/PushModel/PushModel.h"
 
 AUWGameModeBase::AUWGameModeBase()
 {
@@ -21,6 +24,12 @@ AUWGameModeBase::AUWGameModeBase()
 void AUWGameModeBase::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Apply data-driven config if assigned
+	if (ModeConfig)
+	{
+		ApplyModeConfig(ModeConfig);
+	}
 }
 
 void AUWGameModeBase::InitGameState()
@@ -97,6 +106,9 @@ void AUWGameModeBase::StartMatch()
 		UWGS->SetMatchState(EUWMatchState::InProgress);
 	}
 
+	// Broadcast match started message
+	BroadcastGameplayMessage(UWTags::Message_Match_Started);
+
 	// Reset all player stats
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -116,6 +128,9 @@ void AUWGameModeBase::EndMatch()
 	{
 		UWGS->SetMatchState(EUWMatchState::PostMatch);
 	}
+
+	// Broadcast match ended message
+	BroadcastGameplayMessage(UWTags::Message_Match_Ended);
 }
 
 void AUWGameModeBase::RestartMatch()
@@ -274,6 +289,12 @@ void AUWGameModeBase::OnGameEvent(const FUWScoreEventData& Event)
 
 		const bool bHeadshot = Event.ContextTags.HasTag(UWTags::Context_Kill_Headshot);
 		UWGS->ProcessKill(KillerPS, VictimPS, bHeadshot);
+
+		// Broadcast kill message on the new message system
+		FGameplayTag KillChannel = bHeadshot ? UWTags::Message_Kill_Headshot : UWTags::Message_Kill;
+		AActor* KillerActor = KillerPS ? Cast<AActor>(KillerPS->GetOwner()) : nullptr;
+		AActor* VictimActor = VictimPS ? Cast<AActor>(VictimPS->GetOwner()) : nullptr;
+		BroadcastGameplayMessage(KillChannel, KillerActor, VictimActor, 0.0f, 0, Event.ContextTags);
 	}
 	// Subclasses can override to handle additional event types (Objective, Custom, etc.)
 }
@@ -325,4 +346,58 @@ void AUWGameModeBase::HandleRespawn(AController* Player)
 void AUWGameModeBase::TickWarmup(float DeltaTime)
 {
 	// Can be overridden for warmup logic
+}
+
+
+void AUWGameModeBase::ApplyModeConfig(const UUWGameModeConfig* Config)
+{
+	if (!Config)
+	{
+		return;
+	}
+
+	const FUWGameModeCommonConfig& Common = Config->Common;
+	NumTeams = Common.NumTeams;
+	RespawnDelay = Common.RespawnDelay;
+	WarmupTime = Common.WarmupTime;
+	MinPlayersToStart = Common.MinPlayersToStart;
+	bAutoStartMatch = Common.bAutoStartMatch;
+
+	// Apply to game state
+	if (AUWGameStateBase* UWGS = GetUWGameState())
+	{
+		UWGS->MatchTimeLimit = Common.MatchTimeLimit;
+		UWGS->ScoreLimit = Common.ScoreLimit;
+		UWGS->ScoreConfig = Common.ScoreConfig;
+		MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, MatchTimeLimit, UWGS);
+		MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, ScoreLimit, UWGS);
+	}
+}
+
+UUWGameplayMessageSubsystem* AUWGameModeBase::GetMessageSubsystem() const
+{
+	if (!CachedMessageSubsystem.IsValid())
+	{
+		CachedMessageSubsystem = UUWGameplayMessageSubsystem::Get(this);
+	}
+	return CachedMessageSubsystem.Get();
+}
+
+void AUWGameModeBase::BroadcastGameplayMessage(FGameplayTag Channel, AActor* Source, AActor* Target,
+	float Value, int32 IntValue, const FGameplayTagContainer& ContextTags)
+{
+	UUWGameplayMessageSubsystem* MsgSys = GetMessageSubsystem();
+	if (!MsgSys)
+	{
+		return;
+	}
+
+	FUWGameplayMessage Msg;
+	Msg.Channel = Channel;
+	Msg.Source = Source;
+	Msg.Target = Target;
+	Msg.Value = Value;
+	Msg.IntValue = IntValue;
+	Msg.ContextTags = ContextTags;
+	MsgSys->BroadcastMessage(Channel, Msg);
 }

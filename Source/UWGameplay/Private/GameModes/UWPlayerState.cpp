@@ -2,6 +2,7 @@
 
 #include "GameModes/UWPlayerState.h"
 #include "Net/UnrealNetwork.h"
+#include "Net/Core/PushModel/PushModel.h"
 
 AUWPlayerState::AUWPlayerState()
 {
@@ -12,8 +13,11 @@ void AUWPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AUWPlayerState, TeamId);
-	DOREPLIFETIME(AUWPlayerState, Stats);
+	FDoRepLifetimeParams PushParams;
+	PushParams.bIsPushBased = true;
+
+	DOREPLIFETIME_WITH_PARAMS(AUWPlayerState, TeamId, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWPlayerState, Stats, PushParams);
 }
 
 void AUWPlayerState::CopyProperties(APlayerState* PlayerState)
@@ -32,6 +36,7 @@ void AUWPlayerState::SetTeamId(int32 NewTeamId)
 	if (TeamId != NewTeamId)
 	{
 		TeamId = NewTeamId;
+		MARK_PROPERTY_DIRTY_FROM_NAME(AUWPlayerState, TeamId, this);
 		OnTeamChanged.Broadcast(this, NewTeamId);
 	}
 }
@@ -49,6 +54,7 @@ void AUWPlayerState::AddScore(int32 Amount)
 {
 	int32 OldScore = Stats.Score;
 	Stats.Score += Amount;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWPlayerState, Stats, this);
 
 	// Also update the built-in score
 	SetScore(static_cast<float>(Stats.Score));
@@ -76,6 +82,8 @@ void AUWPlayerState::RecordKill(AUWPlayerState* Victim, bool bHeadshot)
 	{
 		Stats.Teamkills++;
 	}
+
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWPlayerState, Stats, this);
 }
 
 void AUWPlayerState::RecordDeath(AUWPlayerState* Killer)
@@ -88,17 +96,21 @@ void AUWPlayerState::RecordDeath(AUWPlayerState* Killer)
 	{
 		Stats.Suicides++;
 	}
+
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWPlayerState, Stats, this);
 }
 
 void AUWPlayerState::RecordAssist(AUWPlayerState* Killer, AUWPlayerState* Victim)
 {
 	Stats.Assists++;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWPlayerState, Stats, this);
 }
 
 void AUWPlayerState::RecordDamage(float DamageDealt, float DamageReceived)
 {
 	Stats.DamageDealt += DamageDealt;
 	Stats.DamageReceived += DamageReceived;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWPlayerState, Stats, this);
 }
 
 void AUWPlayerState::AddCustomStat(FGameplayTag StatTag, int32 Amount)
@@ -111,11 +123,13 @@ void AUWPlayerState::AddCustomStat(FGameplayTag StatTag, int32 Amount)
 	{
 		Stats.CustomStats.Add(StatTag, Amount);
 	}
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWPlayerState, Stats, this);
 }
 
 void AUWPlayerState::ResetStats()
 {
 	Stats.Reset();
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWPlayerState, Stats, this);
 	SetScore(0.0f);
 	OnScoreChanged.Broadcast(this, 0, -Stats.Score);
 }

@@ -3,6 +3,7 @@
 #include "GameModes/UWGameStateBase.h"
 #include "GameModes/UWPlayerState.h"
 #include "Net/UnrealNetwork.h"
+#include "Net/Core/PushModel/PushModel.h"
 
 AUWGameStateBase::AUWGameStateBase()
 {
@@ -14,14 +15,17 @@ void AUWGameStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AUWGameStateBase, bTeamGame);
-	DOREPLIFETIME(AUWGameStateBase, NumTeams);
-	DOREPLIFETIME(AUWGameStateBase, MatchState);
-	DOREPLIFETIME(AUWGameStateBase, TeamStats);
-	DOREPLIFETIME(AUWGameStateBase, MatchStartTime);
-	DOREPLIFETIME(AUWGameStateBase, MatchTimeLimit);
-	DOREPLIFETIME(AUWGameStateBase, ScoreLimit);
-	DOREPLIFETIME(AUWGameStateBase, bFirstBloodOccurred);
+	FDoRepLifetimeParams PushParams;
+	PushParams.bIsPushBased = true;
+
+	DOREPLIFETIME_WITH_PARAMS(AUWGameStateBase, bTeamGame, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWGameStateBase, NumTeams, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWGameStateBase, MatchState, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWGameStateBase, TeamStats, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWGameStateBase, MatchStartTime, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWGameStateBase, MatchTimeLimit, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWGameStateBase, ScoreLimit, PushParams);
+	DOREPLIFETIME_WITH_PARAMS(AUWGameStateBase, bFirstBloodOccurred, PushParams);
 }
 
 void AUWGameStateBase::Tick(float DeltaSeconds)
@@ -39,10 +43,12 @@ void AUWGameStateBase::SetMatchState(EUWMatchState NewState)
 	if (MatchState != NewState)
 	{
 		MatchState = NewState;
+		MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, MatchState, this);
 
 		if (NewState == EUWMatchState::InProgress)
 		{
 			MatchStartTime = GetServerWorldTimeSeconds();
+			MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, MatchStartTime, this);
 		}
 
 		OnMatchStateChanged.Broadcast(NewState);
@@ -79,6 +85,10 @@ void AUWGameStateBase::InitializeTeams(int32 InNumTeams)
 		NewTeam.TeamId = i;
 		TeamStats.Add(NewTeam);
 	}
+
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, bTeamGame, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, NumTeams, this);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, TeamStats, this);
 }
 
 FUWTeamStats AUWGameStateBase::GetTeamStats(int32 TeamId) const
@@ -105,6 +115,7 @@ void AUWGameStateBase::AddTeamScore(int32 TeamId, int32 Amount)
 		if (Team.TeamId == TeamId)
 		{
 			Team.Score += Amount;
+			MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, TeamStats, this);
 			OnTeamScoreChanged.Broadcast(TeamId, Team.Score, Amount);
 			return;
 		}
@@ -265,6 +276,7 @@ void AUWGameStateBase::NotifyFirstBlood(AUWPlayerState* Killer)
 	}
 
 	bFirstBloodOccurred = true;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, bFirstBloodOccurred, this);
 	Killer->AddScore(ScoreConfig.FirstBloodBonus);
 	OnFirstBlood.Broadcast(Killer);
 }
