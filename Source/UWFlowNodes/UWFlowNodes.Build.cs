@@ -27,7 +27,10 @@ public class UWFlowNodes : ModuleRules
 			"UWInventory",           // Inventory FlowNodes
 			"UWProgression",         // Quest FlowNodes
 			"ProceduralDungeon",     // Dungeon generation FlowNode
-			"UWAnimation"            // Animation FlowNodes (SetAnimStyle, PlayInteraction)
+			"UWAnimation",           // Animation FlowNodes (SetAnimStyle, PlayInteraction)
+			"Inkpot",                // Ink narrative runtime (InkStory FlowNode)
+			"InkPlusPlus",           // Ink runtime core
+			"PCG"                    // PCG runtime (ExecutePCG FlowNode)
 		});
 	}
 }
