@@ -6,6 +6,7 @@
 #include "AlsCharacter.h"
 #include "AbilitySystemInterface.h"
 #include "GameplayTagAssetInterface.h"
+#include "InputActionValue.h"
 #include "Character/UWCharacterTypes.h"
 #include "Core/UWGameplayTags.h"
 #include "GAS/UWAbilitySystemComponent.h"
@@ -16,6 +17,8 @@
 class AUWPrimitive;
 class AUWInteraction;
 class UUWSubsystem;
+class UUWInputConfig;
+class UUWInputComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWCustomMetricsReplicatedDelegate);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWActiveModifiersReplicatedDelegate);
@@ -31,6 +34,8 @@ class UWCHARACTER_API AUWCharacter : public AAlsCharacter, public IGameplayTagAs
 
 public:
 	explicit AUWCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 	// ========== IGameplayTagAssetInterface ==========
 	virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override;
@@ -231,7 +236,71 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "UW Character|Events")
 	FUWActiveModifiersReplicatedDelegate OnActiveModifiersReplicated;
 
+	// ========== Input ==========
+
+	/**
+	 * Input configuration (tag→InputAction mapping + platform IMCs).
+	 * Assign via Blueprint defaults or per-world game mode.
+	 * If null, input binding is skipped (for AI-controlled characters).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW Character|Input")
+	TObjectPtr<UUWInputConfig> InputConfig;
+
+	/** Mouse look sensitivity multiplier */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Input", meta = (ClampMin = "0.1", ClampMax = "10.0"))
+	float LookSensitivityMouse = 1.0f;
+
+	/** Stick look sensitivity (degrees/sec at full deflection) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Input", meta = (ClampMin = "10.0", ClampMax = "300.0"))
+	float LookSensitivityStick = 75.0f;
+
+	/** Whether sprint is toggle or hold */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Input")
+	bool bSprintToggle = false;
+
+	/** Whether crouch is toggle or hold */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Input")
+	bool bCrouchToggle = true;
+
 protected:
+	// ========== Input Callbacks ==========
+
+	/** Movement input (WASD / Left Stick) → AddMovementInput for ALS */
+	void Input_Move(const FInputActionValue& Value);
+
+	/** Mouse look → direct controller rotation */
+	void Input_LookMouse(const FInputActionValue& Value);
+
+	/** Gamepad stick look → delta-time-scaled rotation */
+	void Input_LookStick(const FInputActionValue& Value);
+
+	/** Jump started */
+	void Input_Jump(const FInputActionValue& Value);
+
+	/** Jump released (variable jump height) */
+	void Input_StopJump(const FInputActionValue& Value);
+
+	/** Sprint pressed */
+	void Input_Sprint(const FInputActionValue& Value);
+
+	/** Sprint released (for hold mode) */
+	void Input_StopSprint(const FInputActionValue& Value);
+
+	/** Crouch toggle */
+	void Input_Crouch(const FInputActionValue& Value);
+
+	/** Interact with focused object */
+	void Input_Interact(const FInputActionValue& Value);
+
+	/** Auto-run toggle */
+	void Input_AutoRun(const FInputActionValue& Value);
+
+	/** GAS bridge — ability input pressed (tag passed from binding) */
+	void Input_AbilityInputTagPressed(FGameplayTag InputTag);
+
+	/** GAS bridge — ability input released */
+	void Input_AbilityInputTagReleased(FGameplayTag InputTag);
+
 	// ========== GAS ==========
 
 	/** Network optimization component */
@@ -311,6 +380,12 @@ protected:
 	void HandleDeath(AActor* Killer);
 
 private:
+	/** Handles for ability input bindings (for cleanup) */
+	TArray<uint32> AbilityInputBindHandles;
+
+	/** Auto-run state */
+	bool bAutoRunning = false;
+
 	/** Timers for regeneration delay */
 	TMap<FName, float> RegenDelayTimers;
 

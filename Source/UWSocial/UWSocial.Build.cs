@@ -25,7 +25,10 @@ public class UWSocial : ModuleRules
 			"OnlineSubsystemUtils",
 			"UMG",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"UWProgression",
+			"UWInventory",
+			"UWAI"
 		});
 	}
 }

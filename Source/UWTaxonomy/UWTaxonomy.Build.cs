@@ -19,8 +19,12 @@ public class UWTaxonomy : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"HTTP",
+			"ImageWrapper",
 			"Json",
-			"JsonUtilities"
+			"JsonUtilities",
+			"RenderCore",
+			"RHI"
 		});
 	}
 }

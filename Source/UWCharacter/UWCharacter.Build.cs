@@ -13,6 +13,7 @@ public class UWCharacter : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"EnhancedInput",       // Enhanced Input System (public — UWInputComponent.h exposes it)
 			"GameplayAbilities",
 			"GameplayTags",
 			"GameplayTasks",
@@ -24,6 +25,7 @@ public class UWCharacter : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"InputCore",
+			"CommonInput",         // Platform detection (ECommonInputType)
 			"NavigationSystem",
 			"Niagara",
 			"Slate",

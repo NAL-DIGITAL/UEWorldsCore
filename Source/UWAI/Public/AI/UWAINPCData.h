@@ -5,10 +5,16 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "AI/UWPersonalityTypes.h"
+#include "UWNPCTypes.h"
 #include "UWAINPCData.generated.h"
 
 class UBehaviorTree;
 class URpaiComposerBehavior;
+class UUWBrainModuleData;
+class UUWNPCCombatProfile;
+class UUWNPCSwarmConfig;
+class UUWNPCLocomotionConfig;
 
 /**
  * UWAINPCData - Data asset defining NPC AI configuration.
@@ -69,4 +75,47 @@ public:
 	/** Home radius — how close is "at home" for the return home behavior */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Navigation", meta = (ClampMin = "0.0"))
 	float HomeRadius = 300.0f;
+
+	// --- Personality ---
+
+	/** Default personality profile for this NPC type. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Personality")
+	FUWPersonalityProfile DefaultPersonality;
+
+	/** Whether to randomize personality spectra within ±Range on spawn. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Personality")
+	bool bRandomizePersonality = false;
+
+	/** Max random deviation from default spectra values. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Personality",
+		meta = (EditCondition = "bRandomizePersonality", ClampMin = "0.0", ClampMax = "0.3"))
+	float PersonalityRandomRange = 0.1f;
+
+	// --- Brain Modules ---
+
+	/** Optional brain modules providing additional tactical rules and behaviors. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Brain")
+	TArray<TObjectPtr<UUWBrainModuleData>> BrainModules;
+
+	// --- NPC System Extension (Phase A) ---
+
+	/** Movement type — determines nav system (NavMesh, Steering, or both) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|AI|Locomotion")
+	EUWLocomotionType LocomotionType = EUWLocomotionType::Ground;
+
+	/** Static mesh for Mass-layer ISM rendering (lower LOD visual) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|AI|Visual")
+	TSoftObjectPtr<UStaticMesh> ISMStaticMesh;
+
+	/** Combat behavior profile (optional — nullptr for non-combat NPCs) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|AI|Combat")
+	TObjectPtr<UUWNPCCombatProfile> CombatProfile = nullptr;
+
+	/** Group/swarm behavior config (optional — nullptr for solitary NPCs) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|AI|Group")
+	TObjectPtr<UUWNPCSwarmConfig> SwarmConfig = nullptr;
+
+	/** Flying/steering locomotion config (optional — nullptr uses defaults) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|AI|Locomotion")
+	TObjectPtr<UUWNPCLocomotionConfig> LocomotionConfig = nullptr;
 };

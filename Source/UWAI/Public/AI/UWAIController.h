@@ -12,6 +12,16 @@ class UUWAIMemoryComponent;
 class UUWRpaiStateAdapter;
 class URpaiComposerBrainComponent;
 class URpaiComposerBehavior;
+class UUWPersonalityComponent;
+class UUWEmotionComponent;
+class UUWOpinionComponent;
+class UUWEpisodicMemoryComponent;
+class UUWTacticalComponent;
+class UUWStrategicComponent;
+class UUWGraphMemoryBridge;
+class UUWReflectiveComponent;
+class UUWSteeringComponent;
+class UUWBossComponent;
 
 /**
  * AUWAIController - Base AI controller for UW NPCs, built on RPAI.
@@ -55,6 +65,36 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
 	URpaiComposerBrainComponent* GetRpaiBrain() const { return RpaiBrain; }
 
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWPersonalityComponent* GetPersonality() const { return PersonalityComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWEmotionComponent* GetEmotion() const { return EmotionComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWOpinionComponent* GetOpinion() const { return OpinionComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWEpisodicMemoryComponent* GetEpisodicMemory() const { return EpisodicComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWTacticalComponent* GetTactical() const { return TacticalComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWStrategicComponent* GetStrategic() const { return StrategicComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWGraphMemoryBridge* GetGraphBridge() const { return GraphBridgeComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWReflectiveComponent* GetReflective() const { return ReflectiveComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWSteeringComponent* GetSteering() const { return SteeringComp; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|AI")
+	UUWBossComponent* GetBoss() const { return BossComp; }
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
@@ -77,6 +117,37 @@ private:
 	UPROPERTY()
 	TObjectPtr<URpaiComposerBrainComponent> RpaiBrain;
 
+	UPROPERTY()
+	TObjectPtr<UUWPersonalityComponent> PersonalityComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWEmotionComponent> EmotionComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWOpinionComponent> OpinionComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWEpisodicMemoryComponent> EpisodicComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWTacticalComponent> TacticalComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWStrategicComponent> StrategicComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWGraphMemoryBridge> GraphBridgeComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWReflectiveComponent> ReflectiveComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWSteeringComponent> SteeringComp;
+
+	UPROPERTY()
+	TObjectPtr<UUWBossComponent> BossComp;
+
 	void InitializeComponents(APawn* InPawn);
 	void InitializeRpaiBrain(APawn* InPawn);
+	void InitializeNPCSystemComponents(APawn* InPawn);
 };

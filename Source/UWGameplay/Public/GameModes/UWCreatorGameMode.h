@@ -41,7 +41,7 @@ public:
 
 	/** Port for the creator HTTP server */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Creator|Server")
-	int32 HttpServerPort = 8080;
+	int32 HttpServerPort = 8090;
 
 	/** Auto-start the HTTP server on BeginPlay */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Creator|Server")

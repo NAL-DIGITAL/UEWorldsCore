@@ -285,6 +285,93 @@ struct UEWORLDSCORE_API FUWSavedPrimitive
 };
 
 /**
+ * Saved NPC state — persists NPC position, group, and health across saves
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedNPC
+{
+	GENERATED_BODY()
+
+	/** NPC Data asset path */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FSoftObjectPath NPCDataPath;
+
+	/** NPC unique ID */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 UniqueID = 0;
+
+	/** World transform */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FTransform Transform;
+
+	/** Health percent 0..1 */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float HealthPercent = 1.0f;
+
+	/** Current alert level (0=Calm..3=Combat) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 AlertLevel = 0;
+
+	/** Group ID this NPC belongs to (-1 = none) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 GroupID = -1;
+
+	/** Boss phase index (0 if not a boss) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 BossPhaseIndex = 0;
+
+	/** Custom state key-values for extensibility */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TMap<FName, float> CustomState;
+};
+
+/**
+ * Saved NPC group — persists group membership across saves
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedNPCGroup
+{
+	GENERATED_BODY()
+
+	/** Group ID */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 GroupID = 0;
+
+	/** Leader NPC unique ID */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 LeaderUniqueID = 0;
+
+	/** Group center location */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FVector GroupCenter = FVector::ZeroVector;
+
+	/** Group tags */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FGameplayTagContainer GroupTags;
+};
+
+/**
+ * Saved AI Director state — persists intensity and difficulty
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedDirectorState
+{
+	GENERATED_BODY()
+
+	/** Current difficulty level (0-4) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 DifficultyLevel = 2;
+
+	/** Current player stress intensity */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float CurrentIntensity = 0.0f;
+
+	/** Remaining spawn budget */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float SpawnBudget = 100.0f;
+};
+
+/**
  * Saved world data
  */
 USTRUCT(BlueprintType)
@@ -303,6 +390,18 @@ struct UEWORLDSCORE_API FUWSavedWorld
 	/** World metrics */
 	UPROPERTY(SaveGame, BlueprintReadWrite)
 	TMap<FName, float> WorldMetrics;
+
+	/** Saved NPC states */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedNPC> NPCs;
+
+	/** Saved NPC groups */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedNPCGroup> NPCGroups;
+
+	/** Saved AI Director state */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FUWSavedDirectorState DirectorState;
 };
 
 /**

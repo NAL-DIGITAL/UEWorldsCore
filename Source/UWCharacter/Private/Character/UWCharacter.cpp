@@ -7,6 +7,11 @@
 #include "Primitives/UWInteraction.h"
 #include "UWCharacterModule.h"
 #include "Kismet/GameplayStatics.h"
+#include "Input/UWInputComponent.h"
+#include "Input/UWInputConfig.h"
+#include "Input/UWInputTags.h"
+#include "EnhancedInputSubsystems.h"
+#include "Utility/AlsGameplayTags.h"
 
 AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -87,6 +92,181 @@ void AUWCharacter::InitializeAbilitySystem()
 	}
 }
 
+// ========== Input ==========
+
+void AUWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	if (!InputConfig)
+	{
+		UE_LOG(LogUWCharacter, Warning, TEXT("UWCharacter %s: No InputConfig assigned — input won't be bound. "
+			"Assign a UUWInputConfig DataAsset in Blueprint defaults."), *GetName());
+		return;
+	}
+
+	UUWInputComponent* UWIC = Cast<UUWInputComponent>(PlayerInputComponent);
+	if (!UWIC)
+	{
+		UE_LOG(LogUWCharacter, Warning, TEXT("UWCharacter %s: InputComponent is not UUWInputComponent. "
+			"Set DefaultInputComponentClass in project settings or player controller."), *GetName());
+		return;
+	}
+
+	// Add platform-appropriate InputMappingContexts
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (const ULocalPlayer* LP = PC->GetLocalPlayer())
+		{
+			if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+			{
+				UWIC->AddInputMappings(InputConfig, Subsystem);
+			}
+		}
+	}
+
+	// Bind native actions (movement, look, core mechanics)
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Move, ETriggerEvent::Triggered, this, &ThisClass::Input_Move);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Look_Mouse, ETriggerEvent::Triggered, this, &ThisClass::Input_LookMouse);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Look_Stick, ETriggerEvent::Triggered, this, &ThisClass::Input_LookStick);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Jump, ETriggerEvent::Started, this, &ThisClass::Input_Jump);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Jump, ETriggerEvent::Completed, this, &ThisClass::Input_StopJump, false);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Sprint, ETriggerEvent::Started, this, &ThisClass::Input_Sprint);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Sprint, ETriggerEvent::Completed, this, &ThisClass::Input_StopSprint, false);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Crouch, ETriggerEvent::Started, this, &ThisClass::Input_Crouch);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Interact, ETriggerEvent::Started, this, &ThisClass::Input_Interact);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_AutoRun, ETriggerEvent::Started, this, &ThisClass::Input_AutoRun);
+
+	// Bind ability actions (attack, reload, items, etc.) — auto-bridges to GAS
+	UWIC->BindAbilityActions(InputConfig, this,
+		&ThisClass::Input_AbilityInputTagPressed,
+		&ThisClass::Input_AbilityInputTagReleased,
+		AbilityInputBindHandles);
+
+	UE_LOG(LogUWCharacter, Log, TEXT("UWCharacter %s: Input bound with config %s"),
+		*GetName(), *GetNameSafe(InputConfig));
+}
+
+void AUWCharacter::Input_Move(const FInputActionValue& Value)
+{
+	const FVector2D MoveVector = Value.Get<FVector2D>();
+
+	if (bAutoRunning && MoveVector.SizeSquared() > 0.01f)
+	{
+		bAutoRunning = false;
+	}
+
+	if (MoveVector.SizeSquared() > 0.0f)
+	{
+		const FRotator YawRotation(0.f, GetControlRotation().Yaw, 0.f);
+		const FVector ForwardDir = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+		const FVector RightDir = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
+
+		AddMovementInput(ForwardDir, MoveVector.Y);
+		AddMovementInput(RightDir, MoveVector.X);
+	}
+}
+
+void AUWCharacter::Input_LookMouse(const FInputActionValue& Value)
+{
+	const FVector2D LookVector = Value.Get<FVector2D>();
+	AddControllerYawInput(LookVector.X * LookSensitivityMouse);
+	AddControllerPitchInput(LookVector.Y * LookSensitivityMouse);
+}
+
+void AUWCharacter::Input_LookStick(const FInputActionValue& Value)
+{
+	const FVector2D LookVector = Value.Get<FVector2D>();
+	const float DeltaTime = GetWorld()->GetDeltaSeconds();
+	AddControllerYawInput(LookVector.X * LookSensitivityStick * DeltaTime);
+	AddControllerPitchInput(LookVector.Y * LookSensitivityStick * DeltaTime);
+}
+
+void AUWCharacter::Input_Jump(const FInputActionValue& Value)
+{
+	Jump();
+}
+
+void AUWCharacter::Input_StopJump(const FInputActionValue& Value)
+{
+	StopJumping();
+}
+
+void AUWCharacter::Input_Sprint(const FInputActionValue& Value)
+{
+	if (bSprintToggle)
+	{
+		// Toggle mode
+		if (GetDesiredGait() == AlsGaitTags::Sprinting)
+		{
+			SetDesiredGait(AlsGaitTags::Running);
+		}
+		else
+		{
+			SetDesiredGait(AlsGaitTags::Sprinting);
+		}
+	}
+	else
+	{
+		// Hold mode — start sprint
+		SetDesiredGait(AlsGaitTags::Sprinting);
+	}
+}
+
+void AUWCharacter::Input_StopSprint(const FInputActionValue& Value)
+{
+	if (!bSprintToggle)
+	{
+		SetDesiredGait(AlsGaitTags::Running);
+	}
+}
+
+void AUWCharacter::Input_Crouch(const FInputActionValue& Value)
+{
+	if (bCrouchToggle)
+	{
+		if (GetDesiredStance() == AlsStanceTags::Crouching)
+		{
+			SetDesiredStance(AlsStanceTags::Standing);
+		}
+		else
+		{
+			SetDesiredStance(AlsStanceTags::Crouching);
+		}
+	}
+	else
+	{
+		SetDesiredStance(AlsStanceTags::Crouching);
+	}
+}
+
+void AUWCharacter::Input_Interact(const FInputActionValue& Value)
+{
+	UpdateInteractionFocus();
+	TryInteract();
+}
+
+void AUWCharacter::Input_AutoRun(const FInputActionValue& Value)
+{
+	bAutoRunning = !bAutoRunning;
+}
+
+void AUWCharacter::Input_AbilityInputTagPressed(FGameplayTag InputTag)
+{
+	if (AbilitySystemComponent)
+	{
+		AbilitySystemComponent->AbilityInputTagPressed(InputTag);
+	}
+}
+
+void AUWCharacter::Input_AbilityInputTagReleased(FGameplayTag InputTag)
+{
+	if (AbilitySystemComponent)
+	{
+		AbilitySystemComponent->AbilityInputTagReleased(InputTag);
+	}
+}
+
 void AUWCharacter::BeginPlay()
 {
 	Super::BeginPlay();
@@ -113,6 +293,14 @@ void AUWCharacter::Tick(float DeltaTime)
 
 	if (IsAlive())
 	{
+		// Auto-run: keep moving forward
+		if (bAutoRunning)
+		{
+			const FRotator YawRotation(0.f, GetControlRotation().Yaw, 0.f);
+			const FVector ForwardDir = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+			AddMovementInput(ForwardDir, 1.0f);
+		}
+
 		UpdateMetricRegeneration(DeltaTime);
 		UpdateModifiers(DeltaTime);
 	}

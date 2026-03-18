@@ -30,7 +30,24 @@ public:
 	void RemoveAbilitiesFromModule(FName ModuleName);
 	void TrackAbilityForModule(FName ModuleName, FGameplayAbilitySpecHandle Handle);
 
+	/**
+	 * Input bridge — called when an ability-bound input is pressed.
+	 * Finds abilities whose DynamicSpecSourceTags match and activates them.
+	 */
+	void AbilityInputTagPressed(const FGameplayTag& InputTag);
+
+	/** Input bridge — called when an ability-bound input is released. */
+	void AbilityInputTagReleased(const FGameplayTag& InputTag);
+
+	/** Process queued ability input (call in Tick or after input) */
+	void ProcessAbilityInput();
+
 protected:
 	/** Tracks abilities granted by GFPs for cleanup on deactivation */
 	TMap<FName, TArray<FGameplayAbilitySpecHandle>> GFPGrantedAbilities;
+
+	/** Queued ability activations from input (processed next frame) */
+	TArray<FGameplayAbilitySpecHandle> InputPressedSpecHandles;
+	TArray<FGameplayAbilitySpecHandle> InputReleasedSpecHandles;
+	TArray<FGameplayAbilitySpecHandle> InputHeldSpecHandles;
 };

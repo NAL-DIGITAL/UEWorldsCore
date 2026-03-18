@@ -16,6 +16,7 @@
 class UUWCreatorSubsystem;
 class IHttpRouter;
 class FJsonObject;
+class AUWCreatorPawn;
 
 /**
  * Embedded HTTP server for AI agent <-> UE communication.
@@ -53,7 +54,7 @@ public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 
 	UFUNCTION(BlueprintCallable, Category = "UW Creator|Server")
-	void StartServer(int32 Port = 8080);
+	void StartServer(int32 Port = 8090);
 
 	UFUNCTION(BlueprintCallable, Category = "UW Creator|Server")
 	void StopServer();
@@ -72,8 +73,19 @@ public:
 
 private:
 	bool bIsRunning = false;
-	int32 ServerPort = 8080;
+	int32 ServerPort = 8090;
 	TSharedPtr<IHttpRouter> HttpRouter;
+
+	/** Handles for built-in routes — used for clean unbinding in StopServer. */
+	TArray<FHttpRouteHandle> BuiltinRouteHandles;
+
+	/** Manually spawned observer pawn (separate from creator mode default pawn). */
+	TWeakObjectPtr<AUWCreatorPawn> ObserverPawn;
+
+	/** Move request tracking for player moveTo polling. */
+	int32 NextMoveRequestId = 1;
+	int32 ActiveMoveRequestId = 0;
+	FString ActiveMoveStatus = TEXT("idle");
 
 	// ===== Response Caching =====
 	FString CachedWorldJson;
@@ -113,6 +125,40 @@ private:
 	bool HandleGetTaxonomyRules(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
 	bool HandlePostTaxonomyRules(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
 	bool HandleGetTaxonomyMappings(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
+	// Vision taxonomy handlers
+	bool HandlePostTaxonomyVisionClassify(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetTaxonomyVisionHealth(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetTaxonomyVisionSettings(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostTaxonomyVisionSettings(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
+	// Game state handlers
+	bool HandleGetGameState(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetGameMode(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostGameSetMode(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetGameScores(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetGameQuests(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
+	// Player handlers
+	bool HandleGetPlayerStatus(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostPlayerMoveTo(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostPlayerLookAt(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostPlayerInteract(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostPlayerUseAbility(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostPlayerUseItem(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostPlayerAttack(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
+	// Observer handlers
+	bool HandlePostObserverSpawn(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostObserverMoveTo(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostObserverLookAt(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandlePostObserverOrbit(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetObserverScreenshot(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleGetObserverStatus(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+	bool HandleDeleteObserver(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
+	/** Helper: get observer pawn (explicitly spawned, or fallback to creator pawn). */
+	AUWCreatorPawn* GetOrFindObserverPawn() const;
 
 	static void SendJsonResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Json);
 	static void SendErrorResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Message);

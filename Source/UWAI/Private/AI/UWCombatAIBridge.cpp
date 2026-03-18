@@ -5,7 +5,11 @@
 #include "AI/UWAIMemoryComponent.h"
 #include "AI/UWAISubsystem.h"
 #include "AI/UWRpaiStateAdapter.h"
+#include "AI/UWOpinionComponent.h"
+#include "AI/UWEpisodicMemoryComponent.h"
+#include "AI/UWEmotionComponent.h"
 #include "AI/UWAITypes.h"
+#include "AI/UWAITags.h"
 #include "Components/UWAggroComponent.h"
 #include "Character/UWCharacter.h"
 #include "UWAI.h"
@@ -28,7 +32,7 @@ void UUWCombatAIBridge::BeginPlay()
 	// Default damage stimulus tag
 	if (!DamageStimulusTag.IsValid())
 	{
-		DamageStimulusTag = FGameplayTag::RequestGameplayTag(TEXT("UW.AI.Stimulus.Damage"), false);
+		DamageStimulusTag = UWTags::AI_Stimulus_Damage;
 	}
 
 	// Cache sibling components
@@ -131,11 +135,7 @@ void UUWCombatAIBridge::HandleDamage(AActor* Attacker, float DamageAmount)
 	// 3. Store attacker in memory
 	if (MemoryComp && Attacker)
 	{
-		FGameplayTag AttackerTag = FGameplayTag::RequestGameplayTag(TEXT("UW.AI.Memory.Attacker"), false);
-		if (AttackerTag.IsValid())
-		{
-			MemoryComp->Remember(Attacker, AttackerTag, Attacker->GetActorLocation(), DamageAmount, 60.0f);
-		}
+		MemoryComp->Remember(Attacker, UWTags::AI_Memory_Attacker, Attacker->GetActorLocation(), DamageAmount, 60.0f);
 	}
 
 	// 4. Broadcast combat stimulus to nearby NPCs
@@ -149,6 +149,33 @@ void UUWCombatAIBridge::HandleDamage(AActor* Attacker, float DamageAmount)
 				DamageStimulusTag,
 				Attacker);
 		}
+	}
+
+	// 5. Update opinion: damage received reduces trust, increases fear
+	if (Attacker)
+	{
+		if (UUWOpinionComponent* OpinionComp = Owner->FindComponentByClass<UUWOpinionComponent>())
+		{
+			OpinionComp->ApplyOpinionEvent(Attacker, UWTags::AI_Stimulus_Damage);
+		}
+	}
+
+	// 6. Record combat episode if damage significant
+	if (UUWEpisodicMemoryComponent* EpisodicComp = Owner->FindComponentByClass<UUWEpisodicMemoryComponent>())
+	{
+		const float Impact = FMath::Clamp(DamageAmount / 100.0f, 0.1f, 1.0f);
+		TArray<AActor*> Actors;
+		if (Attacker) Actors.Add(Attacker);
+		EpisodicComp->RecordEpisode(UWTags::AI_Stimulus_Damage, Actors,
+			Owner->GetActorLocation(), Impact, FGameplayTag());
+	}
+
+	// 7. Trigger emotional response
+	if (UUWEmotionComponent* EmotionComp = Owner->FindComponentByClass<UUWEmotionComponent>())
+	{
+		const float Severity = FMath::Clamp(DamageAmount / 100.0f, 0.1f, 1.0f);
+		EmotionComp->AddEmotion(UWTags::AI_Emotion_Fear, Severity * 0.6f, 0.05f);
+		EmotionComp->AddEmotion(UWTags::AI_Emotion_Anger, Severity * 0.4f, 0.08f);
 	}
 
 	UE_LOG(LogUWAI, Verbose, TEXT("UWCombatAIBridge [%s]: Took %.1f damage from %s"),

@@ -14,11 +14,16 @@ public class UWCreator : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"GameplayTags",
+			"GameplayAbilities",
 			"Json",
 			"JsonUtilities",
 			"HTTPServer",
 			"UEWorldsCore",
-			"UWTaxonomy"
+			"UWTaxonomy",
+			"UWCharacter",
+			"UWGameplay",
+			"UWProgression",
+			"UWInventory"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
@@ -27,6 +32,8 @@ public class UWCreator : ModuleRules
 			"SlateCore",
 			"Sockets",
 			"Networking",
+			"NavigationSystem",
+			"AIModule",
 			"OUURuntime"
 		});
 	}

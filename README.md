@@ -183,7 +183,7 @@ All modes inherit from `AUWGameModeBase` with shared `AUWGameStateBase` and `AUW
 
 </details>
 
-> **Metaverse** systems (instances, portals, permissions, level transport) have moved to the **[UEWorldsTransport](../UEWorldsTransport/)** plugin.
+> **Metaverse** systems (instances, portals, permissions, level transport) have moved to the **[UWConnect](../UWConnect/)** plugin.
 
 ### Visual Scripting
 

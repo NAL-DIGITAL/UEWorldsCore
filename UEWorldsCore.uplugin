@@ -85,6 +85,11 @@
 			"Name": "UWCommonUI",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWAnimation",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
 		}
 	],
 	"Plugins": [
@@ -150,6 +155,10 @@
 		},
 		{
 			"Name": "ReasonablePlanningAI",
+			"Enabled": true
+		},
+		{
+			"Name": "SmartObjects",
 			"Enabled": true
 		}
 	]

@@ -44,6 +44,53 @@ namespace UWAIStateKeys
 	// Investigation
 	inline const FName HasInvestigatePoint = TEXT("HasInvestigatePoint");
 	inline const FName InvestigateLocation = TEXT("InvestigateLocation");
+
+	// Personality Spectra
+	inline const FName Stability        = TEXT("Stability");
+	inline const FName Optimism         = TEXT("Optimism");
+	inline const FName Sensitivity      = TEXT("Sensitivity");
+	inline const FName Assertiveness    = TEXT("Assertiveness");
+	inline const FName Discipline       = TEXT("Discipline");
+	inline const FName RiskTolerance    = TEXT("RiskTolerance");
+	inline const FName Warmth           = TEXT("Warmth");
+	inline const FName PersonalityTrust = TEXT("PersonalityTrust");
+	inline const FName Morality         = TEXT("Morality");
+
+	// Emotion
+	inline const FName DominantEmotion  = TEXT("DominantEmotion");
+	inline const FName EmotionIntensity = TEXT("EmotionIntensity");
+
+	// Opinion (about current target)
+	inline const FName OpinionTrust     = TEXT("OpinionTrust");
+	inline const FName OpinionRespect   = TEXT("OpinionRespect");
+	inline const FName OpinionFear      = TEXT("OpinionFear");
+	inline const FName OpinionAffection = TEXT("OpinionAffection");
+	inline const FName OpinionRivalry   = TEXT("OpinionRivalry");
+
+	// --- NPC System Extension (Phase A) ---
+
+	// Combat profile state
+	inline const FName IsInCover         = TEXT("IsInCover");
+	inline const FName HasAmmo           = TEXT("HasAmmo");
+	inline const FName CooldownReady     = TEXT("CooldownReady");
+	inline const FName TargetInMeleeRange = TEXT("TargetInMeleeRange");
+	inline const FName TargetInFireRange = TEXT("TargetInFireRange");
+
+	// Group state
+	inline const FName IsInGroup         = TEXT("IsInGroup");
+	inline const FName GroupSize         = TEXT("GroupSize");
+	inline const FName IsGroupLeader     = TEXT("IsGroupLeader");
+
+	// Ally state
+	inline const FName NearbyAllyCount   = TEXT("NearbyAllyCount");
+	inline const FName LowestAllyHealth  = TEXT("LowestAllyHealth");
+
+	// Boss state
+	inline const FName IsBoss            = TEXT("IsBoss");
+	inline const FName BossPhaseIndex    = TEXT("BossPhaseIndex");
+
+	// Affordance
+	inline const FName NearbyAffordanceCount = TEXT("NearbyAffordanceCount");
 }
 
 /**

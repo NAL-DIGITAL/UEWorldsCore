@@ -14,16 +14,32 @@ public class UWAI : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"GameplayTags",
+			"Json",
+			"JsonUtilities",
 			"UEWorldsCore",
-			"UWCharacter"
+			"UWCharacter",
+			"MassEntity",
+			"StructUtils"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"AIModule",
 			"NavigationSystem",
+			"HTTP",
+			"ALS",                   // AAlsCharacter (UWNPCCharacter → AUWCharacter → AAlsCharacter)
 			"ReasonablePlanningAI",  // GOAP planner, composer, brain component
-			"UWCombat"               // Combat-AI bridge (damage events, aggro)
+			"UWCombat",              // Combat-AI bridge (damage events, aggro)
+			"SmartObjectsModule",    // Environment affordance queries (Task 7)
+			"GameplayAbilities",     // GAS for CombatProfile ability refs
+			"MassCommon",            // FTransformFragment, FAgentRadiusFragment
+			"MassMovement",          // FMassVelocityFragment, FMassForceFragment
+			"MassRepresentation",    // ISM rendering for Mass-layer NPCs
+			"MassSignals",           // Inter-entity signal messaging
+			"MassActors",            // Actor representation management
+			"MassSpawner",           // Entity spawning and pooling
+			"MassLOD",               // LOD management
+			"MassSimulation"         // Core simulation framework
 		});
 	}
 }

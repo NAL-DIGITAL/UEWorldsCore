@@ -51,3 +51,77 @@ void UUWAbilitySystemComponent::RemoveAbilitiesFromModule(FName ModuleName)
 		GFPGrantedAbilities.Remove(ModuleName);
 	}
 }
+
+// ========== Input Bridge ==========
+
+void UUWAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& InputTag)
+{
+	if (!InputTag.IsValid()) return;
+
+	for (const FGameplayAbilitySpec& Spec : ActivatableAbilities.Items)
+	{
+		if (Spec.Ability && Spec.GetDynamicSpecSourceTags().HasTagExact(InputTag))
+		{
+			InputPressedSpecHandles.AddUnique(Spec.Handle);
+			InputHeldSpecHandles.AddUnique(Spec.Handle);
+		}
+	}
+}
+
+void UUWAbilitySystemComponent::AbilityInputTagReleased(const FGameplayTag& InputTag)
+{
+	if (!InputTag.IsValid()) return;
+
+	for (const FGameplayAbilitySpec& Spec : ActivatableAbilities.Items)
+	{
+		if (Spec.Ability && Spec.GetDynamicSpecSourceTags().HasTagExact(InputTag))
+		{
+			InputReleasedSpecHandles.AddUnique(Spec.Handle);
+			InputHeldSpecHandles.Remove(Spec.Handle);
+		}
+	}
+}
+
+void UUWAbilitySystemComponent::ProcessAbilityInput()
+{
+	// Process pressed inputs
+	for (const FGameplayAbilitySpecHandle& Handle : InputPressedSpecHandles)
+	{
+		if (FGameplayAbilitySpec* Spec = FindAbilitySpecFromHandle(Handle))
+		{
+			if (Spec->Ability)
+			{
+				Spec->InputPressed = true;
+
+				if (Spec->IsActive())
+				{
+					AbilitySpecInputPressed(*Spec);
+				}
+				else
+				{
+					TryActivateAbility(Handle);
+				}
+			}
+		}
+	}
+
+	// Process released inputs
+	for (const FGameplayAbilitySpecHandle& Handle : InputReleasedSpecHandles)
+	{
+		if (FGameplayAbilitySpec* Spec = FindAbilitySpecFromHandle(Handle))
+		{
+			if (Spec->Ability)
+			{
+				Spec->InputPressed = false;
+
+				if (Spec->IsActive())
+				{
+					AbilitySpecInputReleased(*Spec);
+				}
+			}
+		}
+	}
+
+	InputPressedSpecHandles.Reset();
+	InputReleasedSpecHandles.Reset();
+}

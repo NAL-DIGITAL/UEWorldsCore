@@ -5,6 +5,7 @@
 #include "AI/UWAIPerceptionComponent.h"
 #include "AI/UWAIMemoryComponent.h"
 #include "AI/UWAITypes.h"
+#include "AI/UWAITags.h"
 #include "Character/UWCharacter.h"
 #include "BehaviorTree/BehaviorTree.h"
 #include "AIController.h"
@@ -92,11 +93,7 @@ void UUWAISubsystem::BroadcastStimulus(FVector Location, float Range, FGameplayT
 			UUWAIMemoryComponent* Memory = NPC->FindComponentByClass<UUWAIMemoryComponent>();
 			if (Memory)
 			{
-				FGameplayTag InvestigateTag = FGameplayTag::RequestGameplayTag(TEXT("UW.AI.Memory.InvestigatePoint"), false);
-				if (InvestigateTag.IsValid())
-				{
-					Memory->Remember(Source, InvestigateTag, Location, Stimulus.Strength, 30.0f);
-				}
+				Memory->Remember(Source, UWTags::AI_Memory_InvestigatePoint, Location, Stimulus.Strength, 30.0f);
 			}
 
 			NotifiedCount++;
