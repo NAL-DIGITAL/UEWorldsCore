@@ -4,6 +4,7 @@
 #include "Core/UWSubsystem.h"
 #include "Core/UWReplicationMacros.h"
 #include "Core/UWSignalBus.h"
+#include "Conditions/UWCondition.h"
 #include "UEWorldsCore.h"
 
 // Game-thread-only signal cycle detection (not thread_local — UE game thread only)
@@ -170,6 +171,14 @@ void AUWPrimitive::BroadcastOnChannel(FGameplayTag Channel, const FUWSignalPaylo
 
 void AUWPrimitive::ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload)
 {
+	// Gate on conditions: if conditions exist and not met, reject the signal
+	if (ActiveConditions.Num() > 0 && !AreConditionsMet(Payload.RelatedActor))
+	{
+		UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive %s rejected signal %s — conditions not met"),
+			*PrimitiveID.ToString(), *SignalName.ToString());
+		return;
+	}
+
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive %s received signal %s from %s"),
 		*PrimitiveID.ToString(),
 		*SignalName.ToString(),
@@ -177,6 +186,18 @@ void AUWPrimitive::ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const F
 
 	OnSignalReceived.Broadcast(Sender, SignalName, Payload);
 	K2_OnSignalReceived(Sender, SignalName, Payload);
+}
+
+bool AUWPrimitive::AreConditionsMet(AActor* Context) const
+{
+	for (const UUWCondition* Condition : ActiveConditions)
+	{
+		if (Condition && !Condition->Evaluate(Context))
+		{
+			return false;
+		}
+	}
+	return true; // Empty conditions = always true
 }
 
 void AUWPrimitive::OnRep_CurrentState()

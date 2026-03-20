@@ -9,6 +9,7 @@
 #include "UWPrimitive.generated.h"
 
 class UUWSubsystem;
+class UUWCondition;
 
 UENUM(BlueprintType)
 enum class EUWPrimitiveState : uint8
@@ -149,6 +150,17 @@ public:
 	/** Receive a signal from another primitive */
 	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Signals")
 	virtual void ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload);
+
+	// ========== Conditions ==========
+
+	/** Conditions that must ALL be true for this primitive to process signals.
+	 *  If empty, signals are always processed (no gating). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Instanced, Category = "UW Primitive|Conditions")
+	TArray<TObjectPtr<UUWCondition>> ActiveConditions;
+
+	/** Check if all active conditions are met for the given context actor. */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Conditions")
+	bool AreConditionsMet(AActor* Context) const;
 
 protected:
 	virtual void BeginPlay() override;
