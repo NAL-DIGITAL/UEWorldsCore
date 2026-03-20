@@ -974,6 +974,13 @@ void AUWCharacter::SyncMetricToGAS(const FUWCharacterMetric& Metric)
 
 void AUWCharacter::UpdateMetricFromGAS(const FGameplayAttribute& Attr, float NewValue)
 {
+	// If AttributeSyncBridge is active, it handles GAS->Metric sync via ForceSetMetric
+	if (AttributeSyncBridge)
+	{
+		return;
+	}
+
+	// Fallback: direct sync (legacy path for characters without bridge)
 	FUWCharacterMetric* Metric = nullptr;
 	bool bIsMaxAttribute = false;
 
