@@ -27,8 +27,8 @@ bool FAffordanceQueryClassExists::RunTest(const FString& Parameters)
 	auto* Gen = NewObject<UUWAffordanceEnvQuery>();
 	TestNotNull(TEXT("Can instantiate"), Gen);
 	TestEqual(TEXT("Default radius"), Gen->SearchRadius, 2000.0f);
-	TestEqual(TEXT("Default item type is Actor"), Gen->ItemType, UEnvQueryItemType_Actor::StaticClass());
-	TestEqual(TEXT("Default search center"), Gen->SearchCenter.Get(), UEnvQueryContext_Querier::StaticClass());
+	TestEqual(TEXT("Default item type is Actor"), static_cast<UClass*>(Gen->ItemType), UEnvQueryItemType_Actor::StaticClass());
+	TestEqual(TEXT("Default search center"), static_cast<UClass*>(Gen->SearchCenter.Get()), UEnvQueryContext_Querier::StaticClass());
 
 	return true;
 }

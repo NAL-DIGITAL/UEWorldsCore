@@ -35,7 +35,9 @@ public class UWCharacter : ModuleRules
 			"Json",                // Avatar UGC subsystem (JSON serialization)
 			"JsonUtilities",
 			"VRExpansionPlugin",   // VR hand provider (private — doesn't leak to dependents)
-			"HeadMountedDisplay"   // HMD queries for VR detection
+			"HeadMountedDisplay",  // HMD queries for VR detection
+			"IKRig",               // UIKRetargeter (VRMRetargeter property)
+			"NetCore"              // PushModel (MarkPropertyDirty)
 		});
 	}
 }

@@ -127,6 +127,22 @@ TArray<AUWSmartLocation*> UUWSmartLocationSubsystem::GetActiveLocations() const
 	return Result;
 }
 
+TArray<AUWSmartLocation*> UUWSmartLocationSubsystem::GetRegisteredLocationsBP() const
+{
+	TArray<AUWSmartLocation*> Result;
+	Result.Reserve(RegisteredLocations.Num());
+
+	for (const TWeakObjectPtr<AUWSmartLocation>& WeakLoc : RegisteredLocations)
+	{
+		if (AUWSmartLocation* Location = WeakLoc.Get())
+		{
+			Result.Add(Location);
+		}
+	}
+
+	return Result;
+}
+
 // =============================================================================
 // Tick
 // =============================================================================

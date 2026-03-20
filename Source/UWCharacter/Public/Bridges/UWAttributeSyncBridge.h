@@ -7,6 +7,7 @@
 #include "AttributeSet.h"
 #include "UWAttributeSyncBridge.generated.h"
 
+struct FOnAttributeChangeData;
 class AUWCharacter;
 class UAbilitySystemComponent;
 

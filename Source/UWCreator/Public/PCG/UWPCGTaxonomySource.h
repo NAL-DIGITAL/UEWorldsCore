@@ -47,7 +47,7 @@ public:
 
 	/** Random seed for reproducible results */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "UW Taxonomy", meta = (EditCondition = "bRandomSelect"))
-	int32 Seed = 42;
+	int32 RandomSeed = 42;
 
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return FName(TEXT("UWTaxonomySource")); }

@@ -128,7 +128,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGTaxonomyOutputPins,
 bool FPCGTaxonomyOutputPins::RunTest(const FString& Parameters)
 {
 	auto* Settings = NewObject<UUWPCGTaxonomySourceSettings>();
-	TArray<FPCGPinProperties> Pins = Settings->OutputPinProperties();
+	TArray<FPCGPinProperties> Pins = Settings->AllOutputPinProperties();
 
 	TestEqual(TEXT("One output pin"), Pins.Num(), 1);
 	if (Pins.Num() > 0)

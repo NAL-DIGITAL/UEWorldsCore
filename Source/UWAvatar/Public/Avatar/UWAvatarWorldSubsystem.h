@@ -6,7 +6,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "Avatar/UWAvatarProfileTypes.h"
 #include "GameplayTagContainer.h"
-#include "UWAvatarSubsystem.generated.h"
+#include "UWAvatarWorldSubsystem.generated.h"
 
 class UUWAvatarImporter;
 class UUWAvatarPersistence;
@@ -18,7 +18,7 @@ class UUWAvatarPersistence;
  * - Owns the importer and persistence instances
  */
 UCLASS()
-class UWAVATAR_API UUWAvatarSubsystem : public UWorldSubsystem
+class UWAVATAR_API UUWAvatarWorldSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

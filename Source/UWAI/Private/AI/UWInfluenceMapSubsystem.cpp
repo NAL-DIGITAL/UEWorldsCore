@@ -377,7 +377,7 @@ const FUWInfluenceLayer* UUWInfluenceMapSubsystem::FindLayer(FGameplayTag LayerT
 	return Layers.Find(LayerTag);
 }
 
-uint32 UUWInfluenceMapSubsystem::AddSource(FGameplayTag LayerTag, FVector Position, float Radius,
+int32 UUWInfluenceMapSubsystem::AddSource(FGameplayTag LayerTag, FVector Position, float Radius,
 	float Scale, EUWInfluenceFalloff Falloff)
 {
 	FUWInfluenceLayer& Layer = GetOrCreateLayer(LayerTag);
@@ -398,7 +398,7 @@ uint32 UUWInfluenceMapSubsystem::AddSource(FGameplayTag LayerTag, FVector Positi
 	return Source.Handle;
 }
 
-void UUWInfluenceMapSubsystem::RemoveSource(FGameplayTag LayerTag, uint32 Handle)
+void UUWInfluenceMapSubsystem::RemoveSource(FGameplayTag LayerTag, int32 Handle)
 {
 	FUWInfluenceLayer* Layer = Layers.Find(LayerTag);
 	if (!Layer)
@@ -421,7 +421,7 @@ void UUWInfluenceMapSubsystem::RemoveSource(FGameplayTag LayerTag, uint32 Handle
 	}
 }
 
-void UUWInfluenceMapSubsystem::MoveSource(FGameplayTag LayerTag, uint32 Handle, FVector NewPosition)
+void UUWInfluenceMapSubsystem::MoveSource(FGameplayTag LayerTag, int32 Handle, FVector NewPosition)
 {
 	FUWInfluenceLayer* Layer = Layers.Find(LayerTag);
 	if (!Layer)

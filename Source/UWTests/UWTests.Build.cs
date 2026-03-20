@@ -41,7 +41,10 @@ public class UWTests : ModuleRules
 			"UWFlowNodes",
 			"UWCommonUI",
 			"UWAnimation",
-			"UWAvatar"
+			"UWAvatar",
+			"ModularGameplayExperiences",
+			"PCG",                 // PCG taxonomy tests
+			"AIModule"             // EQS types (UEnvQueryGenerator, UEnvQueryContext)
 		});
 	}
 }

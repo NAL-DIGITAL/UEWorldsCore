@@ -37,12 +37,15 @@ public:
 		FVector Position, float Radius,
 		const FGameplayTagContainer& FilterTags) const;
 
-	/** Get all registered locations. */
-	UFUNCTION(BlueprintPure, Category = "UW|AI|SmartLocation")
+	/** Get all registered locations (raw weak pointers, not Blueprint-exposed). */
 	const TArray<TWeakObjectPtr<AUWSmartLocation>>& GetRegisteredLocations() const
 	{
 		return RegisteredLocations;
 	}
+
+	/** Get all registered locations (Blueprint-friendly). */
+	UFUNCTION(BlueprintPure, Category = "UW|AI|SmartLocation")
+	TArray<AUWSmartLocation*> GetRegisteredLocationsBP() const;
 
 	/** Get all currently active (script running) locations. */
 	UFUNCTION(BlueprintCallable, Category = "UW|AI|SmartLocation")

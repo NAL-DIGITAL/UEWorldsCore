@@ -108,13 +108,13 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "UW|AI|SmartLocation")
 	FUWSmartLocationParticipant OnParticipantLeft;
 
-protected:
-	virtual void BeginPlay() override;
-	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
 	/** Override: handle "Activate" and "Deactivate" signals. */
 	virtual void ReceiveSignal(AUWPrimitive* Sender, FName SignalName,
 		const FUWSignalPayload& Payload) override;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	/** Run one evaluation tick: evaluate rules for idle participants. */

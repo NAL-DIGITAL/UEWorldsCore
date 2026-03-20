@@ -175,11 +175,11 @@ bool AUWSmartLocation::AddParticipant(AActor* NPC, FGameplayTag RoleTag)
 	// Check role capacity from the RuleSet
 	if (RuleSet)
 	{
-		for (const FUWAmbientRole& Role : RuleSet->Roles)
+		for (const FUWAmbientRole& AmbientRole : RuleSet->Roles)
 		{
-			if (Role.RoleTag == RoleTag)
+			if (AmbientRole.RoleTag == RoleTag)
 			{
-				if (CountRole(RoleTag) >= Role.MaxCount)
+				if (CountRole(RoleTag) >= AmbientRole.MaxCount)
 				{
 					return false;
 				}
@@ -361,9 +361,9 @@ bool AUWSmartLocation::AreMinimumRolesMet() const
 		return true;
 	}
 
-	for (const FUWAmbientRole& Role : RuleSet->Roles)
+	for (const FUWAmbientRole& AmbientRole : RuleSet->Roles)
 	{
-		if (Role.MinCount > 0 && CountRole(Role.RoleTag) < Role.MinCount)
+		if (AmbientRole.MinCount > 0 && CountRole(AmbientRole.RoleTag) < AmbientRole.MinCount)
 		{
 			return false;
 		}

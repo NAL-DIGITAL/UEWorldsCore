@@ -3,6 +3,8 @@
 #include "Avatar/UWAvatarPersistence.h"
 #include "UWAvatar.h"
 #include "JsonObjectConverter.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "Misc/FileHelper.h"
 #include "HAL/PlatformFilemanager.h"
 #include "Engine/Engine.h"
@@ -71,7 +73,19 @@ bool UUWAvatarPersistence::SaveProfiles(const TArray<FUWAvatarProfile>& Profiles
 
 	// Serialize to JSON array
 	FString JsonString;
-	if (!FJsonObjectConverter::UStructToJsonObjectString(ProfilesToSave, JsonString))
+	TArray<TSharedPtr<FJsonValue>> JsonArray;
+	for (const FUWAvatarProfile& Profile : ProfilesToSave)
+	{
+		TSharedPtr<FJsonObject> JsonObj = FJsonObjectConverter::UStructToJsonObject(Profile);
+		if (JsonObj.IsValid())
+		{
+			JsonArray.Add(MakeShared<FJsonValueObject>(JsonObj));
+		}
+	}
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonString);
+	FJsonSerializer::Serialize(JsonArray, Writer);
+	Writer->Close();
+	if (JsonString.IsEmpty())
 	{
 		UE_LOG(LogUWAvatar, Error, TEXT("Failed to serialize profiles to JSON"));
 		return false;

@@ -154,8 +154,8 @@ void UUWCombatReactionBridge::TriggerImpactReaction(AActor* Victim, float Damage
 {
 	if (!Victim) return;
 
-	UALSXTImpactReactionComponent* ImpactReaction =
-		Victim->FindComponentByClass<UALSXTImpactReactionComponent>();
+	UAlsxtImpactReactionComponent* ImpactReaction =
+		Victim->FindComponentByClass<UAlsxtImpactReactionComponent>();
 	if (!ImpactReaction) return;
 
 	FAttackDoubleHitResult Hit;

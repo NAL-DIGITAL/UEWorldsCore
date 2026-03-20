@@ -23,7 +23,8 @@ public class UWCreator : ModuleRules
 			"UWCharacter",
 			"UWGameplay",
 			"UWProgression",
-			"UWInventory"
+			"UWInventory",
+			"PCG"                  // Public: UWPCGTaxonomySource.h inherits UPCGSettings
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
@@ -34,8 +35,7 @@ public class UWCreator : ModuleRules
 			"Networking",
 			"NavigationSystem",
 			"AIModule",
-			"OUURuntime",
-			"PCG"
+			"OUURuntime"
 		});
 	}
 }

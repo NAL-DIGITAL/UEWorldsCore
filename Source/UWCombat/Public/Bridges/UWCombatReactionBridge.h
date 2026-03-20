@@ -9,7 +9,7 @@
 
 struct FAttackDoubleHitResult;
 struct FHitResult;
-class UALSXTImpactReactionComponent;
+class UAlsxtImpactReactionComponent;
 
 /**
  * UUWCombatReactionBridge -- translates UWCombat damage events into ALSXT visual reactions.
@@ -18,7 +18,7 @@ class UALSXTImpactReactionComponent;
  * converts to FAttackDoubleHitResult, and calls ImpactReactionComponent::AttackReaction().
  */
 UCLASS(ClassGroup = "UW", meta = (BlueprintSpawnableComponent))
-class UWCHARACTER_API UUWCombatReactionBridge : public UActorComponent
+class UWCOMBAT_API UUWCombatReactionBridge : public UActorComponent
 {
 	GENERATED_BODY()
 

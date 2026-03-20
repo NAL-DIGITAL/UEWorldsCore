@@ -151,7 +151,7 @@ struct UWAVATAR_API FUWAvatarCatalogEntry
 };
 
 /** Cached metadata extracted from VRM during import. */
-USTRUCT()
+USTRUCT(BlueprintType)
 struct UWAVATAR_API FUWAvatarImportMetadata
 {
 	GENERATED_BODY()

@@ -14,8 +14,6 @@
 #include "Utility/AlsGameplayTags.h"
 #include "Utility/AlsxtStructs.h"
 #include "Settings/AlsxtCollisionSettings.h"
-#include "Bridges/UWCombatReactionBridge.h"
-#include "Bridges/UWEquipmentVisualBridge.h"
 #include "Bridges/UWAttributeSyncBridge.h"
 
 AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
@@ -53,8 +51,6 @@ AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
 	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::PlayerControlled;
 
-	CombatReactionBridge = CreateDefaultSubobject<UUWCombatReactionBridge>(TEXT("CombatReactionBridge"));
-	EquipmentVisualBridge = CreateDefaultSubobject<UUWEquipmentVisualBridge>(TEXT("EquipmentVisualBridge"));
 	AttributeSyncBridge = CreateDefaultSubobject<UUWAttributeSyncBridge>(TEXT("AttributeSyncBridge"));
 
 	GASManagedMetrics.Add(FName("Health"));
@@ -288,6 +284,20 @@ void AUWCharacter::BeginPlay()
 	{
 		// Character registration could be added here if needed
 	}
+
+	// Create bridge components dynamically to avoid circular module dependencies.
+	// UUWEquipmentVisualBridge lives in UWInventory, UUWCombatReactionBridge in UWCombat.
+	auto TryCreateBridge = [this](const TCHAR* ClassPath, const TCHAR* CompName)
+	{
+		UClass* BridgeClass = StaticLoadClass(UActorComponent::StaticClass(), nullptr, ClassPath);
+		if (BridgeClass && !FindComponentByClass(BridgeClass))
+		{
+			UActorComponent* Comp = NewObject<UActorComponent>(this, BridgeClass, FName(CompName));
+			Comp->RegisterComponent();
+		}
+	};
+	TryCreateBridge(TEXT("/Script/UWInventory.UUWEquipmentVisualBridge"), TEXT("EquipmentVisualBridge"));
+	TryCreateBridge(TEXT("/Script/UWCombat.UUWCombatReactionBridge"), TEXT("CombatReactionBridge"));
 
 	UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: BeginPlay"), *GetName());
 }

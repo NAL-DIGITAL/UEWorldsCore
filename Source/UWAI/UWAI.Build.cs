@@ -28,6 +28,7 @@ public class UWAI : ModuleRules
 			"NavigationSystem",
 			"HTTP",
 			"ALS",                   // AAlsCharacter (UWNPCCharacter → AUWCharacter → AAlsCharacter)
+			"ALSXT",                 // AAlsxtCharacter virtuals (AUWCharacter → AAlsxtCharacterAdvanced → AAlsxtCharacter)
 			"ReasonablePlanningAI",  // GOAP planner, composer, brain component
 			"UWCombat",              // Combat-AI bridge (damage events, aggro)
 			"SmartObjectsModule",    // Environment affordance queries (Task 7)

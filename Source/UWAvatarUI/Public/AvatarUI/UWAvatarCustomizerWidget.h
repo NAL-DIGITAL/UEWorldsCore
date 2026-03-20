@@ -17,7 +17,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnProfileEdited, const FUWAvatarPro
  * This C++ class provides data + events.
  */
 UCLASS(Abstract, Blueprintable)
-class UWAVATARUIAPI_API UUWAvatarCustomizerWidget : public UUserWidget
+class UWAVATARUI_API UUWAvatarCustomizerWidget : public UUserWidget
 {
 	GENERATED_BODY()
 

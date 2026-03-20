@@ -92,8 +92,8 @@ struct UWAI_API FUWTupleSpace
 	int32 Num() const;
 
 private:
-	/** Stored by predicate name for fast lookup */
-	UPROPERTY()
+	/** Stored by predicate name for fast lookup.
+	 *  Not UPROPERTY — TMultiMap is not supported by UHT. FUWTuple has no UObject refs. */
 	TMultiMap<FName, FUWTuple> Store;
 };
 

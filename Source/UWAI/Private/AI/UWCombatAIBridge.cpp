@@ -68,7 +68,7 @@ void UUWCombatAIBridge::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		}
 
 		// Clear all decay timers
-		for (const auto& Pair : ThreatDecayTimers)
+		for (auto& Pair : ThreatDecayTimers)
 		{
 			World->GetTimerManager().ClearTimer(Pair.Value);
 		}

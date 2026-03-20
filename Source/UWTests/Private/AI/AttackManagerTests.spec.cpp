@@ -305,7 +305,8 @@ void FAttackManagerGridSpec::Define()
 			{
 				FActorSpawnParameters SpawnParams;
 				SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-				AActor* Dummy = TempWorld->SpawnActor<AActor>(AActor::StaticClass(), &FTransform::Identity, SpawnParams);
+				const FVector ZeroLoc = FVector::ZeroVector;
+				AActor* Dummy = TempWorld->SpawnActor(AActor::StaticClass(), &ZeroLoc, nullptr, SpawnParams);
 				if (Dummy)
 				{
 					Grid.Slots[i].AssignedNPC = Dummy;

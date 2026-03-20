@@ -78,13 +78,9 @@ void AUWTowerDefenseGameMode::CollectLanes()
 	}
 
 	// Sort by lane index for predictable ordering
-	Lanes.Sort([](const TObjectPtr<AUWTDLane>& A, const TObjectPtr<AUWTDLane>& B)
+	Lanes.Sort([](const AUWTDLane& A, const AUWTDLane& B)
 	{
-		if (!A || !B)
-		{
-			return false;
-		}
-		return A->LaneIndex < B->LaneIndex;
+		return A.LaneIndex < B.LaneIndex;
 	});
 
 	UE_LOG(LogUWTDMode, Log, TEXT("Collected %d TD lanes from level"), Lanes.Num());

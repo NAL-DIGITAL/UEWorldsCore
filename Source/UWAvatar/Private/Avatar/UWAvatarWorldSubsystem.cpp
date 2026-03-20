@@ -1,6 +1,6 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
-#include "Avatar/UWAvatarSubsystem.h"
+#include "Avatar/UWAvatarWorldSubsystem.h"
 #include "Avatar/UWAvatarImporter.h"
 #include "Avatar/UWAvatarPersistence.h"
 #include "Avatar/UWAvatarCustomizer.h"
@@ -13,23 +13,23 @@
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-void UUWAvatarSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+void UUWAvatarWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
 	Importer = NewObject<UUWAvatarImporter>(this);
 	Persistence = NewObject<UUWAvatarPersistence>(this);
 
-	UE_LOG(LogUWAvatar, Log, TEXT("UWAvatarSubsystem initialized"));
+	UE_LOG(LogUWAvatar, Log, TEXT("UWAvatarWorldSubsystem initialized"));
 }
 
-void UUWAvatarSubsystem::Deinitialize()
+void UUWAvatarWorldSubsystem::Deinitialize()
 {
 	ActiveAvatars.Empty();
 	Importer = nullptr;
 	Persistence = nullptr;
 
-	UE_LOG(LogUWAvatar, Log, TEXT("UWAvatarSubsystem deinitialized"));
+	UE_LOG(LogUWAvatar, Log, TEXT("UWAvatarWorldSubsystem deinitialized"));
 
 	Super::Deinitialize();
 }
@@ -38,7 +38,7 @@ void UUWAvatarSubsystem::Deinitialize()
 // ApplyAvatar
 // ---------------------------------------------------------------------------
 
-void UUWAvatarSubsystem::ApplyAvatar(AActor* TargetActor, const FUWAvatarProfile& Profile)
+void UUWAvatarWorldSubsystem::ApplyAvatar(AActor* TargetActor, const FUWAvatarProfile& Profile)
 {
 	if (!TargetActor || Profile.Source.SourceHash.IsEmpty())
 	{
@@ -99,7 +99,7 @@ void UUWAvatarSubsystem::ApplyAvatar(AActor* TargetActor, const FUWAvatarProfile
 // AssignRandomProfile
 // ---------------------------------------------------------------------------
 
-void UUWAvatarSubsystem::AssignRandomProfile(AActor* NPCActor, const FGameplayTagContainer& PoolTags)
+void UUWAvatarWorldSubsystem::AssignRandomProfile(AActor* NPCActor, const FGameplayTagContainer& PoolTags)
 {
 	if (!NPCActor || !Persistence)
 	{
@@ -145,7 +145,7 @@ void UUWAvatarSubsystem::AssignRandomProfile(AActor* NPCActor, const FGameplayTa
 // RemoveAvatar
 // ---------------------------------------------------------------------------
 
-void UUWAvatarSubsystem::RemoveAvatar(AActor* TargetActor)
+void UUWAvatarWorldSubsystem::RemoveAvatar(AActor* TargetActor)
 {
 	if (!TargetActor)
 	{
@@ -169,7 +169,7 @@ void UUWAvatarSubsystem::RemoveAvatar(AActor* TargetActor)
 // Queries
 // ---------------------------------------------------------------------------
 
-bool UUWAvatarSubsystem::GetActiveProfile(AActor* Actor, FUWAvatarProfile& OutProfile) const
+bool UUWAvatarWorldSubsystem::GetActiveProfile(AActor* Actor, FUWAvatarProfile& OutProfile) const
 {
 	if (!Actor)
 	{
@@ -186,7 +186,7 @@ bool UUWAvatarSubsystem::GetActiveProfile(AActor* Actor, FUWAvatarProfile& OutPr
 	return false;
 }
 
-int32 UUWAvatarSubsystem::GetActiveAvatarCount() const
+int32 UUWAvatarWorldSubsystem::GetActiveAvatarCount() const
 {
 	// Return count excluding stale (destroyed) actor entries.
 	// We don't mutate here (const), so just count valid ones.
@@ -205,7 +205,7 @@ int32 UUWAvatarSubsystem::GetActiveAvatarCount() const
 // Internal
 // ---------------------------------------------------------------------------
 
-void UUWAvatarSubsystem::PurgeStaleEntries()
+void UUWAvatarWorldSubsystem::PurgeStaleEntries()
 {
 	for (auto It = ActiveAvatars.CreateIterator(); It; ++It)
 	{

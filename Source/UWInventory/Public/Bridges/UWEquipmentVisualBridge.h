@@ -18,7 +18,7 @@ class UUWInventoryComponent;
  * In VRM mode, falls back to bone-attached actor spawning.
  */
 UCLASS(ClassGroup = "UW", meta = (BlueprintSpawnableComponent))
-class UWCHARACTER_API UUWEquipmentVisualBridge : public UActorComponent
+class UWINVENTORY_API UUWEquipmentVisualBridge : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -32,7 +32,7 @@ bool FUWPCGTaxonomySourceElement::ExecuteInternal(FPCGContext* Context) const
 	UUWContentPool* Pool = Settings->ContentPool.LoadSynchronous();
 	if (!Pool)
 	{
-		PCGE_LOG(Warning, GraphAndLog, TEXT("UWTaxonomySource: No ContentPool assigned"));
+		PCGE_LOG(Warning, GraphAndLog, FText::FromString(TEXT("UWTaxonomySource: No ContentPool assigned")));
 		return true;
 	}
 
@@ -41,7 +41,7 @@ bool FUWPCGTaxonomySourceElement::ExecuteInternal(FPCGContext* Context) const
 
 	if (Matches.Num() == 0)
 	{
-		PCGE_LOG(Verbose, GraphAndLog, TEXT("UWTaxonomySource: No matching entries for given tags"));
+		PCGE_LOG(Verbose, GraphAndLog, FText::FromString(TEXT("UWTaxonomySource: No matching entries for given tags")));
 		return true;
 	}
 
@@ -76,7 +76,7 @@ bool FUWPCGTaxonomySourceElement::ExecuteInternal(FPCGContext* Context) const
 		FName(TEXT("Weight")), 1.0f, true, false);
 
 	// Generate one point per selected entry
-	FRandomStream Rng(Settings->Seed);
+	FRandomStream Rng(Settings->RandomSeed);
 	for (int32 i = 0; i < Selected.Num(); ++i)
 	{
 		const FUWContentEntry& Entry = Selected[i];

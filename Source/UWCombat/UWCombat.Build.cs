@@ -23,7 +23,8 @@ public class UWCombat : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Niagara",
-			"UMG"
+			"UMG",
+			"ALSXT"                // UUWCombatReactionBridge → ALSXTImpactReactionComponent
 		});
 	}
 }

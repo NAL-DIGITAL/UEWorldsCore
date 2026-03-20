@@ -160,7 +160,7 @@ void UUWAction_SpawnActor::Execute_Implementation(AActor* Context)
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	const FVector SpawnLocation = Context->GetActorLocation() + LocationOffset;
-	World->SpawnActor<AActor>(ActorClass, &SpawnLocation, nullptr, Params);
+	World->SpawnActor(ActorClass, &SpawnLocation, nullptr, Params);
 }
 
 FString UUWAction_SpawnActor::GetDescription() const

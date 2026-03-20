@@ -35,16 +35,16 @@ public:
 	 * @return Handle for later removal / movement
 	 */
 	UFUNCTION(BlueprintCallable, Category = "UW|AI|Influence")
-	uint32 AddSource(FGameplayTag LayerTag, FVector Position, float Radius,
+	int32 AddSource(FGameplayTag LayerTag, FVector Position, float Radius,
 		float Scale = 1.f, EUWInfluenceFalloff Falloff = EUWInfluenceFalloff::Linear);
 
 	/** Remove a source by handle */
 	UFUNCTION(BlueprintCallable, Category = "UW|AI|Influence")
-	void RemoveSource(FGameplayTag LayerTag, uint32 Handle);
+	void RemoveSource(FGameplayTag LayerTag, int32 Handle);
 
 	/** Move an existing source to a new position */
 	UFUNCTION(BlueprintCallable, Category = "UW|AI|Influence")
-	void MoveSource(FGameplayTag LayerTag, uint32 Handle, FVector NewPosition);
+	void MoveSource(FGameplayTag LayerTag, int32 Handle, FVector NewPosition);
 
 	/** Query single layer at position — returns summed influence */
 	UFUNCTION(BlueprintPure, Category = "UW|AI|Influence")

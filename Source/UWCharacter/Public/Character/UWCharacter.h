@@ -18,8 +18,6 @@ class AUWInteraction;
 class UUWSubsystem;
 class UUWInputConfig;
 class UUWInputComponent;
-class UUWCombatReactionBridge;
-class UUWEquipmentVisualBridge;
 class UUWAttributeSyncBridge;
 class UIKRetargeter;
 
@@ -301,10 +299,6 @@ public:
 
 	// ========== Bridge Components ==========
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|Bridges")
-	TObjectPtr<UUWCombatReactionBridge> CombatReactionBridge;
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|Bridges")
-	TObjectPtr<UUWEquipmentVisualBridge> EquipmentVisualBridge;
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|Bridges")
 	TObjectPtr<UUWAttributeSyncBridge> AttributeSyncBridge;
 
 	// ========== ALSXT Interface Overrides ==========
@@ -318,6 +312,9 @@ public:
 	virtual void AddCollisionImpulse_Implementation(FVector NewImpulse) override;
 
 protected:
+	friend class UUWAttributeSyncBridge;
+	friend class UUWAttributeSet;
+
 	// ========== Input Callbacks ==========
 
 	/** Movement input (WASD / Left Stick) → AddMovementInput for ALS */

@@ -15,7 +15,8 @@ public class UWSocial : ModuleRules
 			"Engine",
 			"GameplayTags",
 			"UEWorldsCore",
-			"UWCharacter"
+			"UWCharacter",
+			"Inkpot"                // UWInkAdapter.h (Public) uses FInkpotValue
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
@@ -28,8 +29,7 @@ public class UWSocial : ModuleRules
 			"SlateCore",
 			"UWProgression",
 			"UWInventory",
-			"UWAI",
-			"Inkpot"
+			"UWAI"
 		});
 	}
 }
