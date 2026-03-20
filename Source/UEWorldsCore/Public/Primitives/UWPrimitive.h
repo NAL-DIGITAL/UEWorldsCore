@@ -132,9 +132,19 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Primitive|Connections")
 	TArray<TSoftObjectPtr<AUWPrimitive>> ConnectedPrimitives;
 
+	/** Signal channels this primitive listens to (tag-based, via UUWSignalBus).
+	 *  Auto-subscribes on BeginPlay, auto-unsubscribes on EndPlay.
+	 *  Hierarchical: subscribing to UW.Signal.Zone receives UW.Signal.Zone.RoomA. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Primitive|Signals")
+	FGameplayTagContainer SignalChannels;
+
 	/** Send a signal to all connected primitives */
 	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Signals")
 	void SendSignal(FName SignalName, const FUWSignalPayload& Payload);
+
+	/** Broadcast a signal on a tag channel via UUWSignalBus. */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Signals")
+	void BroadcastOnChannel(FGameplayTag Channel, const FUWSignalPayload& Payload);
 
 	/** Receive a signal from another primitive */
 	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Signals")

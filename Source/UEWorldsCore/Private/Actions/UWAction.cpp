@@ -35,7 +35,7 @@ void UUWAction_SendSignal::Execute_Implementation(AActor* Context)
 			Signal.Value = SignalValue;
 			Signal.bBoolValue = bSignalBool;
 			Signal.RelatedActor = Context;
-			Primitive->ReceiveSignal(Signal);
+			Primitive->ReceiveSignal(nullptr, SignalName, Signal);
 			return;
 		}
 	}

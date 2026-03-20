@@ -3,6 +3,7 @@
 #include "Primitives/UWPrimitive.h"
 #include "Core/UWSubsystem.h"
 #include "Core/UWReplicationMacros.h"
+#include "Core/UWSignalBus.h"
 #include "UEWorldsCore.h"
 
 // Game-thread-only signal cycle detection (not thread_local — UE game thread only)
@@ -25,10 +26,31 @@ void AUWPrimitive::BeginPlay()
 	{
 		Subsystem->RegisterPrimitive(this);
 	}
+
+	// Auto-subscribe to signal channels via SignalBus
+	if (!SignalChannels.IsEmpty())
+	{
+		if (UUWSignalBus* Bus = GetWorld()->GetSubsystem<UUWSignalBus>())
+		{
+			for (const FGameplayTag& Tag : SignalChannels)
+			{
+				Bus->Subscribe(this, Tag);
+			}
+		}
+	}
 }
 
 void AUWPrimitive::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// Unsubscribe from signal bus
+	if (UWorld* World = GetWorld())
+	{
+		if (UUWSignalBus* Bus = World->GetSubsystem<UUWSignalBus>())
+		{
+			Bus->UnsubscribeAll(this);
+		}
+	}
+
 	// Unregister from subsystem
 	if (UUWSubsystem* Subsystem = GetSubsystem())
 	{
@@ -130,6 +152,19 @@ void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 	if (GSignalDepth == 0)
 	{
 		GSignalVisitedSet.Reset();
+	}
+}
+
+void AUWPrimitive::BroadcastOnChannel(FGameplayTag Channel, const FUWSignalPayload& Payload)
+{
+	if (!Channel.IsValid())
+	{
+		return;
+	}
+
+	if (UUWSignalBus* Bus = GetWorld()->GetSubsystem<UUWSignalBus>())
+	{
+		Bus->Broadcast(Channel, Payload);
 	}
 }
 
