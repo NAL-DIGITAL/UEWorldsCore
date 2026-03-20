@@ -25,6 +25,10 @@ struct UEWORLDSCORE_API FUWContentEntry
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.01"))
 	float Weight = 1.0f;
 
+	/** Intensity score for pacing (0=calm, 1=intense). Used by UWPacingCurve. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float IntensityScore = 0.5f;
+
 	/** Class path for actor spawning (e.g., "/Script/UWObjects.UWPickup") */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FString ClassPath;

@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "Core/UWContentPool.h"
 #include "Core/UWContentSelector.h"
+#include "Core/UWPacingCurve.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -183,6 +184,296 @@ bool FContentMultipleCapped::RunTest(const FString& Parameters)
 	// Request more than available — should cap at pool size
 	TArray<FUWContentEntry> Selected = UUWContentSelector::SelectMultiple(All, 100);
 	TestEqual(TEXT("Capped at pool size"), Selected.Num(), All.Num());
+
+	return true;
+}
+
+// ============================================================================
+// Helper: create a pool with intensity scores for pacing tests
+// ============================================================================
+
+static UUWContentPool* MakeIntensityPool()
+{
+	UUWContentPool* Pool = NewObject<UUWContentPool>();
+
+	// Entry 0: Calm ambient (intensity 0.1)
+	FUWContentEntry Ambient;
+	Ambient.ClassPath = TEXT("/Script/UWEnvironment.Ambient");
+	Ambient.Tags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+	Ambient.Weight = 1.0f;
+	Ambient.IntensityScore = 0.1f;
+	Pool->Entries.Add(Ambient);
+
+	// Entry 1: Mild encounter (intensity 0.4)
+	FUWContentEntry Mild;
+	Mild.ClassPath = TEXT("/Script/UWObjects.MildEncounter");
+	Mild.Tags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+	Mild.Weight = 1.0f;
+	Mild.IntensityScore = 0.4f;
+	Pool->Entries.Add(Mild);
+
+	// Entry 2: Boss fight (intensity 0.9)
+	FUWContentEntry Boss;
+	Boss.ClassPath = TEXT("/Script/UWObjects.BossFight");
+	Boss.Tags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+	Boss.Weight = 1.0f;
+	Boss.IntensityScore = 0.9f;
+	Pool->Entries.Add(Boss);
+
+	// Entry 3: Extreme (intensity 1.0)
+	FUWContentEntry Extreme;
+	Extreme.ClassPath = TEXT("/Script/UWObjects.Extreme");
+	Extreme.Tags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+	Extreme.Weight = 1.0f;
+	Extreme.IntensityScore = 1.0f;
+	Pool->Entries.Add(Extreme);
+
+	return Pool;
+}
+
+// ============================================================================
+// Test: DrawFromDeck returns unique entries until exhausted then reshuffles
+// ============================================================================
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FContentDeckNoRepeat,
+	"UEWorlds.Core.ContentSelector.DeckNoRepeatThenReshuffle",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FContentDeckNoRepeat::RunTest(const FString& Parameters)
+{
+	UUWContentPool* Pool = MakeTestPool();
+	UUWContentSelector::ResetDeck(Pool);
+
+	FGameplayTagContainer Empty;
+
+	// Draw all 4 entries — should get each exactly once
+	TSet<FString> FirstPass;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		FUWContentEntry Entry = UUWContentSelector::DrawFromDeck(Pool, Empty, Empty);
+		TestFalse(TEXT("Entry has ClassPath"), Entry.ClassPath.IsEmpty());
+		FirstPass.Add(Entry.ClassPath);
+	}
+	TestEqual(TEXT("4 unique entries in first pass"), FirstPass.Num(), 4);
+
+	// Draw again — deck should reshuffle; we should get valid entries again
+	TSet<FString> SecondPass;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		FUWContentEntry Entry = UUWContentSelector::DrawFromDeck(Pool, Empty, Empty);
+		TestFalse(TEXT("Entry has ClassPath after reshuffle"), Entry.ClassPath.IsEmpty());
+		SecondPass.Add(Entry.ClassPath);
+	}
+	TestEqual(TEXT("4 unique entries in second pass"), SecondPass.Num(), 4);
+
+	UUWContentSelector::ResetDeck(Pool);
+	return true;
+}
+
+// ============================================================================
+// Test: QueryWithOptional prefers entries matching optional tags
+// ============================================================================
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FContentQueryOptionalPrefers,
+	"UEWorlds.Core.ContentSelector.QueryWithOptionalPrefers",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FContentQueryOptionalPrefers::RunTest(const FString& Parameters)
+{
+	UUWContentPool* Pool = MakeTestPool();
+
+	// Required: medieval, Optional: ranged
+	FGameplayTagContainer Required;
+	Required.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+
+	FGameplayTagContainer Optional;
+	Optional.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Weapon.Ranged"))));
+
+	TArray<FUWContentEntry> Results = UUWContentSelector::QueryWithOptional(
+		Pool, Required, Optional, FGameplayTagContainer());
+
+	// Should get only Bow (medieval + ranged), not Sword or Potion
+	TestEqual(TEXT("1 entry matching optional"), Results.Num(), 1);
+	if (Results.Num() > 0)
+	{
+		TestEqual(TEXT("Is Bow"), Results[0].ClassPath, TEXT("/Script/UWInventory.Bow"));
+	}
+
+	return true;
+}
+
+// ============================================================================
+// Test: QueryWithOptional falls back when no optional match
+// ============================================================================
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FContentQueryOptionalFallback,
+	"UEWorlds.Core.ContentSelector.QueryWithOptionalFallback",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FContentQueryOptionalFallback::RunTest(const FString& Parameters)
+{
+	UUWContentPool* Pool = MakeTestPool();
+
+	// Required: medieval, Optional: some tag no entry has
+	FGameplayTagContainer Required;
+	Required.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+
+	FGameplayTagContainer Optional;
+	Optional.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.SciFi"))));
+
+	TArray<FUWContentEntry> Results = UUWContentSelector::QueryWithOptional(
+		Pool, Required, Optional, FGameplayTagContainer());
+
+	// No medieval entry has SciFi tag, so should fall back to all medieval entries
+	TestEqual(TEXT("Falls back to 3 medieval entries"), Results.Num(), 3);
+
+	return true;
+}
+
+// ============================================================================
+// Test: ValidatePool reports missing tag combinations
+// ============================================================================
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FContentValidateMissing,
+	"UEWorlds.Core.ContentSelector.ValidatePoolReportsMissing",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FContentValidateMissing::RunTest(const FString& Parameters)
+{
+	UUWContentPool* Pool = MakeTestPool();
+
+	TArray<FGameplayTagContainer> Queries;
+
+	// Query 0: Medieval (exists)
+	FGameplayTagContainer MedievalQuery;
+	MedievalQuery.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+	Queries.Add(MedievalQuery);
+
+	// Query 1: A tag that no entry has (should fail)
+	FGameplayTagContainer MissingQuery;
+	MissingQuery.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Cyberpunk"))));
+	Queries.Add(MissingQuery);
+
+	TArray<FString> Errors = UUWContentSelector::ValidatePool(Pool, Queries);
+
+	TestEqual(TEXT("1 error for missing query"), Errors.Num(), 1);
+	if (Errors.Num() > 0)
+	{
+		TestTrue(TEXT("Error mentions Query[1]"), Errors[0].Contains(TEXT("Query[1]")));
+	}
+
+	return true;
+}
+
+// ============================================================================
+// Test: ValidatePool returns empty for fully covered pool
+// ============================================================================
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FContentValidateCovered,
+	"UEWorlds.Core.ContentSelector.ValidatePoolCovered",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FContentValidateCovered::RunTest(const FString& Parameters)
+{
+	UUWContentPool* Pool = MakeTestPool();
+
+	TArray<FGameplayTagContainer> Queries;
+
+	FGameplayTagContainer Q1;
+	Q1.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+	Queries.Add(Q1);
+
+	FGameplayTagContainer Q2;
+	Q2.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.SciFi"))));
+	Queries.Add(Q2);
+
+	TArray<FString> Errors = UUWContentSelector::ValidatePool(Pool, Queries);
+	TestEqual(TEXT("No errors — all queries covered"), Errors.Num(), 0);
+
+	return true;
+}
+
+// ============================================================================
+// Test: SelectForProgress returns high-intensity near curve peak
+// ============================================================================
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FContentPacingHighIntensity,
+	"UEWorlds.Core.ContentSelector.SelectForProgressHighIntensity",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FContentPacingHighIntensity::RunTest(const FString& Parameters)
+{
+	UUWContentPool* Pool = MakeIntensityPool();
+
+	// Create a pacing curve that peaks at progress=0.8 (intensity=0.9)
+	UUWPacingCurve* Curve = NewObject<UUWPacingCurve>();
+	Curve->Tolerance = 0.15f;
+	FRichCurve* RichCurve = Curve->IntensityCurve.GetRichCurve();
+	RichCurve->AddKey(0.0f, 0.1f);
+	RichCurve->AddKey(0.8f, 0.9f);
+	RichCurve->AddKey(1.0f, 0.5f);
+
+	FGameplayTagContainer Required;
+	Required.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+
+	// Sample at peak: progress=0.8, desired intensity=0.9
+	// Run multiple times and count high-intensity picks
+	int32 HighIntensityCount = 0;
+	const int32 Iterations = 100;
+	for (int32 i = 0; i < Iterations; ++i)
+	{
+		FUWContentEntry Entry = UUWPacingCurve::SelectForProgress(Pool, Required, Curve, 0.8f);
+		if (Entry.IntensityScore >= 0.8f)
+		{
+			HighIntensityCount++;
+		}
+	}
+
+	// With tolerance 0.15 and desired 0.9, the Boss (0.9) and Extreme (1.0) should dominate
+	TestTrue(TEXT("High-intensity entries selected majority of time at peak"),
+		HighIntensityCount > Iterations / 2);
+
+	return true;
+}
+
+// ============================================================================
+// Test: SelectForProgress returns low-intensity near curve trough
+// ============================================================================
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FContentPacingLowIntensity,
+	"UEWorlds.Core.ContentSelector.SelectForProgressLowIntensity",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FContentPacingLowIntensity::RunTest(const FString& Parameters)
+{
+	UUWContentPool* Pool = MakeIntensityPool();
+
+	// Create a pacing curve that is low at progress=0.0 (intensity=0.1)
+	UUWPacingCurve* Curve = NewObject<UUWPacingCurve>();
+	Curve->Tolerance = 0.15f;
+	FRichCurve* RichCurve = Curve->IntensityCurve.GetRichCurve();
+	RichCurve->AddKey(0.0f, 0.1f);
+	RichCurve->AddKey(0.5f, 0.5f);
+	RichCurve->AddKey(1.0f, 0.9f);
+
+	FGameplayTagContainer Required;
+	Required.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.Taxonomy.Item.Theme.Medieval"))));
+
+	// Sample at trough: progress=0.0, desired intensity=0.1
+	int32 LowIntensityCount = 0;
+	const int32 Iterations = 100;
+	for (int32 i = 0; i < Iterations; ++i)
+	{
+		FUWContentEntry Entry = UUWPacingCurve::SelectForProgress(Pool, Required, Curve, 0.0f);
+		if (Entry.IntensityScore <= 0.2f)
+		{
+			LowIntensityCount++;
+		}
+	}
+
+	// With tolerance 0.15 and desired 0.1, the Ambient (0.1) should dominate
+	TestTrue(TEXT("Low-intensity entries selected majority of time at trough"),
+		LowIntensityCount > Iterations / 2);
 
 	return true;
 }
