@@ -34,7 +34,8 @@ public class UWCreator : ModuleRules
 			"Networking",
 			"NavigationSystem",
 			"AIModule",
-			"OUURuntime"
+			"OUURuntime",
+			"PCG"
 		});
 	}
 }
