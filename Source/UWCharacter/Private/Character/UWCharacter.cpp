@@ -358,6 +358,15 @@ float AUWCharacter::GetMetricPercent(FName MetricName) const
 
 void AUWCharacter::ModifyMetric(FName MetricName, float Delta, AActor* Causer, bool bIsDamage)
 {
+	// Guard: GAS-managed metrics are read-only via ModifyMetric
+	if (GASManagedMetrics.Contains(MetricName))
+	{
+		UE_LOG(LogUWCharacter, Warning,
+			TEXT("ModifyMetric called on GAS-managed metric '%s'. Use GameplayEffects instead."),
+			*MetricName.ToString());
+		return;
+	}
+
 	if (!HasAuthority())
 	{
 		Server_ModifyMetric(MetricName, Delta, Causer, bIsDamage);
@@ -389,6 +398,39 @@ void AUWCharacter::SetMetricValue(FName MetricName, float NewValue, AActor* Caus
 		const float Delta = NewValue - Metric->CurrentValue;
 		Internal_ModifyMetric(*Metric, Delta, Causer, false);
 	}
+}
+
+void AUWCharacter::ForceSetMetric(FName MetricName, float NewValue)
+{
+	FUWCharacterMetric* Metric = FindMetricMutable(MetricName);
+	if (!Metric)
+	{
+		return;
+	}
+
+	const float OldValue = Metric->CurrentValue;
+	Metric->CurrentValue = FMath::Clamp(NewValue, Metric->MinValue, Metric->MaxValue);
+
+	if (!FMath::IsNearlyEqual(OldValue, Metric->CurrentValue))
+	{
+		FUWMetricChangeInfo ChangeInfo;
+		ChangeInfo.MetricName = MetricName;
+		ChangeInfo.OldValue = OldValue;
+		ChangeInfo.NewValue = Metric->CurrentValue;
+		ChangeInfo.Delta = Metric->CurrentValue - OldValue;
+		OnMetricChanged.Broadcast(this, ChangeInfo);
+		K2_OnMetricChanged(ChangeInfo);
+
+		if (MetricName == FName("Health") && Metric->IsEmpty())
+		{
+			HandleDeath(nullptr); // GAS-driven death, no specific killer actor
+		}
+	}
+}
+
+void AUWCharacter::MarkMetricAsGASManaged(FName MetricName)
+{
+	GASManagedMetrics.Add(MetricName);
 }
 
 void AUWCharacter::Internal_ModifyMetric(FUWCharacterMetric& Metric, float Delta, AActor* Causer, bool bIsDamage)

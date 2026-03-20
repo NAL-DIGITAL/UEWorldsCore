@@ -73,6 +73,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_CustomMetrics, Category = "UW Character|Metrics")
 	TArray<FUWCharacterMetric> CustomMetrics;
 
+	/** Metrics managed by GAS AttributeSets — read-only via ModifyMetric, writable via ForceSetMetric */
+	UPROPERTY()
+	TSet<FName> GASManagedMetrics;
+
+	/** Force-set a metric value without triggering GAS sync (used by AttributeSyncBridge).
+	 *  Bypasses read-only guard for GAS-managed metrics. */
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Metrics")
+	void ForceSetMetric(FName MetricName, float NewValue);
+
+	/** Mark a metric as GAS-managed (read-only via ModifyMetric) */
+	void MarkMetricAsGASManaged(FName MetricName);
+
 	/** Get metric by name */
 	UFUNCTION(BlueprintPure, Category = "UW Character|Metrics")
 	FUWCharacterMetric GetMetric(FName MetricName) const;
