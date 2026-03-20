@@ -14,6 +14,7 @@ class AUWCharacter;
 class AUWPlayerStart;
 class AUWScoreHUD;
 class UUWGameplayMessageSubsystem;
+class UUWMutatorSubsystem;
 
 /**
  * UWGameModeBase - Base game mode with team and scoring support.
@@ -107,6 +108,12 @@ public:
 	 *  Create UUWGameModeConfig assets to configure game modes without Blueprint subclassing. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
 	TObjectPtr<UUWGameModeConfig> ModeConfig;
+
+	// ========== Mutators ==========
+
+	/** Get the mutator subsystem. */
+	UFUNCTION(BlueprintPure, Category = "UW|Mutators")
+	UUWMutatorSubsystem* GetMutatorSubsystem() const;
 
 protected:
 	virtual void BeginPlay() override;

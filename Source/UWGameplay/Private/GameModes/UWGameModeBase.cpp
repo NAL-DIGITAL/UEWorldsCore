@@ -8,6 +8,7 @@
 #include "GameModes/UWScoreHUD.h"
 #include "Core/UWGameplayTags.h"
 #include "Core/UWGameplayMessageSubsystem.h"
+#include "Mutators/UWMutatorSubsystem.h"
 #include "Core/UWMessageTags.h"
 #include "GameFramework/PlayerStart.h"
 #include "EngineUtils.h"
@@ -372,6 +373,15 @@ void AUWGameModeBase::ApplyModeConfig(const UUWGameModeConfig* Config)
 		MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, MatchTimeLimit, UWGS);
 		MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, ScoreLimit, UWGS);
 	}
+}
+
+UUWMutatorSubsystem* AUWGameModeBase::GetMutatorSubsystem() const
+{
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		return GI->GetSubsystem<UUWMutatorSubsystem>();
+	}
+	return nullptr;
 }
 
 UUWGameplayMessageSubsystem* AUWGameModeBase::GetMessageSubsystem() const
