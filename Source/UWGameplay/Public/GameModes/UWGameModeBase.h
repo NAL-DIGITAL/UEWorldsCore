@@ -15,6 +15,7 @@ class AUWPlayerStart;
 class AUWScoreHUD;
 class UUWGameplayMessageSubsystem;
 class UUWMutatorSubsystem;
+class UModularExperienceDefinition;
 
 /**
  * UWGameModeBase - Base game mode with team and scoring support.
@@ -109,6 +110,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
 	TObjectPtr<UUWGameModeConfig> ModeConfig;
 
+	// ========== Experience ==========
+
+	/** Optional Modular Experience to load when this game mode starts.
+	 *  Activates GameFeatureActions, sets pawn data, and enables feature plugins.
+	 *  If empty, no experience is loaded and the mode works as before. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Experience")
+	TSoftObjectPtr<UModularExperienceDefinition> DefaultExperience;
+
 	// ========== Mutators ==========
 
 	/** Get the mutator subsystem. */
@@ -136,6 +145,12 @@ protected:
 
 	/** Apply common config from a UUWGameModeConfig. Called in BeginPlay if ModeConfig is set. */
 	virtual void ApplyModeConfig(const UUWGameModeConfig* Config);
+
+	/** Called when the Modular Experience finishes loading. Override to react to experience data. */
+	virtual void OnExperienceLoaded(const UModularExperienceDefinition* Experience);
+
+	/** Loads DefaultExperience on GameState via UModularExperienceComponent. Called in InitGameState. */
+	void LoadExperience();
 
 	/** Get the gameplay message subsystem */
 	UUWGameplayMessageSubsystem* GetMessageSubsystem() const;

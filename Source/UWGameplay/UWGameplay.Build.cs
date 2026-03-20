@@ -41,7 +41,8 @@ public class UWGameplay : ModuleRules
 			"UMG",
 			"PakFile",
 			"HTTP",
-			"AssetRegistry"
+			"AssetRegistry",
+			"ModularGameplayExperiences"
 		});
 
 		if (Target.bBuildEditor)

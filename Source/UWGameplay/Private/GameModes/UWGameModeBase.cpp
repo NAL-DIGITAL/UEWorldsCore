@@ -10,6 +10,8 @@
 #include "Core/UWGameplayMessageSubsystem.h"
 #include "Mutators/UWMutatorSubsystem.h"
 #include "Core/UWMessageTags.h"
+#include "GameMode/ModularExperienceDefinition.h"
+#include "ActorComponent/ModularExperienceComponent.h"
 #include "GameFramework/PlayerStart.h"
 #include "EngineUtils.h"
 #include "Net/Core/PushModel/PushModel.h"
@@ -41,6 +43,9 @@ void AUWGameModeBase::InitGameState()
 	{
 		UWGS->InitializeTeams(NumTeams);
 	}
+
+	// Load experience if configured
+	LoadExperience();
 }
 
 AUWGameStateBase* AUWGameModeBase::GetUWGameState() const
@@ -410,4 +415,49 @@ void AUWGameModeBase::BroadcastGameplayMessage(FGameplayTag Channel, AActor* Sou
 	Msg.IntValue = IntValue;
 	Msg.ContextTags = ContextTags;
 	MsgSys->BroadcastMessage(Channel, Msg);
+}
+
+void AUWGameModeBase::LoadExperience()
+{
+	if (DefaultExperience.IsNull())
+	{
+		return;
+	}
+
+	AGameStateBase* GS = GameState;
+	if (!GS)
+	{
+		return;
+	}
+
+	// Find or add the experience component on the GameState
+	UModularExperienceComponent* ExperienceComp = GS->FindComponentByClass<UModularExperienceComponent>();
+	if (!ExperienceComp)
+	{
+		ExperienceComp = NewObject<UModularExperienceComponent>(GS, TEXT("ExperienceComponent"));
+		ExperienceComp->RegisterComponent();
+	}
+
+	// Convert TSoftObjectPtr to FPrimaryAssetId for experience loading
+	const UModularExperienceDefinition* ExpDef = DefaultExperience.LoadSynchronous();
+	if (!ExpDef)
+	{
+		return;
+	}
+
+	FPrimaryAssetId ExperienceId = ExpDef->GetPrimaryAssetId();
+	ExperienceComp->SetCurrentExperience(ExperienceId);
+
+	// Register callback for when experience finishes loading
+	ExperienceComp->CallOrRegister_OnExperienceLoaded(
+		FOnModularExperienceLoaded::FDelegate::CreateUObject(this, &AUWGameModeBase::OnExperienceLoaded));
+}
+
+void AUWGameModeBase::OnExperienceLoaded(const UModularExperienceDefinition* Experience)
+{
+	// Base implementation: log that experience loaded.
+	// Subclasses can override to apply experience-specific configuration
+	// (e.g., read pawn data, apply game feature settings).
+	UE_LOG(LogTemp, Log, TEXT("UWGameMode: Experience loaded — %s"),
+		Experience ? *Experience->GetName() : TEXT("NULL"));
 }
