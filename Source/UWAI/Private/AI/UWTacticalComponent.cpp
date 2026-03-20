@@ -2,6 +2,7 @@
 
 #include "AI/UWTacticalComponent.h"
 #include "AI/UWPersonalityComponent.h"
+#include "AI/UWInfluenceMapSubsystem.h"
 #include "AI/UWAITags.h"
 #include "UWAI.h"
 
@@ -106,4 +107,59 @@ FGameplayTag UUWTacticalComponent::EvaluateBestAction(const TArray<FGameplayTag>
 	}
 
 	return CandidateActions[BestIdx];
+}
+
+FVector UUWTacticalComponent::EvaluateBestPosition(
+	const TArray<FVector>& CandidatePositions,
+	const FVector& GoalPosition,
+	const FUWPositionScoringWeights& Weights) const
+{
+	if (CandidatePositions.IsEmpty())
+	{
+		return GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
+	}
+
+	const UUWInfluenceMapSubsystem* InfluenceMap = nullptr;
+	if (const UWorld* World = GetWorld())
+	{
+		InfluenceMap = World->GetSubsystem<UUWInfluenceMapSubsystem>();
+	}
+
+	const FVector NPCLocation = GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
+	const float DistToGoal = FVector::Dist(NPCLocation, GoalPosition);
+
+	FVector BestPosition = CandidatePositions[0];
+	float BestScore = -BIG_NUMBER;
+
+	for (const FVector& Pos : CandidatePositions)
+	{
+		float Score = 0.f;
+
+		if (InfluenceMap)
+		{
+			Score += Weights.ThreatWeight * InfluenceMap->QueryInfluence(
+				UWTags::AI_Influence_Threat, Pos);
+			Score += Weights.CoverWeight * InfluenceMap->QueryInfluence(
+				UWTags::AI_Influence_Cover, Pos);
+			Score += Weights.AllyWeight * InfluenceMap->QueryInfluence(
+				UWTags::AI_Influence_Ally, Pos);
+		}
+
+		// Directness: how much this position advances toward the goal
+		const float DistNPCToPos = FVector::Dist(NPCLocation, Pos);
+		if (DistNPCToPos > KINDA_SMALL_NUMBER)
+		{
+			const float DistPosToGoal = FVector::Dist(Pos, GoalPosition);
+			const float Directness = (DistToGoal - DistPosToGoal) / DistNPCToPos;
+			Score += Weights.DirectnessWeight * Directness;
+		}
+
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			BestPosition = Pos;
+		}
+	}
+
+	return BestPosition;
 }

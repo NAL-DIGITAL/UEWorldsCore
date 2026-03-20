@@ -100,4 +100,10 @@ namespace UWTags
 	UE_DEFINE_GAMEPLAY_TAG(AI_Emotion_Disgust, "UW.AI.Emotion.Disgust");
 	UE_DEFINE_GAMEPLAY_TAG(AI_Emotion_Trust, "UW.AI.Emotion.Trust");
 	UE_DEFINE_GAMEPLAY_TAG(AI_Emotion_Anticipation, "UW.AI.Emotion.Anticipation");
+
+	// Influence Map Layer Tags
+	UE_DEFINE_GAMEPLAY_TAG(AI_Influence_Threat, "UW.AI.Influence.Threat");
+	UE_DEFINE_GAMEPLAY_TAG(AI_Influence_Cover, "UW.AI.Influence.Cover");
+	UE_DEFINE_GAMEPLAY_TAG(AI_Influence_Territory, "UW.AI.Influence.Territory");
+	UE_DEFINE_GAMEPLAY_TAG(AI_Influence_Ally, "UW.AI.Influence.Ally");
 }

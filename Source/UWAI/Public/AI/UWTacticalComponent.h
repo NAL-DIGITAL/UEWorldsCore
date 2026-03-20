@@ -37,6 +37,29 @@ struct UWAI_API FUWActionPersonalityRule
 	bool bInvert = false;
 };
 
+/** Weights for position scoring against influence map layers. */
+USTRUCT(BlueprintType)
+struct UWAI_API FUWPositionScoringWeights
+{
+	GENERATED_BODY()
+
+	/** Threat influence weight (negative = avoid threat). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Tactical")
+	float ThreatWeight = -1.0f;
+
+	/** Cover influence weight (positive = prefer cover). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Tactical")
+	float CoverWeight = 1.0f;
+
+	/** Ally proximity weight (moderate = team cohesion). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Tactical")
+	float AllyWeight = 0.3f;
+
+	/** Directness weight (positive = advance toward goal). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Tactical")
+	float DirectnessWeight = 0.2f;
+};
+
 /**
  * UUWTacticalComponent — Utility scoring with personality modulation.
  *
@@ -64,6 +87,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW|AI|Tactical")
 	FGameplayTag EvaluateBestAction(const TArray<FGameplayTag>& CandidateActions,
 		const TArray<float>& BaseScores) const;
+
+	/** Evaluate candidate positions using influence maps and return best-scoring position.
+	 *  Directness = (dist(NPC,Goal) - dist(Pos,Goal)) / dist(NPC,Pos).
+	 *  Requires UUWInfluenceMapSubsystem to be active. */
+	UFUNCTION(BlueprintCallable, Category = "UW|AI|Tactical")
+	FVector EvaluateBestPosition(
+		const TArray<FVector>& CandidatePositions,
+		const FVector& GoalPosition,
+		const FUWPositionScoringWeights& Weights) const;
 
 	/** Personality modifier rules. Loaded from defaults + brain modules. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Tactical")

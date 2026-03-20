@@ -118,4 +118,10 @@ namespace UWTags
 	extern UWAI_API FNativeGameplayTag AI_Emotion_Disgust;
 	extern UWAI_API FNativeGameplayTag AI_Emotion_Trust;
 	extern UWAI_API FNativeGameplayTag AI_Emotion_Anticipation;
+
+	// ===== Influence Map Layer Tags =====
+	extern UWAI_API FNativeGameplayTag AI_Influence_Threat;
+	extern UWAI_API FNativeGameplayTag AI_Influence_Cover;
+	extern UWAI_API FNativeGameplayTag AI_Influence_Territory;
+	extern UWAI_API FNativeGameplayTag AI_Influence_Ally;
 }
