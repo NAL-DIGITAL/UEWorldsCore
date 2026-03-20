@@ -82,18 +82,18 @@ void FUWAttackGrid::CleanupDeadNPCs()
 			Slots[*SlotIndexPtr].bLocked = false;
 		}
 
-		// Restore grid capacity
+		// Restore grid capacity (clamped to total in case of accounting edge cases)
 		const int32* GridWeightPtr = NPCGridWeightMap.Find(DeadNPC);
 		if (GridWeightPtr)
 		{
-			AvailableGridCapacity += *GridWeightPtr;
+			AvailableGridCapacity = FMath::Min(AvailableGridCapacity + *GridWeightPtr, GridCapacity);
 		}
 
 		// Restore attack capacity if the NPC had an active attack
 		const int32* AttackWeightPtr = NPCAttackWeightMap.Find(DeadNPC);
 		if (AttackWeightPtr)
 		{
-			AvailableAttackCapacity += *AttackWeightPtr;
+			AvailableAttackCapacity = FMath::Min(AvailableAttackCapacity + *AttackWeightPtr, AttackCapacity);
 		}
 
 		NPCSlotMap.Remove(DeadNPC);
@@ -357,11 +357,11 @@ void UUWAttackManagerSubsystem::ReleaseSlot(AActor* NPC, AActor* Target)
 		Grid->Slots[SlotIndex].bLocked = false;
 	}
 
-	// Restore grid capacity
+	// Restore grid capacity (clamped to total)
 	const int32* GridWeightPtr = Grid->NPCGridWeightMap.Find(NPC);
 	if (GridWeightPtr)
 	{
-		Grid->AvailableGridCapacity += *GridWeightPtr;
+		Grid->AvailableGridCapacity = FMath::Min(Grid->AvailableGridCapacity + *GridWeightPtr, Grid->GridCapacity);
 	}
 
 	Grid->NPCSlotMap.Remove(NPC);
@@ -392,8 +392,8 @@ void UUWAttackManagerSubsystem::ReleaseAttack(AActor* NPC, AActor* Target)
 		return;
 	}
 
-	// Restore attack capacity
-	Grid->AvailableAttackCapacity += *AttackWeightPtr;
+	// Restore attack capacity (clamped to total)
+	Grid->AvailableAttackCapacity = FMath::Min(Grid->AvailableAttackCapacity + *AttackWeightPtr, Grid->AttackCapacity);
 
 	// Unlock the slot
 	const int32* SlotIndexPtr = Grid->NPCSlotMap.Find(NPC);

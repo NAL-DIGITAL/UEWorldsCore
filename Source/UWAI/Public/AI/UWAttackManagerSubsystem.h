@@ -27,8 +27,7 @@ class UWAI_API UUWAttackManagerSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
-	/** Get or create an attack grid for a target actor */
-	UFUNCTION(BlueprintCallable, Category = "UW|AI|Combat")
+	/** Get or create an attack grid for a target actor (C++ only — returns reference into TMap) */
 	FUWAttackGrid& GetOrCreateGrid(AActor* TargetActor);
 
 	/**
