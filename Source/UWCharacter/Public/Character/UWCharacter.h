@@ -59,12 +59,14 @@ public:
 
 	// ========== Metrics ==========
 
-	/** Health metric */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Metrics", ReplicatedUsing = OnRep_Health)
+	/** Health metric — populated from GAS attributes on clients, struct is NOT replicated.
+	 *  GAS Health/MaxHealth are the canonical network source of truth. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Metrics")
 	FUWCharacterMetric Health;
 
-	/** Stamina metric */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Metrics", ReplicatedUsing = OnRep_Stamina)
+	/** Stamina metric — populated from GAS attributes on clients, struct is NOT replicated.
+	 *  GAS Stamina/MaxStamina are the canonical network source of truth. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Character|Metrics")
 	FUWCharacterMetric Stamina;
 
 	/** Additional custom metrics */
@@ -344,12 +346,6 @@ protected:
 	// ========== Replication ==========
 
 	UFUNCTION()
-	void OnRep_Health();
-
-	UFUNCTION()
-	void OnRep_Stamina();
-
-	UFUNCTION()
 	void OnRep_CharacterLifeState();
 
 	UFUNCTION()
@@ -370,8 +366,14 @@ protected:
 	FUWCharacterMetric* FindMetricMutable(FName MetricName);
 	const FUWCharacterMetric* FindMetric(FName MetricName) const;
 
-	/** Sync a metric's current/max values to the corresponding GAS attribute (if any) */
+	/** Sync a metric's current/max values to the corresponding GAS attribute (if any).
+	 *  Called on SERVER after metric struct is modified (ModifyMetric path). */
 	void SyncMetricToGAS(const FUWCharacterMetric& Metric);
+
+	/** Update metric struct from a GAS attribute change.
+	 *  Called from UUWAttributeSet OnRep (CLIENT) and PostGameplayEffectExecute (SERVER).
+	 *  Does NOT call SyncMetricToGAS — avoids feedback loops. */
+	void UpdateMetricFromGAS(const FGameplayAttribute& Attr, float NewValue);
 
 	/** Update metric regeneration */
 	void UpdateMetricRegeneration(float DeltaTime);

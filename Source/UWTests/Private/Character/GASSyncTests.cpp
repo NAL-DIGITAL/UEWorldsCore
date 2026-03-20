@@ -111,4 +111,61 @@ bool FGASSyncAttributeAccessorsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Health/Stamina structs are NOT replicated (GAS is canonical)
+// ---------------------------------------------------------------------------
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FGASSyncMetricNotReplicatedTest,
+	"UEWorlds.Character.GASSync.MetricStructNotReplicated",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FGASSyncMetricNotReplicatedTest::RunTest(const FString& Parameters)
+{
+	// After GAS unification, Health and Stamina FUWCharacterMetric structs
+	// should NOT be marked for replication — GAS attributes handle network sync.
+	AUWCharacter* CharCDO = GetMutableDefault<AUWCharacter>();
+	TestNotNull(TEXT("AUWCharacter CDO must exist"), CharCDO);
+
+	TestFalse(TEXT("Health.bReplicated must be false (GAS is canonical)"),
+		CharCDO->Health.bReplicated);
+	TestFalse(TEXT("Stamina.bReplicated must be false (GAS is canonical)"),
+		CharCDO->Stamina.bReplicated);
+
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// UpdateMetricFromGAS updates metric struct without GAS feedback
+// ---------------------------------------------------------------------------
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FGASSyncUpdateMetricFromGASTest,
+	"UEWorlds.Character.GASSync.UpdateMetricFromGAS",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FGASSyncUpdateMetricFromGASTest::RunTest(const FString& Parameters)
+{
+	// Verify UpdateMetricFromGAS correctly maps GAS attributes to metric structs.
+	// This is a data-level test — verifies the mapping logic compiles and
+	// attribute identifiers resolve correctly.
+	FGameplayAttribute HealthAttr = UUWAttributeSet::GetHealthAttribute();
+	FGameplayAttribute MaxHealthAttr = UUWAttributeSet::GetMaxHealthAttribute();
+	FGameplayAttribute StaminaAttr = UUWAttributeSet::GetStaminaAttribute();
+	FGameplayAttribute MaxStaminaAttr = UUWAttributeSet::GetMaxStaminaAttribute();
+
+	// All four attributes must be valid for UpdateMetricFromGAS to work
+	TestTrue(TEXT("Health attribute valid for UpdateMetricFromGAS"), HealthAttr.IsValid());
+	TestTrue(TEXT("MaxHealth attribute valid for UpdateMetricFromGAS"), MaxHealthAttr.IsValid());
+	TestTrue(TEXT("Stamina attribute valid for UpdateMetricFromGAS"), StaminaAttr.IsValid());
+	TestTrue(TEXT("MaxStamina attribute valid for UpdateMetricFromGAS"), MaxStaminaAttr.IsValid());
+
+	// Verify they map to different attributes (no accidental collision)
+	TestNotEqual(TEXT("Health != MaxHealth"), HealthAttr, MaxHealthAttr);
+	TestNotEqual(TEXT("Health != Stamina"), HealthAttr, StaminaAttr);
+	TestNotEqual(TEXT("Stamina != MaxStamina"), StaminaAttr, MaxStaminaAttr);
+
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

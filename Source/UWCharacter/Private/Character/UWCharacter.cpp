@@ -24,7 +24,7 @@ AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	Health.MaxValue = 100.0f;
 	Health.MinValue = 0.0f;
 	Health.RegenRate = 0.0f;
-	Health.bReplicated = true;
+	Health.bReplicated = false;  // GAS replicates Health; struct is local-only
 
 	// Default stamina setup
 	Stamina.MetricName = FName("Stamina");
@@ -33,7 +33,7 @@ AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	Stamina.MinValue = 0.0f;
 	Stamina.RegenRate = 10.0f;
 	Stamina.RegenDelay = 1.0f;
-	Stamina.bReplicated = true;
+	Stamina.bReplicated = false;  // GAS replicates Stamina; struct is local-only
 
 	// Default life state
 	CharacterLifeState = UWTags::State_Character_Alive;
@@ -312,8 +312,8 @@ void AUWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 	DOREPLIFETIME(AUWCharacter, CharacterID);
 	DOREPLIFETIME(AUWCharacter, CharacterDisplayName);
-	DOREPLIFETIME(AUWCharacter, Health);
-	DOREPLIFETIME(AUWCharacter, Stamina);
+	// Health and Stamina are NOT replicated as structs — GAS attributes handle network sync.
+	// Clients receive GAS attribute OnRep → UpdateMetricFromGAS → metric struct updated.
 	DOREPLIFETIME(AUWCharacter, CharacterLifeState);
 	DOREPLIFETIME(AUWCharacter, CustomMetrics);
 	DOREPLIFETIME_CONDITION(AUWCharacter, ActiveModifiers, COND_OwnerOnly);
@@ -499,6 +499,7 @@ void AUWCharacter::Kill(AActor* Killer)
 	}
 
 	Health.CurrentValue = 0.0f;
+	SyncMetricToGAS(Health);
 	HandleDeath(Killer);
 }
 
@@ -819,16 +820,6 @@ float AUWCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 
 // ========== Replication ==========
 
-void AUWCharacter::OnRep_Health()
-{
-	// Health replicated, fire local events if needed
-}
-
-void AUWCharacter::OnRep_Stamina()
-{
-	// Stamina replicated
-}
-
 void AUWCharacter::OnRep_CharacterLifeState()
 {
 	// Handle life state change on client
@@ -910,6 +901,64 @@ void AUWCharacter::SyncMetricToGAS(const FUWCharacterMetric& Metric)
 	{
 		AbilitySystemComponent->SetNumericAttributeBase(UUWAttributeSet::GetStaminaAttribute(), Metric.CurrentValue);
 		AbilitySystemComponent->SetNumericAttributeBase(UUWAttributeSet::GetMaxStaminaAttribute(), Metric.MaxValue);
+	}
+}
+
+void AUWCharacter::UpdateMetricFromGAS(const FGameplayAttribute& Attr, float NewValue)
+{
+	FUWCharacterMetric* Metric = nullptr;
+	bool bIsMaxAttribute = false;
+
+	if (Attr == UUWAttributeSet::GetHealthAttribute())
+	{
+		Metric = &Health;
+	}
+	else if (Attr == UUWAttributeSet::GetMaxHealthAttribute())
+	{
+		Metric = &Health;
+		bIsMaxAttribute = true;
+	}
+	else if (Attr == UUWAttributeSet::GetStaminaAttribute())
+	{
+		Metric = &Stamina;
+	}
+	else if (Attr == UUWAttributeSet::GetMaxStaminaAttribute())
+	{
+		Metric = &Stamina;
+		bIsMaxAttribute = true;
+	}
+
+	if (!Metric)
+	{
+		return;
+	}
+
+	if (bIsMaxAttribute)
+	{
+		Metric->MaxValue = NewValue;
+	}
+	else
+	{
+		const float OldValue = Metric->CurrentValue;
+		Metric->CurrentValue = NewValue;
+
+		if (!FMath::IsNearlyEqual(OldValue, NewValue))
+		{
+			FUWMetricChangeInfo ChangeInfo;
+			ChangeInfo.MetricName = Metric->MetricName;
+			ChangeInfo.OldValue = OldValue;
+			ChangeInfo.NewValue = NewValue;
+			ChangeInfo.Delta = NewValue - OldValue;
+
+			OnMetricChanged.Broadcast(this, ChangeInfo);
+			K2_OnMetricChanged(ChangeInfo);
+
+			// Check for death (server only — client gets death via CharacterLifeState replication)
+			if (HasAuthority() && Metric->MetricName == Health.MetricName && Metric->IsEmpty() && IsAlive())
+			{
+				HandleDeath(nullptr);
+			}
+		}
 	}
 }
 

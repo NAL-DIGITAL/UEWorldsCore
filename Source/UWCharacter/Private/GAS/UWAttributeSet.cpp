@@ -55,7 +55,8 @@ void UUWAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallback
 		{
 			const float NewHealth = FMath::Clamp(GetHealth() - Damage, 0.0f, GetMaxHealth());
 			SetHealth(NewHealth);
-			OwnerChar->SetMetricValue(FName("Health"), NewHealth);
+			// Sync GAS → metric struct (no feedback loop — UpdateMetricFromGAS doesn't call SyncMetricToGAS)
+			OwnerChar->UpdateMetricFromGAS(GetHealthAttribute(), NewHealth);
 		}
 	}
 	else if (Data.EvaluatedData.Attribute == GetIncomingHealingAttribute())
@@ -66,32 +67,53 @@ void UUWAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallback
 		{
 			const float NewHealth = FMath::Clamp(GetHealth() + Healing, 0.0f, GetMaxHealth());
 			SetHealth(NewHealth);
-			OwnerChar->SetMetricValue(FName("Health"), NewHealth);
+			OwnerChar->UpdateMetricFromGAS(GetHealthAttribute(), NewHealth);
 		}
 	}
 	else if (Data.EvaluatedData.Attribute == GetHealthAttribute())
 	{
 		SetHealth(FMath::Clamp(GetHealth(), 0.0f, GetMaxHealth()));
-		OwnerChar->SetMetricValue(FName("Health"), GetHealth());
+		OwnerChar->UpdateMetricFromGAS(GetHealthAttribute(), GetHealth());
 	}
 }
 
 void UUWAttributeSet::OnRep_Health(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UUWAttributeSet, Health, OldValue);
+
+	// Sync GAS → metric struct on client (Health struct is not replicated, GAS is canonical)
+	if (AUWCharacter* OwnerChar = Cast<AUWCharacter>(GetOwningActor()))
+	{
+		OwnerChar->UpdateMetricFromGAS(GetHealthAttribute(), GetHealth());
+	}
 }
 
 void UUWAttributeSet::OnRep_MaxHealth(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UUWAttributeSet, MaxHealth, OldValue);
+
+	if (AUWCharacter* OwnerChar = Cast<AUWCharacter>(GetOwningActor()))
+	{
+		OwnerChar->UpdateMetricFromGAS(GetMaxHealthAttribute(), GetMaxHealth());
+	}
 }
 
 void UUWAttributeSet::OnRep_Stamina(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UUWAttributeSet, Stamina, OldValue);
+
+	if (AUWCharacter* OwnerChar = Cast<AUWCharacter>(GetOwningActor()))
+	{
+		OwnerChar->UpdateMetricFromGAS(GetStaminaAttribute(), GetStamina());
+	}
 }
 
 void UUWAttributeSet::OnRep_MaxStamina(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UUWAttributeSet, MaxStamina, OldValue);
+
+	if (AUWCharacter* OwnerChar = Cast<AUWCharacter>(GetOwningActor()))
+	{
+		OwnerChar->UpdateMetricFromGAS(GetMaxStaminaAttribute(), GetMaxStamina());
+	}
 }
