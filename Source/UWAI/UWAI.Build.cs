@@ -39,7 +39,8 @@ public class UWAI : ModuleRules
 			"MassActors",            // Actor representation management
 			"MassSpawner",           // Entity spawning and pooling
 			"MassLOD",               // LOD management
-			"MassSimulation"         // Core simulation framework
+			"MassSimulation",        // Core simulation framework
+			"ProceduralDungeon"      // UWDungeonGenerator pacing-aware room selection
 		});
 	}
 }

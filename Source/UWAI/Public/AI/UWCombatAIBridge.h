@@ -44,6 +44,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Combat")
 	FGameplayTag DamageStimulusTag;
 
+	/** Radius of threat influence registered on the influence map when damaged */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Combat", meta = (ClampMin = "0.0"))
+	float ThreatInfluenceRadius = 2000.0f;
+
+	/** Seconds before the threat source is removed from the influence map */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|AI|Combat", meta = (ClampMin = "0.0"))
+	float ThreatInfluenceDecayTime = 10.0f;
+
 	/** Manually notify this NPC that it was damaged (for non-weapon damage sources) */
 	UFUNCTION(BlueprintCallable, Category = "UW|AI|Combat")
 	void NotifyDamageReceived(AActor* Attacker, float DamageAmount, const FGameplayTag& DamageType);
@@ -78,4 +86,13 @@ private:
 
 	/** Process damage from any source */
 	void HandleDamage(AActor* Attacker, float DamageAmount);
+
+	/** Attacker → influence map source handle for threat layer */
+	TMap<TWeakObjectPtr<AActor>, uint32> ThreatSourceHandles;
+
+	/** Attacker → timer handle for auto-removal of threat sources */
+	TMap<TWeakObjectPtr<AActor>, FTimerHandle> ThreatDecayTimers;
+
+	/** Remove a threat source from the influence map and clean up tracking state */
+	void RemoveThreatSource(AActor* Attacker);
 };
