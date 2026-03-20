@@ -92,6 +92,16 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "UWAvatar",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWAvatarUI",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "UWTests",
 			"Type": "DeveloperTool",
 			"LoadingPhase": "Default"
@@ -176,6 +186,14 @@
 		},
 		{
 			"Name": "PCG",
+			"Enabled": true
+		},
+		{
+			"Name": "MultiplayerChatPlugin",
+			"Enabled": true
+		},
+		{
+			"Name": "VRM4U",
 			"Enabled": true
 		}
 	]
