@@ -28,7 +28,8 @@ public class UWSocial : ModuleRules
 			"SlateCore",
 			"UWProgression",
 			"UWInventory",
-			"UWAI"
+			"UWAI",
+			"Inkpot"
 		});
 	}
 }
