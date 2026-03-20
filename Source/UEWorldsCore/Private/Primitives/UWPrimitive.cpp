@@ -2,7 +2,7 @@
 
 #include "Primitives/UWPrimitive.h"
 #include "Core/UWSubsystem.h"
-#include "Net/UnrealNetwork.h"
+#include "Core/UWReplicationMacros.h"
 #include "UEWorldsCore.h"
 
 // Game-thread-only signal cycle detection (not thread_local — UE game thread only)
@@ -42,7 +42,10 @@ void AUWPrimitive::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AUWPrimitive, CurrentState);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	Params.Condition = COND_None;
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, CurrentState, Params);
 }
 
 void AUWPrimitive::Activate()
@@ -58,7 +61,7 @@ void AUWPrimitive::Activate()
 		return;
 	}
 
-	CurrentState = EUWPrimitiveState::Active;
+	UW_SET_REPLICATED(AUWPrimitive, this, CurrentState, EUWPrimitiveState::Active);
 	OnStateChanged.Broadcast(this, CurrentState);
 	K2_OnActivated();
 
@@ -77,7 +80,7 @@ void AUWPrimitive::Deactivate()
 		return;
 	}
 
-	CurrentState = EUWPrimitiveState::Inactive;
+	UW_SET_REPLICATED(AUWPrimitive, this, CurrentState, EUWPrimitiveState::Inactive);
 	OnStateChanged.Broadcast(this, CurrentState);
 	K2_OnDeactivated();
 
@@ -86,7 +89,7 @@ void AUWPrimitive::Deactivate()
 
 void AUWPrimitive::Reset()
 {
-	CurrentState = EUWPrimitiveState::Inactive;
+	UW_SET_REPLICATED(AUWPrimitive, this, CurrentState, EUWPrimitiveState::Inactive);
 	OnStateChanged.Broadcast(this, CurrentState);
 	K2_OnPrimitiveReset();
 
@@ -95,7 +98,7 @@ void AUWPrimitive::Reset()
 
 void AUWPrimitive::Disable()
 {
-	CurrentState = EUWPrimitiveState::Disabled;
+	UW_SET_REPLICATED(AUWPrimitive, this, CurrentState, EUWPrimitiveState::Disabled);
 	OnStateChanged.Broadcast(this, CurrentState);
 
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive disabled: %s"), *PrimitiveID.ToString());

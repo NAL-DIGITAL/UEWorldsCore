@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Character/UWCharacter.h"
-#include "Net/UnrealNetwork.h"
+#include "Core/UWReplicationMacros.h"
 #include "Core/UWSubsystem.h"
 #include "Core/UWGameplayTags.h"
 #include "Primitives/UWInteraction.h"
@@ -310,13 +310,21 @@ void AUWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AUWCharacter, CharacterID);
-	DOREPLIFETIME(AUWCharacter, CharacterDisplayName);
+	FDoRepLifetimeParams PushParams;
+	PushParams.bIsPushBased = true;
+	PushParams.Condition = COND_None;
+
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, CharacterID, PushParams);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, CharacterDisplayName, PushParams);
 	// Health and Stamina are NOT replicated as structs — GAS attributes handle network sync.
 	// Clients receive GAS attribute OnRep → UpdateMetricFromGAS → metric struct updated.
-	DOREPLIFETIME(AUWCharacter, CharacterLifeState);
-	DOREPLIFETIME(AUWCharacter, CustomMetrics);
-	DOREPLIFETIME_CONDITION(AUWCharacter, ActiveModifiers, COND_OwnerOnly);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, CharacterLifeState, PushParams);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, CustomMetrics, PushParams);
+
+	FDoRepLifetimeParams OwnerOnlyPush;
+	OwnerOnlyPush.bIsPushBased = true;
+	OwnerOnlyPush.Condition = COND_OwnerOnly;
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, ActiveModifiers, OwnerOnlyPush);
 }
 
 // ========== Metrics ==========
@@ -505,7 +513,7 @@ void AUWCharacter::Kill(AActor* Killer)
 
 void AUWCharacter::HandleDeath(AActor* Killer)
 {
-	CharacterLifeState = UWTags::State_Character_Dying;
+	UW_SET_REPLICATED(AUWCharacter, this, CharacterLifeState, UWTags::State_Character_Dying);
 
 	// Start ragdoll via ALS
 	StartRagdolling();
@@ -527,7 +535,7 @@ void AUWCharacter::HandleDeath(AActor* Killer)
 	{
 		if (IsDying())
 		{
-			CharacterLifeState = UWTags::State_Character_Dead;
+			UW_SET_REPLICATED(AUWCharacter, this, CharacterLifeState, UWTags::State_Character_Dead);
 
 			// Auto respawn if configured
 			if (RespawnDelay >= 0.0f)
@@ -546,7 +554,7 @@ void AUWCharacter::StartRespawn()
 		return;
 	}
 
-	CharacterLifeState = UWTags::State_Character_Respawning;
+	UW_SET_REPLICATED(AUWCharacter, this, CharacterLifeState, UWTags::State_Character_Respawning);
 
 	// Stop ragdoll
 	StopRagdolling();
@@ -570,16 +578,18 @@ void AUWCharacter::FinishRespawn()
 	{
 		Metric.CurrentValue = Metric.MaxValue;
 	}
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWCharacter, CustomMetrics, this);
 
 	// Clear modifiers
 	ActiveModifiers.Empty();
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWCharacter, ActiveModifiers, this);
 	RegenDelayTimers.Empty();
 
 	// Sync reset values to GAS
 	SyncMetricToGAS(Health);
 	SyncMetricToGAS(Stamina);
 
-	CharacterLifeState = UWTags::State_Character_Alive;
+	UW_SET_REPLICATED(AUWCharacter, this, CharacterLifeState, UWTags::State_Character_Alive);
 
 	K2_OnRespawn();
 
@@ -621,6 +631,7 @@ void AUWCharacter::ApplyModifier(const FUWActiveModifier& Modifier)
 	}
 
 	ActiveModifiers.Add(Modifier);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWCharacter, ActiveModifiers, this);
 
 	OnModifierApplied.Broadcast(this, Modifier);
 	K2_OnModifierApplied(Modifier);
@@ -643,6 +654,7 @@ void AUWCharacter::RemoveModifier(FName ModifierID)
 		{
 			FUWActiveModifier Removed = ActiveModifiers[i];
 			ActiveModifiers.RemoveAt(i);
+			MARK_PROPERTY_DIRTY_FROM_NAME(AUWCharacter, ActiveModifiers, this);
 
 			OnModifierRemoved.Broadcast(this, Removed);
 			K2_OnModifierRemoved(Removed);
@@ -662,6 +674,7 @@ void AUWCharacter::RemoveModifiersFromSource(AActor* Source)
 		{
 			FUWActiveModifier Removed = ActiveModifiers[i];
 			ActiveModifiers.RemoveAt(i);
+			MARK_PROPERTY_DIRTY_FROM_NAME(AUWCharacter, ActiveModifiers, this);
 
 			OnModifierRemoved.Broadcast(this, Removed);
 			K2_OnModifierRemoved(Removed);
@@ -837,7 +850,7 @@ void AUWCharacter::SetCharacterLifeState(FGameplayTag NewState)
 {
 	if (HasAuthority())
 	{
-		CharacterLifeState = NewState;
+		UW_SET_REPLICATED(AUWCharacter, this, CharacterLifeState, NewState);
 	}
 }
 
