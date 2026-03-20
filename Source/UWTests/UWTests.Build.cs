@@ -38,7 +38,8 @@ public class UWTests : ModuleRules
 			"UWGameplay",
 			"UWFlowNodes",
 			"UWCommonUI",
-			"UWAnimation"
+			"UWAnimation",
+			"UWAvatar"
 		});
 	}
 }
