@@ -9,6 +9,19 @@
 
 class UWorld;
 
+/** Binary world format constants.
+ *  Layout: [4 magic] [1 version] [1 compression] [4 uncompressed_size] [payload]
+ *  Legacy JSON files (starting with '{') are auto-detected on load. */
+namespace UWWorldFormat
+{
+	constexpr uint8 MAGIC[] = {'U', 'W', 'L', 'D'};
+	constexpr int32 MAGIC_SIZE = 4;
+	constexpr uint8 FORMAT_VERSION = 2;
+	constexpr uint8 COMPRESSION_NONE = 0;
+	constexpr uint8 COMPRESSION_OODLE = 1;
+	constexpr int32 HEADER_SIZE = 10; // 4 magic + 1 version + 1 compression + 4 uncompressed size
+}
+
 /**
  * Serializes/deserializes between live UWorld and FUWWorldDocument.
  * Uses UE Reflection to extract UPROPERTY values from actors.
@@ -36,11 +49,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
 	static bool JsonToDocument(const FString& JsonString, FUWWorldDocument& OutDocument);
 
+	// ===== Document <-> Binary Buffer =====
+
+	/** Serialize document to compressed binary buffer (UWLD format v2). */
+	static bool DocumentToBuffer(const FUWWorldDocument& Document, TArray<uint8>& OutBuffer);
+
+	/** Deserialize from binary buffer. Auto-detects UWLD binary vs legacy JSON. */
+	static bool BufferToDocument(const TArray<uint8>& Buffer, FUWWorldDocument& OutDocument);
+
 	// ===== Document <-> File =====
 
+	/** Save document in compressed binary format (UWLD v2). */
 	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
 	static bool SaveDocumentToFile(const FUWWorldDocument& Document, const FString& FilePath);
 
+	/** Load document from file. Auto-detects UWLD binary or legacy JSON format. */
 	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
 	static bool LoadDocumentFromFile(const FString& FilePath, FUWWorldDocument& OutDocument);
 

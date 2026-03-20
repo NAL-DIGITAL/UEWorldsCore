@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "JsonObjectConverter.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Compression.h"
 #include "Engine/Engine.h"
 #include "UObject/UnrealType.h"
 #include "UObject/EnumProperty.h"
@@ -820,38 +821,173 @@ bool UUWWorldSerializer::JsonToDocument(const FString& JsonString, FUWWorldDocum
 }
 
 // ============================================================================
-// Document <-> File
+// Document <-> Binary Buffer
 // ============================================================================
 
-bool UUWWorldSerializer::SaveDocumentToFile(const FUWWorldDocument& Document, const FString& FilePath)
+bool UUWWorldSerializer::DocumentToBuffer(const FUWWorldDocument& Document, TArray<uint8>& OutBuffer)
 {
+	// Serialize to JSON UTF-8 first
 	const FString JsonString = DocumentToJson(Document);
 	if (JsonString.IsEmpty())
 	{
 		return false;
 	}
 
-	if (!FFileHelper::SaveStringToFile(JsonString, *FilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	FTCHARToUTF8 Utf8(*JsonString);
+	const int32 UncompressedSize = Utf8.Length();
+
+	// Try Oodle compression
+	int32 CompressedBound = FCompression::CompressMemoryBound(NAME_Oodle, UncompressedSize);
+	TArray<uint8> CompressedData;
+	CompressedData.SetNumUninitialized(CompressedBound);
+	int32 CompressedSize = CompressedBound;
+
+	const bool bCompressed = FCompression::CompressMemory(
+		NAME_Oodle,
+		CompressedData.GetData(), CompressedSize,
+		reinterpret_cast<const uint8*>(Utf8.Get()), UncompressedSize);
+
+	if (bCompressed)
+	{
+		CompressedData.SetNum(CompressedSize);
+	}
+
+	// Choose payload: compressed if it actually saves space, otherwise raw
+	const bool bUseCompression = bCompressed && CompressedSize < UncompressedSize;
+	const TArray<uint8>* PayloadPtr = nullptr;
+	TArray<uint8> RawPayload;
+
+	if (bUseCompression)
+	{
+		PayloadPtr = &CompressedData;
+	}
+	else
+	{
+		RawPayload.SetNumUninitialized(UncompressedSize);
+		FMemory::Memcpy(RawPayload.GetData(), Utf8.Get(), UncompressedSize);
+		PayloadPtr = &RawPayload;
+	}
+
+	// Build output: header + payload
+	OutBuffer.SetNumUninitialized(UWWorldFormat::HEADER_SIZE + PayloadPtr->Num());
+	uint8* Dest = OutBuffer.GetData();
+
+	// Magic
+	FMemory::Memcpy(Dest, UWWorldFormat::MAGIC, UWWorldFormat::MAGIC_SIZE);
+	// Version
+	Dest[4] = UWWorldFormat::FORMAT_VERSION;
+	// Compression type
+	Dest[5] = bUseCompression ? UWWorldFormat::COMPRESSION_OODLE : UWWorldFormat::COMPRESSION_NONE;
+	// Uncompressed size (little-endian uint32)
+	const uint32 USize = static_cast<uint32>(UncompressedSize);
+	FMemory::Memcpy(Dest + 6, &USize, sizeof(uint32));
+	// Payload
+	FMemory::Memcpy(Dest + UWWorldFormat::HEADER_SIZE, PayloadPtr->GetData(), PayloadPtr->Num());
+
+	return true;
+}
+
+bool UUWWorldSerializer::BufferToDocument(const TArray<uint8>& Buffer, FUWWorldDocument& OutDocument)
+{
+	if (Buffer.Num() == 0)
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::BufferToDocument — empty buffer"));
+		return false;
+	}
+
+	// Auto-detect: UWLD binary or legacy JSON
+	const bool bIsBinaryFormat = Buffer.Num() >= UWWorldFormat::HEADER_SIZE
+		&& FMemory::Memcmp(Buffer.GetData(), UWWorldFormat::MAGIC, UWWorldFormat::MAGIC_SIZE) == 0;
+
+	if (!bIsBinaryFormat)
+	{
+		// Legacy JSON: convert bytes to FString and parse
+		FUTF8ToTCHAR Converter(reinterpret_cast<const ANSICHAR*>(Buffer.GetData()), Buffer.Num());
+		const FString JsonString(Converter.Length(), Converter.Get());
+		return JsonToDocument(JsonString, OutDocument);
+	}
+
+	// Binary format: read header
+	const uint8* Src = Buffer.GetData();
+	const uint8 Version = Src[4];
+	const uint8 Compression = Src[5];
+	uint32 UncompressedSize = 0;
+	FMemory::Memcpy(&UncompressedSize, Src + 6, sizeof(uint32));
+
+	if (Version > UWWorldFormat::FORMAT_VERSION)
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::BufferToDocument — unsupported format version %d"), Version);
+		return false;
+	}
+
+	const int32 PayloadSize = Buffer.Num() - UWWorldFormat::HEADER_SIZE;
+	const uint8* PayloadData = Src + UWWorldFormat::HEADER_SIZE;
+
+	TArray<uint8> JsonUtf8;
+
+	if (Compression == UWWorldFormat::COMPRESSION_NONE)
+	{
+		JsonUtf8.SetNumUninitialized(PayloadSize);
+		FMemory::Memcpy(JsonUtf8.GetData(), PayloadData, PayloadSize);
+	}
+	else if (Compression == UWWorldFormat::COMPRESSION_OODLE)
+	{
+		JsonUtf8.SetNumUninitialized(UncompressedSize);
+		if (!FCompression::UncompressMemory(
+				NAME_Oodle,
+				JsonUtf8.GetData(), static_cast<int32>(UncompressedSize),
+				PayloadData, PayloadSize))
+		{
+			UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::BufferToDocument — decompression failed"));
+			return false;
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::BufferToDocument — unknown compression type %d"), Compression);
+		return false;
+	}
+
+	// Parse JSON from UTF-8 bytes
+	FUTF8ToTCHAR Converter(reinterpret_cast<const ANSICHAR*>(JsonUtf8.GetData()), JsonUtf8.Num());
+	const FString JsonString(Converter.Length(), Converter.Get());
+	return JsonToDocument(JsonString, OutDocument);
+}
+
+// ============================================================================
+// Document <-> File
+// ============================================================================
+
+bool UUWWorldSerializer::SaveDocumentToFile(const FUWWorldDocument& Document, const FString& FilePath)
+{
+	TArray<uint8> Buffer;
+	if (!DocumentToBuffer(Document, Buffer))
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::SaveDocumentToFile — failed to serialize document"));
+		return false;
+	}
+
+	if (!FFileHelper::SaveArrayToFile(Buffer, *FilePath))
 	{
 		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::SaveDocumentToFile — failed to write to '%s'"), *FilePath);
 		return false;
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("UWWorldSerializer: Saved document to '%s' (%d bytes)"),
-		*FilePath, JsonString.Len());
+	UE_LOG(LogTemp, Log, TEXT("UWWorldSerializer: Saved document to '%s' (%d bytes, compressed from JSON)"),
+		*FilePath, Buffer.Num());
 	return true;
 }
 
 bool UUWWorldSerializer::LoadDocumentFromFile(const FString& FilePath, FUWWorldDocument& OutDocument)
 {
-	FString JsonString;
-	if (!FFileHelper::LoadFileToString(JsonString, *FilePath))
+	TArray<uint8> FileData;
+	if (!FFileHelper::LoadFileToArray(FileData, *FilePath))
 	{
 		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::LoadDocumentFromFile — failed to read '%s'"), *FilePath);
 		return false;
 	}
 
-	if (!JsonToDocument(JsonString, OutDocument))
+	if (!BufferToDocument(FileData, OutDocument))
 	{
 		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::LoadDocumentFromFile — failed to parse '%s'"), *FilePath);
 		return false;

@@ -302,4 +302,161 @@ bool FSerializerGenerateID::RunTest(const FString& Parameters)
 	return true;
 }
 
+// --- Binary buffer round-trip ---
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSerializerBinaryRoundTrip,
+	"UEWorlds.Creator.Serializer.BinaryBufferRoundTrip",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSerializerBinaryRoundTrip::RunTest(const FString& Parameters)
+{
+	FUWWorldDocument Doc;
+	Doc.Metadata.WorldName = TEXT("BinaryTestWorld");
+	Doc.Metadata.Author = TEXT("TestAuthor");
+
+	for (int32 i = 0; i < 50; ++i)
+	{
+		FUWActorRecord Actor;
+		Actor.ActorID = FString::Printf(TEXT("Actor_%d"), i);
+		Actor.ClassPath = TEXT("/Script/UWObjects.UWSwitch");
+		Actor.Location = FVector(i * 100.0, i * 50.0, 0.0);
+		Actor.Properties.Add(TEXT("SwitchType"), FUWPropertyValue::FromString(TEXT("Toggle")));
+		Actor.Properties.Add(TEXT("Cooldown"), FUWPropertyValue::FromFloat(0.5f));
+		Doc.Actors.Add(Actor);
+	}
+
+	// Serialize to binary buffer
+	TArray<uint8> Buffer;
+	bool bSerialized = UUWWorldSerializer::DocumentToBuffer(Doc, Buffer);
+	TestTrue(TEXT("Serialized to buffer"), bSerialized);
+	TestTrue(TEXT("Buffer not empty"), Buffer.Num() > 0);
+
+	// Verify UWLD header
+	TestEqual(TEXT("Magic byte 0"), Buffer[0], (uint8)'U');
+	TestEqual(TEXT("Magic byte 1"), Buffer[1], (uint8)'W');
+	TestEqual(TEXT("Magic byte 2"), Buffer[2], (uint8)'L');
+	TestEqual(TEXT("Magic byte 3"), Buffer[3], (uint8)'D');
+	TestEqual(TEXT("Version byte"), Buffer[4], (uint8)2);
+
+	// Deserialize from buffer
+	FUWWorldDocument Parsed;
+	bool bDeserialized = UUWWorldSerializer::BufferToDocument(Buffer, Parsed);
+	TestTrue(TEXT("Deserialized from buffer"), bDeserialized);
+
+	TestEqual(TEXT("WorldName preserved"), Parsed.Metadata.WorldName, FString(TEXT("BinaryTestWorld")));
+	TestEqual(TEXT("Author preserved"), Parsed.Metadata.Author, FString(TEXT("TestAuthor")));
+	TestEqual(TEXT("All 50 actors preserved"), Parsed.Actors.Num(), 50);
+
+	return true;
+}
+
+// --- Binary compression ratio ---
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSerializerCompressionRatio,
+	"UEWorlds.Creator.Serializer.CompressionSavesSpace",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSerializerCompressionRatio::RunTest(const FString& Parameters)
+{
+	FUWWorldDocument Doc;
+	Doc.Metadata.WorldName = TEXT("LargeWorld");
+
+	// Build a document with many similar actors (high compression ratio expected)
+	for (int32 i = 0; i < 200; ++i)
+	{
+		FUWActorRecord Actor;
+		Actor.ActorID = FString::Printf(TEXT("Platform_%d"), i);
+		Actor.ClassPath = TEXT("/Script/UWObjects.UWPlatform");
+		Actor.Location = FVector(i * 200.0, 0.0, 0.0);
+		Actor.Properties.Add(TEXT("MoveSpeed"), FUWPropertyValue::FromFloat(200.0f));
+		Actor.Properties.Add(TEXT("MovementMode"), FUWPropertyValue::FromString(TEXT("PingPong")));
+		Doc.Actors.Add(Actor);
+	}
+
+	// Get raw JSON size
+	FString JsonString = UUWWorldSerializer::DocumentToJson(Doc);
+	FTCHARToUTF8 Utf8Json(*JsonString);
+	const int32 RawJsonSize = Utf8Json.Length();
+
+	// Get binary buffer size
+	TArray<uint8> Buffer;
+	bool bOk = UUWWorldSerializer::DocumentToBuffer(Doc, Buffer);
+	TestTrue(TEXT("Serialized"), bOk);
+
+	// Binary should be smaller than raw JSON (Oodle compresses well on repetitive data)
+	UE_LOG(LogTemp, Log, TEXT("Compression: raw JSON = %d bytes, binary = %d bytes (%.1f%% ratio)"),
+		RawJsonSize, Buffer.Num(), 100.0f * Buffer.Num() / RawJsonSize);
+	TestTrue(TEXT("Binary smaller than raw JSON"), Buffer.Num() < RawJsonSize);
+
+	return true;
+}
+
+// --- Legacy JSON file auto-detection ---
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSerializerLegacyJsonLoad,
+	"UEWorlds.Creator.Serializer.LegacyJsonFileAutoDetected",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSerializerLegacyJsonLoad::RunTest(const FString& Parameters)
+{
+	// Create a document and save as raw JSON (simulating legacy format)
+	FUWWorldDocument Doc;
+	Doc.Metadata.WorldName = TEXT("LegacyWorld");
+	FUWActorRecord Actor;
+	Actor.ActorID = TEXT("Legacy_1");
+	Actor.ClassPath = TEXT("/Script/UWObjects.UWDoor");
+	Doc.Actors.Add(Actor);
+
+	FString JsonString = UUWWorldSerializer::DocumentToJson(Doc);
+	FString TempPath = FPaths::ProjectSavedDir() / TEXT("Tests") / TEXT("LegacyWorld.json");
+	FFileHelper::SaveStringToFile(JsonString, *TempPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+
+	// Load using the new auto-detecting LoadDocumentFromFile
+	FUWWorldDocument Loaded;
+	bool bLoaded = UUWWorldSerializer::LoadDocumentFromFile(TempPath, Loaded);
+	TestTrue(TEXT("Legacy JSON loaded"), bLoaded);
+	TestEqual(TEXT("WorldName preserved"), Loaded.Metadata.WorldName, FString(TEXT("LegacyWorld")));
+	TestEqual(TEXT("Actor count"), Loaded.Actors.Num(), 1);
+	TestEqual(TEXT("ActorID"), Loaded.Actors[0].ActorID, FString(TEXT("Legacy_1")));
+
+	IFileManager::Get().Delete(*TempPath);
+	return true;
+}
+
+// --- Binary file save/load round-trip ---
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSerializerBinaryFileSaveLoad,
+	"UEWorlds.Creator.Serializer.BinaryFileSaveAndLoad",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSerializerBinaryFileSaveLoad::RunTest(const FString& Parameters)
+{
+	FUWWorldDocument Doc;
+	Doc.Metadata.WorldName = TEXT("BinaryFileWorld");
+
+	FUWActorRecord Actor;
+	Actor.ActorID = TEXT("BinActor_1");
+	Actor.ClassPath = TEXT("/Script/UWObjects.UWSwitch");
+	Actor.Location = FVector(100.0, 200.0, 300.0);
+	Doc.Actors.Add(Actor);
+
+	FString TempPath = FPaths::ProjectSavedDir() / TEXT("Tests") / TEXT("TestWorld.uwld");
+
+	bool bSaved = UUWWorldSerializer::SaveDocumentToFile(Doc, TempPath);
+	TestTrue(TEXT("Binary file saved"), bSaved);
+
+	FUWWorldDocument Loaded;
+	bool bLoaded = UUWWorldSerializer::LoadDocumentFromFile(TempPath, Loaded);
+	TestTrue(TEXT("Binary file loaded"), bLoaded);
+	TestEqual(TEXT("WorldName preserved"), Loaded.Metadata.WorldName, FString(TEXT("BinaryFileWorld")));
+	TestEqual(TEXT("Actor count"), Loaded.Actors.Num(), 1);
+	if (Loaded.Actors.Num() > 0)
+	{
+		TestTrue(TEXT("Location preserved"), Loaded.Actors[0].Location.Equals(FVector(100.0, 200.0, 300.0), 0.01f));
+	}
+
+	IFileManager::Get().Delete(*TempPath);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
