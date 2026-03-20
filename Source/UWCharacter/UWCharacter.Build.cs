@@ -19,6 +19,7 @@ public class UWCharacter : ModuleRules
 			"GameplayTasks",
 			"UEWorldsCore",
 			"ALS",
+			"ALSXT",               // AAlsxtCharacterAdvanced base class
 			"SignificanceManager"
 		});
 

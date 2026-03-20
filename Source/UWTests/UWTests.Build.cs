@@ -23,6 +23,8 @@ public class UWTests : ModuleRules
 			"EnhancedInput",
 			"NavigationSystem",
 			"SignificanceManager",
+			"ALS",                 // Bridge tests reference ALS types
+			"ALSXT",               // Bridge tests reference ALSXT types
 			// All UEWorldsCore modules
 			"UEWorldsCore",
 			"UWCreator",
