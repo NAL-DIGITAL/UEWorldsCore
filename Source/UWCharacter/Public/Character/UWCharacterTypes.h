@@ -172,6 +172,18 @@ struct UWCHARACTER_API FUWMetricChangeInfo
 	bool bWasDamage = false;
 };
 
+/**
+ * Character mesh mode (modular ALSXT skeleton vs single VRM mesh)
+ */
+UENUM(BlueprintType)
+enum class EUWCharacterMeshMode : uint8
+{
+	/** Standard ALSXT modular skeleton with 22 mesh slots */
+	Modular  UMETA(DisplayName = "Modular (Epic Skeleton)"),
+	/** Single VRM mesh with IK retargeting */
+	VRM      UMETA(DisplayName = "VRM (Single Mesh)")
+};
+
 /** Delegate for metric changes */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWMetricChangedDelegate, class AUWCharacter*, Character, const FUWMetricChangeInfo&, ChangeInfo);
 

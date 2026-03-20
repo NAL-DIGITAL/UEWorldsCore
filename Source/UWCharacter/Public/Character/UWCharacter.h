@@ -3,8 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AlsCharacter.h"
-#include "AbilitySystemInterface.h"
+#include "AlsxtCharacterAdvanced.h"
 #include "GameplayTagAssetInterface.h"
 #include "InputActionValue.h"
 #include "Character/UWCharacterTypes.h"
@@ -19,16 +18,24 @@ class AUWInteraction;
 class UUWSubsystem;
 class UUWInputConfig;
 class UUWInputComponent;
+class UUWCombatReactionBridge;
+class UUWEquipmentVisualBridge;
+class UUWAttributeSyncBridge;
+class UIKRetargeter;
+
+struct FAttackDoubleHitResult;
+struct FAlsxtDamageResult;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWCustomMetricsReplicatedDelegate);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWActiveModifiersReplicatedDelegate);
 
 /**
  * UWCharacter - Base character class for UE Worlds.
- * Combines ALS locomotion with UW systems (metrics, modifiers, interactions).
+ * Combines ALSXT advanced locomotion + combat with UW systems (metrics, modifiers, interactions).
+ * Inherits 22 mesh slots, 807 animations, impact reactions, target lock, and camera effects.
  */
 UCLASS(Blueprintable)
-class UWCHARACTER_API AUWCharacter : public AAlsCharacter, public IGameplayTagAssetInterface, public IAbilitySystemInterface
+class UWCHARACTER_API AUWCharacter : public AAlsxtCharacterAdvanced, public IGameplayTagAssetInterface
 {
 	GENERATED_BODY()
 
@@ -40,7 +47,7 @@ public:
 	// ========== IGameplayTagAssetInterface ==========
 	virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override;
 
-	// ========== IAbilitySystemInterface ==========
+	// ========== IAbilitySystemInterface (override ALSXT's version) ==========
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 	// ========== Identity ==========
@@ -275,6 +282,40 @@ public:
 	/** Whether crouch is toggle or hold */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Input")
 	bool bCrouchToggle = true;
+
+	// ========== VRM Dual-Mode ==========
+	UPROPERTY(ReplicatedUsing = OnRep_MeshMode, EditAnywhere, BlueprintReadWrite, Category = "UW Character|Mesh")
+	EUWCharacterMeshMode MeshMode = EUWCharacterMeshMode::Modular;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Mesh",
+		meta = (EditCondition = "MeshMode == EUWCharacterMeshMode::VRM"))
+	TSoftObjectPtr<USkeletalMesh> VRMMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Character|Mesh",
+		meta = (EditCondition = "MeshMode == EUWCharacterMeshMode::VRM"))
+	TSoftObjectPtr<UIKRetargeter> VRMRetargeter;
+
+	UFUNCTION()
+	void OnRep_MeshMode();
+	void SetupMeshMode();
+
+	// ========== Bridge Components ==========
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|Bridges")
+	TObjectPtr<UUWCombatReactionBridge> CombatReactionBridge;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|Bridges")
+	TObjectPtr<UUWEquipmentVisualBridge> EquipmentVisualBridge;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|Bridges")
+	TObjectPtr<UUWAttributeSyncBridge> AttributeSyncBridge;
+
+	// ========== ALSXT Interface Overrides ==========
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Metrics")
+	FGameplayTag GetCurrentStatusTag() const;
+	UFUNCTION(BlueprintCallable, Category = "UW Character|Metrics")
+	FGameplayTag GetStaminaLevelTag() const;
+
+	virtual void OnActorAttackCollision_Implementation(FAttackDoubleHitResult Hit) override;
+	virtual FAlsxtDamageResult CalculateActualDamage_Implementation(FAttackDoubleHitResult Hit) override;
+	virtual void AddCollisionImpulse_Implementation(FVector NewImpulse) override;
 
 protected:
 	// ========== Input Callbacks ==========

@@ -12,6 +12,11 @@
 #include "Input/UWInputTags.h"
 #include "EnhancedInputSubsystems.h"
 #include "Utility/AlsGameplayTags.h"
+#include "Utility/AlsxtStructs.h"
+#include "Settings/AlsxtCollisionSettings.h"
+#include "Bridges/UWCombatReactionBridge.h"
+#include "Bridges/UWEquipmentVisualBridge.h"
+#include "Bridges/UWAttributeSyncBridge.h"
 
 AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -47,6 +52,13 @@ AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	// Network optimization
 	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
 	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::PlayerControlled;
+
+	CombatReactionBridge = CreateDefaultSubobject<UUWCombatReactionBridge>(TEXT("CombatReactionBridge"));
+	EquipmentVisualBridge = CreateDefaultSubobject<UUWEquipmentVisualBridge>(TEXT("EquipmentVisualBridge"));
+	AttributeSyncBridge = CreateDefaultSubobject<UUWAttributeSyncBridge>(TEXT("AttributeSyncBridge"));
+
+	GASManagedMetrics.Add(FName("Health"));
+	GASManagedMetrics.Add(FName("Stamina"));
 }
 
 void AUWCharacter::GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const
@@ -320,6 +332,7 @@ void AUWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	// Clients receive GAS attribute OnRep → UpdateMetricFromGAS → metric struct updated.
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, CharacterLifeState, PushParams);
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, CustomMetrics, PushParams);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, MeshMode, PushParams);
 
 	FDoRepLifetimeParams OwnerOnlyPush;
 	OwnerOnlyPush.bIsPushBased = true;
@@ -1012,6 +1025,63 @@ void AUWCharacter::UpdateMetricFromGAS(const FGameplayAttribute& Attr, float New
 			if (HasAuthority() && Metric->MetricName == Health.MetricName && Metric->IsEmpty() && IsAlive())
 			{
 				HandleDeath(nullptr);
+			}
+		}
+	}
+}
+
+// ========== ALSXT Interface Overrides ==========
+
+void AUWCharacter::OnActorAttackCollision_Implementation(FAttackDoubleHitResult Hit)
+{
+	// No-op: UWCombat handles damage independently.
+}
+
+FAlsxtDamageResult AUWCharacter::CalculateActualDamage_Implementation(FAttackDoubleHitResult Hit)
+{
+	return FAlsxtDamageResult();
+}
+
+void AUWCharacter::AddCollisionImpulse_Implementation(FVector NewImpulse)
+{
+	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
+	{
+		CMC->AddImpulse(NewImpulse, true);
+	}
+}
+
+FGameplayTag AUWCharacter::GetCurrentStatusTag() const
+{
+	const float Pct = GetHealthPercent();
+	if (Pct > 0.75f) return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Healthy"));
+	if (Pct > 0.25f) return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Injured"));
+	return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Critical"));
+}
+
+FGameplayTag AUWCharacter::GetStaminaLevelTag() const
+{
+	const float Pct = GetStaminaPercent();
+	if (Pct > 0.5f) return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Stamina.Full"));
+	if (Pct > 0.1f) return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Stamina.Low"));
+	return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Stamina.Exhausted"));
+}
+
+// ========== VRM Dual-Mode ==========
+
+void AUWCharacter::OnRep_MeshMode()
+{
+	SetupMeshMode();
+}
+
+void AUWCharacter::SetupMeshMode()
+{
+	if (MeshMode == EUWCharacterMeshMode::VRM)
+	{
+		if (!VRMMesh.IsNull())
+		{
+			if (USkeletalMesh* LoadedMesh = VRMMesh.LoadSynchronous())
+			{
+				GetMesh()->SetSkeletalMeshAsset(LoadedMesh);
 			}
 		}
 	}
