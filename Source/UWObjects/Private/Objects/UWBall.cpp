@@ -247,11 +247,41 @@ void AUWBall::OnBallHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimi
 		return;
 	}
 
-	// Track last touch when a pawn hits the ball
-	if (APawn* HitPawn = Cast<APawn>(OtherActor))
+	APawn* HitPawn = Cast<APawn>(OtherActor);
+	if (!HitPawn)
 	{
-		LastTouchedBy = HitPawn;
-		UE_LOG(LogUWObjects, Verbose, TEXT("Ball %s: Touched by %s"), *GetName(), *HitPawn->GetName());
+		return;
+	}
+
+	LastTouchedBy = HitPawn;
+
+	// Contact kick — apply impulse based on pawn velocity
+	if (bContactKick && HasAuthority() && BallMesh)
+	{
+		FVector PawnVelocity = HitPawn->GetVelocity();
+		const float PawnSpeed = PawnVelocity.Size();
+
+		if (PawnSpeed >= MinContactSpeed)
+		{
+			// Direction: from pawn center to ball center, with upward lift bias
+			FVector KickDir = (GetActorLocation() - HitPawn->GetActorLocation()).GetSafeNormal();
+			KickDir.Z += ContactLiftBias;
+			KickDir.Normalize();
+
+			const float ImpulseStrength = PawnSpeed * ContactForceMultiplier;
+			BallMesh->AddImpulse(KickDir * ImpulseStrength, NAME_None, true);
+
+			// Clamp ball speed
+			FVector BallVel = BallMesh->GetPhysicsLinearVelocity();
+			if (BallVel.SizeSquared() > MaxBallSpeed * MaxBallSpeed)
+			{
+				BallMesh->SetPhysicsLinearVelocity(BallVel.GetSafeNormal() * MaxBallSpeed);
+			}
+
+			OnBallKicked.Broadcast(HitPawn, KickDir);
+			UE_LOG(LogUWObjects, Verbose, TEXT("Ball %s: Contact kick by %s (speed=%.0f, impulse=%.0f)"),
+				*GetName(), *HitPawn->GetName(), PawnSpeed, ImpulseStrength);
+		}
 	}
 }
 

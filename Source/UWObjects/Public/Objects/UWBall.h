@@ -67,6 +67,28 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Ball|Settings")
 	bool bCanBeCarried = true;
 
+	// ========== Contact Kick (Rocket League-style) ==========
+
+	/** When true, pawn body collision applies impulse based on pawn velocity */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Ball|Contact")
+	bool bContactKick = false;
+
+	/** Pawn velocity is multiplied by this to get ball impulse */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Ball|Contact", meta = (EditCondition = "bContactKick"))
+	float ContactForceMultiplier = 3.0f;
+
+	/** Minimum pawn speed (cm/s) to trigger a contact kick */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Ball|Contact", meta = (EditCondition = "bContactKick"))
+	float MinContactSpeed = 200.0f;
+
+	/** Maximum ball speed (cm/s) — clamps after any impulse */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Ball|Contact")
+	float MaxBallSpeed = 6000.0f;
+
+	/** Upward bias added to contact kick direction (0.0 = pure horizontal, 0.3 = slight lift) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Ball|Contact", meta = (EditCondition = "bContactKick", ClampMin = "0.0", ClampMax = "1.0"))
+	float ContactLiftBias = 0.15f;
+
 	// ========== Replicated State ==========
 
 	/** Pawn currently carrying the ball (null if free) */
