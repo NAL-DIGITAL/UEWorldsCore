@@ -39,6 +39,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Identity")
 	TSoftObjectPtr<UStaticMesh> WorldMesh;
 
+	/** Skeletal mesh for equipped visuals on character (ALSXT mesh slots).
+	 *  Used only for equippable items. WorldMesh is for pickup/world representation. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Equipment")
+	TSoftObjectPtr<USkeletalMesh> EquipmentMesh;
+
 	/** Item tags */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Item|Identity")
 	FGameplayTagContainer ItemTags;
