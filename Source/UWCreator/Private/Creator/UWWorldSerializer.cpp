@@ -2,6 +2,7 @@
 
 #include "Creator/UWWorldSerializer.h"
 #include "Creator/UWWorldFormat.h"
+#include "Creator/UWTemplateResolver.h"
 #include "Primitives/UWPrimitive.h"
 #include "EngineUtils.h"
 #include "JsonObjectConverter.h"
@@ -811,6 +812,9 @@ bool UUWWorldSerializer::JsonToDocument(const FString& JsonString, FUWWorldDocum
 		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::JsonToDocument — failed to parse JSON to document"));
 		return false;
 	}
+
+	// Resolve template inheritance (CDDA-style modifiers) before returning
+	FUWTemplateResolver::ResolveAll(OutDocument);
 
 	return true;
 }

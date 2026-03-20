@@ -106,6 +106,32 @@ struct UWCREATOR_API FUWActorRecord
 	 *  Used by UUWProgressiveLoader to determine spawn priority bands. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	float SpawnPriority = 0.0f;
+
+	// ========== Template Inheritance (CDDA-style) ==========
+
+	/** Template this actor inherits from (empty = standalone actor) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString TemplateID;
+
+	/** If true, this record is a template definition, not a placed actor */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bIsTemplate = false;
+
+	/** Additive numeric modifiers applied after template inheritance: PropertyName -> delta */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TMap<FString, float> RelativeModifiers;
+
+	/** Multiplicative numeric modifiers: PropertyName -> multiplier */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TMap<FString, float> ProportionalModifiers;
+
+	/** Tags to append after template inheritance */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FGameplayTagContainer ExtendTags;
+
+	/** Tags to remove after template inheritance */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FGameplayTagContainer DeleteTags;
 };
 
 /** Connection between two primitives */
