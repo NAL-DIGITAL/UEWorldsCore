@@ -5,9 +5,11 @@
 #include "Creator/UWCreatorCommands.h"
 #include "Creator/UWWorldSerializer.h"
 #include "Creator/UWSchemaGenerator.h"
+#include "Creator/UWProgressiveLoader.h"
 #include "Primitives/UWPrimitive.h"
 #include "Core/UWSubsystem.h"
 #include "EngineUtils.h"
+#include "TimerManager.h"
 
 // ============================================================================
 // Lifecycle
@@ -542,6 +544,129 @@ bool UUWCreatorSubsystem::ExecuteCommand(UUWCreatorCommand* Command)
 	}
 
 	return CommandHistory->ExecuteCommand(Command);
+}
+
+// ============================================================================
+// Progressive Loading
+// ============================================================================
+
+bool UUWCreatorSubsystem::BeginLoadWorldProgressive(const FString& JsonString)
+{
+	FUWWorldDocument Document;
+	if (!UUWWorldSerializer::JsonToDocument(JsonString, Document))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWCreatorSubsystem: Failed to parse world JSON for progressive load"));
+		return false;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	// Destroy all currently managed actors (same as LoadWorldFromJson)
+	for (auto& Pair : ManagedActors)
+	{
+		if (Pair.Value.IsValid())
+		{
+			AUWPrimitive* Primitive = Cast<AUWPrimitive>(Pair.Value.Get());
+			if (Primitive)
+			{
+				UUWSubsystem* SubSys = UUWSubsystem::Get(this);
+				if (SubSys)
+				{
+					SubSys->UnregisterPrimitive(Primitive);
+				}
+			}
+			Pair.Value->Destroy();
+		}
+	}
+	ManagedActors.Empty();
+	NextActorIndex = 0;
+
+	if (CommandHistory)
+	{
+		CommandHistory->ClearHistory();
+	}
+
+	// Create and configure the progressive loader
+	ProgressiveLoader = NewObject<UUWProgressiveLoader>(this);
+	ProgressiveLoader->OnActorSpawnedNative.BindUObject(
+		this, &UUWCreatorSubsystem::OnProgressiveActorSpawned);
+
+	// Band 0 actors spawn immediately inside BeginLoad
+	ProgressiveLoader->BeginLoad(World, Document);
+
+	// If still loading, schedule per-frame ticks
+	if (ProgressiveLoader->IsLoading())
+	{
+		World->GetTimerManager().SetTimerForNextTick(
+			FTimerDelegate::CreateUObject(this, &UUWCreatorSubsystem::TickProgressiveLoad));
+	}
+	else
+	{
+		OnWorldChanged.Broadcast(TEXT("World loaded progressively (Band 0 only)"));
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("UWCreatorSubsystem: Progressive load started (%d actors, %d remaining after Band 0)"),
+		Document.Actors.Num(), ProgressiveLoader->GetRemainingCount());
+	return true;
+}
+
+bool UUWCreatorSubsystem::IsProgressiveLoadActive() const
+{
+	return ProgressiveLoader && ProgressiveLoader->IsLoading();
+}
+
+void UUWCreatorSubsystem::TickProgressiveLoad()
+{
+	if (!ProgressiveLoader || !ProgressiveLoader->IsLoading())
+	{
+		OnWorldChanged.Broadcast(TEXT("World loaded progressively"));
+		ProgressiveLoader = nullptr;
+		return;
+	}
+
+	const bool bDone = ProgressiveLoader->TickLoading();
+
+	if (bDone)
+	{
+		OnWorldChanged.Broadcast(TEXT("World loaded progressively"));
+		UE_LOG(LogTemp, Log, TEXT("UWCreatorSubsystem: Progressive load complete (%d actors)"),
+			ManagedActors.Num());
+		ProgressiveLoader = nullptr;
+	}
+	else
+	{
+		// Schedule next tick
+		UWorld* World = GetWorld();
+		if (World)
+		{
+			World->GetTimerManager().SetTimerForNextTick(
+				FTimerDelegate::CreateUObject(this, &UUWCreatorSubsystem::TickProgressiveLoad));
+		}
+	}
+}
+
+void UUWCreatorSubsystem::OnProgressiveActorSpawned(const FString& ActorID, AActor* Actor)
+{
+	const FName IDName(*ActorID);
+	RegisterManagedActor(IDName, Actor);
+
+	// Track highest index for ID generation
+	FString Left, Right;
+	if (ActorID.Split(TEXT("_"), &Left, &Right, ESearchCase::IgnoreCase, ESearchDir::FromEnd))
+	{
+		if (Right.IsNumeric())
+		{
+			const int32 Index = FCString::Atoi(*Right) + 1;
+			if (Index > NextActorIndex)
+			{
+				NextActorIndex = Index;
+			}
+		}
+	}
 }
 
 FString UUWCreatorSubsystem::GenerateUniqueID(const FString& Prefix)

@@ -669,6 +669,30 @@ FUWWorldDocument UUWWorldSerializer::WorldToDocument(const UObject* WorldContext
 		}
 	}
 
+	// Compute SpawnPriority: find spawn location, then set distance for each actor
+	FVector SpawnLocation = FVector::ZeroVector;
+	bool bFoundSpawn = false;
+	for (const FUWActorRecord& Record : Document.Actors)
+	{
+		if (Record.ClassPath.Contains(TEXT("PlayerStart")))
+		{
+			SpawnLocation = Record.Location;
+			bFoundSpawn = true;
+			break;
+		}
+	}
+	if (bFoundSpawn)
+	{
+		for (FUWActorRecord& Record : Document.Actors)
+		{
+			Record.SpawnPriority = FVector::Dist(Record.Location, SpawnLocation);
+		}
+		// Sort nearest-first for progressive loading
+		Document.Actors.Sort([](const FUWActorRecord& A, const FUWActorRecord& B) {
+			return A.SpawnPriority < B.SpawnPriority;
+		});
+	}
+
 	UE_LOG(LogTemp, Log, TEXT("UWWorldSerializer: Serialized %d actors and %d connections from world '%s'"),
 		Document.Actors.Num(), Document.Connections.Num(), *Document.Metadata.WorldName);
 

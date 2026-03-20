@@ -101,6 +101,11 @@ struct UWCREATOR_API FUWActorRecord
 	/** Folder path for organizational hierarchy */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FString FolderPath;
+
+	/** Distance from spawn point in UE units (computed at save time, 0 = unknown).
+	 *  Used by UUWProgressiveLoader to determine spawn priority bands. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float SpawnPriority = 0.0f;
 };
 
 /** Connection between two primitives */

@@ -9,6 +9,7 @@
 
 class UUWCommandHistory;
 class UUWCreatorCommand;
+class UUWProgressiveLoader;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWWorldChangedDelegate, const FString&, ChangeDescription);
 
@@ -75,6 +76,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Creator")
 	bool LoadWorldFromFile(const FString& FilePath);
 
+	// ===== Progressive Loading =====
+
+	/** Start progressive world loading from JSON. Band 0 actors spawn immediately,
+	 *  remaining actors spawn across frames via TickProgressiveLoad(). */
+	UFUNCTION(BlueprintCallable, Category = "UW Creator")
+	bool BeginLoadWorldProgressive(const FString& JsonString);
+
+	/** True while progressive loading is in progress */
+	UFUNCTION(BlueprintPure, Category = "UW Creator")
+	bool IsProgressiveLoadActive() const;
+
+	/** Get the progressive loader (valid during progressive loading) */
+	UFUNCTION(BlueprintPure, Category = "UW Creator")
+	UUWProgressiveLoader* GetProgressiveLoader() const { return ProgressiveLoader; }
+
 	// ===== Schema =====
 
 	UFUNCTION(BlueprintCallable, Category = "UW Creator")
@@ -119,6 +135,14 @@ private:
 	TMap<FName, TWeakObjectPtr<AActor>> ManagedActors;
 
 	bool bCreatorModeActive = false;
+
+	UPROPERTY()
+	TObjectPtr<UUWProgressiveLoader> ProgressiveLoader;
+
+	FTimerHandle ProgressiveLoadTimerHandle;
+
+	void TickProgressiveLoad();
+	void OnProgressiveActorSpawned(const FString& ActorID, AActor* Actor);
 
 	/** Next auto-increment ID for unnamed actors */
 	int32 NextActorIndex = 0;
