@@ -23,6 +23,7 @@ UUWMassLODProcessor::UUWMassLODProcessor()
 
 void UUWMassLODProcessor::ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager)
 {
+	EntityQuery.Initialize(EntityManager);
 	EntityQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FUWMassLODFragment>(EMassFragmentAccess::ReadWrite);
 	EntityQuery.RegisterWithProcessor(*this);
@@ -104,6 +105,7 @@ UUWMassSteeringProcessor::UUWMassSteeringProcessor()
 
 void UUWMassSteeringProcessor::ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager)
 {
+	EntityQuery.Initialize(EntityManager);
 	EntityQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadWrite);
 	EntityQuery.AddRequirement<FUWMassSteeringFragment>(EMassFragmentAccess::ReadWrite);
 	EntityQuery.AddRequirement<FUWMassNPCFragment>(EMassFragmentAccess::ReadOnly);
@@ -176,6 +178,7 @@ UUWMassFlockProcessor::UUWMassFlockProcessor()
 
 void UUWMassFlockProcessor::ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager)
 {
+	EntityQuery.Initialize(EntityManager);
 	EntityQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FUWMassFlockFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FUWMassSteeringFragment>(EMassFragmentAccess::ReadWrite);
@@ -300,6 +303,7 @@ UUWMassGroupProcessor::UUWMassGroupProcessor()
 
 void UUWMassGroupProcessor::ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager)
 {
+	EntityQuery.Initialize(EntityManager);
 	EntityQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FUWMassGroupFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FUWMassSteeringFragment>(EMassFragmentAccess::ReadWrite);
@@ -373,6 +377,7 @@ UUWMassCombatProcessor::UUWMassCombatProcessor()
 
 void UUWMassCombatProcessor::ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager)
 {
+	EntityQuery.Initialize(EntityManager);
 	EntityQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FUWMassCombatFragment>(EMassFragmentAccess::ReadWrite);
 	EntityQuery.AddRequirement<FUWMassSteeringFragment>(EMassFragmentAccess::ReadWrite);
@@ -492,6 +497,7 @@ UUWMassVisualsProcessor::UUWMassVisualsProcessor()
 
 void UUWMassVisualsProcessor::ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager)
 {
+	EntityQuery.Initialize(EntityManager);
 	EntityQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FUWMassNPCFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FUWMassLODFragment>(EMassFragmentAccess::ReadOnly);
