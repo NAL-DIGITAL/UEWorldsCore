@@ -35,6 +35,10 @@ public:
 	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Save")
 	TArray<FUWSavedWorld> Worlds;
 
+	/** Economy data (currencies, owned items, daily rewards) */
+	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Save")
+	FUWSavedEconomy Economy;
+
 	/** Global game flags */
 	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Save")
 	TMap<FName, bool> GameFlags;

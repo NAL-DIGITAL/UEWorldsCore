@@ -372,6 +372,52 @@ struct UEWORLDSCORE_API FUWSavedDirectorState
 };
 
 /**
+ * Saved economy data — persists currency balances, owned items, daily rewards, game passes
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedEconomy
+{
+	GENERATED_BODY()
+
+	/** Currency balances */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FName> CurrencyIDs;
+
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<int64> CurrencyAmounts;
+
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<int64> CurrencyLifetimeEarned;
+
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<int64> CurrencyLifetimeSpent;
+
+	/** Owned item IDs */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FString> OwnedItems;
+
+	/** Daily reward streak */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int32 DailyStreak = 0;
+
+	/** Last daily claim timestamp */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FDateTime LastDailyClaim;
+
+	/** Owned game pass IDs */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FString> OwnedGamePasses;
+
+	/** Current subscription tier */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FName CurrentSubscription;
+
+	/** Subscription expiration */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FDateTime SubscriptionExpires;
+};
+
+/**
  * Saved world data
  */
 USTRUCT(BlueprintType)

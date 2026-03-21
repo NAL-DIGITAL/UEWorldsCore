@@ -2,6 +2,9 @@
 
 #include "Economy/UWEconomySubsystem.h"
 #include "Avatar/UWAvatarSubsystem.h"
+#include "Kismet/GameplayStatics.h"
+#include "Save/UWSaveGame.h"
+#include "Progression/UWLevelingComponent.h"
 
 void UUWEconomySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -211,7 +214,28 @@ bool UUWEconomySubsystem::PurchaseItem(const FString& ItemID, FName PreferredCur
 	}
 
 	// Check level requirement
-	// TODO: Check player level
+	if (Item.RequiredLevel > 0)
+	{
+		int32 PlayerLevel = 0;
+		if (UWorld* World = GetGameInstance()->GetWorld())
+		{
+			if (APlayerController* PC = World->GetFirstPlayerController())
+			{
+				if (APawn* Pawn = PC->GetPawn())
+				{
+					if (UUWLevelingComponent* Leveling = Pawn->FindComponentByClass<UUWLevelingComponent>())
+					{
+						PlayerLevel = Leveling->GetCurrentLevel();
+					}
+				}
+			}
+		}
+		if (PlayerLevel < Item.RequiredLevel)
+		{
+			OnPurchaseFailed.Broadcast(FString::Printf(TEXT("Requires level %d"), Item.RequiredLevel));
+			return false;
+		}
+	}
 
 	// Find affordable price
 	const FUWPrice* SelectedPrice = nullptr;
@@ -258,7 +282,17 @@ bool UUWEconomySubsystem::PurchaseItem(const FString& ItemID, FName PreferredCur
 	OwnedItems.Add(ItemID);
 
 	// Handle limited stock
-	// TODO: Update stock on server
+	if (Item.bIsLimited && Item.StockRemaining > 0)
+	{
+		for (FUWShopItem& ShopItem : ShopItems)
+		{
+			if (ShopItem.ItemID == ItemID)
+			{
+				ShopItem.StockRemaining--;
+				break;
+			}
+		}
+	}
 
 	// Create transaction record
 	FUWTransaction Transaction;
@@ -358,7 +392,34 @@ bool UUWEconomySubsystem::IsItemOwned(const FString& ItemID) const
 
 void UUWEconomySubsystem::RefreshShop()
 {
-	// TODO: Fetch new shop items from server
+	// Rotate featured items locally (server integration would replace this)
+	for (FUWShopItem& Item : ShopItems)
+	{
+		Item.bIsFeatured = false;
+		Item.bIsNew = false;
+	}
+
+	// Feature up to 4 random items
+	if (ShopItems.Num() > 0)
+	{
+		TArray<int32> Indices;
+		for (int32 i = 0; i < ShopItems.Num(); i++)
+		{
+			Indices.Add(i);
+		}
+		// Simple shuffle
+		for (int32 i = Indices.Num() - 1; i > 0; i--)
+		{
+			int32 j = FMath::RandRange(0, i);
+			Indices.Swap(i, j);
+		}
+		int32 FeaturedCount = FMath::Min(4, Indices.Num());
+		for (int32 i = 0; i < FeaturedCount; i++)
+		{
+			ShopItems[Indices[i]].bIsFeatured = true;
+		}
+	}
+
 	OnShopRefreshed.Broadcast();
 }
 
@@ -421,15 +482,87 @@ bool UUWEconomySubsystem::CreateTradeOffer(const FString& ReceiverID, const TArr
 	Offer.CreatedAt = FDateTime::Now();
 	Offer.ExpiresAt = FDateTime::Now() + FTimespan::FromMinutes(5);
 
-	// TODO: Send to server
+	// Store locally (server integration would forward this to the receiver)
+	PendingTradeOffers.Add(Offer);
+	OnTradeOfferReceived.Broadcast(Offer);
 
 	return true;
 }
 
 bool UUWEconomySubsystem::AcceptTradeOffer(const FString& OfferID)
 {
-	// TODO: Implement trade acceptance
-	return false;
+	// Find the offer
+	int32 OfferIndex = -1;
+	for (int32 i = 0; i < PendingTradeOffers.Num(); i++)
+	{
+		if (PendingTradeOffers[i].OfferID == OfferID)
+		{
+			OfferIndex = i;
+			break;
+		}
+	}
+
+	if (OfferIndex < 0)
+	{
+		return false;
+	}
+
+	FUWTradeOffer& Offer = PendingTradeOffers[OfferIndex];
+
+	// Check expiration
+	if (FDateTime::Now() > Offer.ExpiresAt)
+	{
+		PendingTradeOffers.RemoveAt(OfferIndex);
+		return false;
+	}
+
+	// Verify the accepting player can pay their side (receiver currency)
+	for (const FUWCurrencyBalance& Currency : Offer.ReceiverCurrency)
+	{
+		if (GetCurrencyBalance(Currency.CurrencyID) < Currency.Amount)
+		{
+			return false;
+		}
+	}
+
+	// Execute the trade: deduct receiver's currency, grant sender's offered currency
+	for (const FUWCurrencyBalance& Currency : Offer.ReceiverCurrency)
+	{
+		RemoveCurrency(Currency.CurrencyID, Currency.Amount, EUWTransactionType::Transfer);
+	}
+	for (const FUWCurrencyBalance& Currency : Offer.SenderCurrency)
+	{
+		AddCurrency(Currency.CurrencyID, Currency.Amount, EUWTransactionType::Transfer);
+	}
+
+	// Grant sender's offered items to receiver
+	if (UUWAvatarSubsystem* AvatarSubsystem = GetGameInstance()->GetSubsystem<UUWAvatarSubsystem>())
+	{
+		for (const FName& ItemID : Offer.SenderItems)
+		{
+			AvatarSubsystem->UnlockItem(ItemID);
+		}
+	}
+
+	// Mark completed
+	Offer.Status = EUWTransactionStatus::Completed;
+	OnTradeCompleted.Broadcast(Offer);
+
+	// Record transaction
+	TArray<FUWCurrencyBalance> Changes;
+	for (const FUWCurrencyBalance& Currency : Offer.SenderCurrency)
+	{
+		FUWCurrencyBalance Change;
+		Change.CurrencyID = Currency.CurrencyID;
+		Change.Amount = Currency.Amount;
+		Changes.Add(Change);
+	}
+	RecordTransaction(EUWTransactionType::Transfer, Offer.OfferID, Changes);
+
+	PendingTradeOffers.RemoveAt(OfferIndex);
+	SaveData();
+
+	return true;
 }
 
 bool UUWEconomySubsystem::DeclineTradeOffer(const FString& OfferID)
@@ -771,10 +904,106 @@ void UUWEconomySubsystem::GrantItem(const FUWShopItem& Item)
 
 void UUWEconomySubsystem::LoadData()
 {
-	// TODO: Load from save game
+	const FString SlotName = TEXT("UWEconomy");
+	if (!UGameplayStatics::DoesSaveGameExist(SlotName, 0))
+	{
+		return;
+	}
+
+	UUWSaveGame* SaveGame = Cast<UUWSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
+	if (!SaveGame)
+	{
+		return;
+	}
+
+	const FUWSavedEconomy& Data = SaveGame->Economy;
+
+	// Restore currency balances
+	int32 Count = FMath::Min(Data.CurrencyIDs.Num(), Data.CurrencyAmounts.Num());
+	for (int32 i = 0; i < Count; i++)
+	{
+		FUWCurrencyBalance* Balance = FindBalance(Data.CurrencyIDs[i]);
+		if (Balance)
+		{
+			Balance->Amount = Data.CurrencyAmounts[i];
+			if (i < Data.CurrencyLifetimeEarned.Num())
+			{
+				Balance->LifetimeEarned = Data.CurrencyLifetimeEarned[i];
+			}
+			if (i < Data.CurrencyLifetimeSpent.Num())
+			{
+				Balance->LifetimeSpent = Data.CurrencyLifetimeSpent[i];
+			}
+		}
+	}
+
+	// Restore owned items
+	OwnedItems.Empty();
+	for (const FString& ItemID : Data.OwnedItems)
+	{
+		OwnedItems.Add(ItemID);
+	}
+
+	// Restore daily rewards
+	DailyStreak = Data.DailyStreak;
+	LastDailyClaim = Data.LastDailyClaim;
+
+	// Restore game passes
+	OwnedGamePasses = Data.OwnedGamePasses;
+
+	// Restore subscription
+	CurrentSubscription = Data.CurrentSubscription;
+	SubscriptionExpires = Data.SubscriptionExpires;
+
+	// Check subscription expiration
+	if (!CurrentSubscription.IsNone() && FDateTime::Now() > SubscriptionExpires)
+	{
+		CurrentSubscription = NAME_None;
+	}
 }
 
 void UUWEconomySubsystem::SaveData()
 {
-	// TODO: Save to save game
+	const FString SlotName = TEXT("UWEconomy");
+
+	UUWSaveGame* SaveGame = Cast<UUWSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
+	if (!SaveGame)
+	{
+		SaveGame = Cast<UUWSaveGame>(UGameplayStatics::CreateSaveGameObject(UUWSaveGame::StaticClass()));
+	}
+	if (!SaveGame)
+	{
+		return;
+	}
+
+	FUWSavedEconomy& Data = SaveGame->Economy;
+
+	// Save currency balances
+	Data.CurrencyIDs.Empty();
+	Data.CurrencyAmounts.Empty();
+	Data.CurrencyLifetimeEarned.Empty();
+	Data.CurrencyLifetimeSpent.Empty();
+	for (const FUWCurrencyBalance& Balance : CurrencyBalances)
+	{
+		Data.CurrencyIDs.Add(Balance.CurrencyID);
+		Data.CurrencyAmounts.Add(Balance.Amount);
+		Data.CurrencyLifetimeEarned.Add(Balance.LifetimeEarned);
+		Data.CurrencyLifetimeSpent.Add(Balance.LifetimeSpent);
+	}
+
+	// Save owned items
+	Data.OwnedItems = OwnedItems.Array();
+
+	// Save daily rewards
+	Data.DailyStreak = DailyStreak;
+	Data.LastDailyClaim = LastDailyClaim;
+
+	// Save game passes
+	Data.OwnedGamePasses = OwnedGamePasses;
+
+	// Save subscription
+	Data.CurrentSubscription = CurrentSubscription;
+	Data.SubscriptionExpires = SubscriptionExpires;
+
+	UGameplayStatics::SaveGameToSlot(SaveGame, SlotName, 0);
 }
