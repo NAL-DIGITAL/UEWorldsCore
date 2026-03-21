@@ -27,7 +27,12 @@ AActor* UUWScriptingSubsystem::SpawnPrimitive(const FString& ClassPath, FVector 
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	return World->SpawnActor<AActor>(ActorClass, &Location, &Rotation, Params);
+	AActor* Spawned = World->SpawnActor(ActorClass, nullptr, nullptr, Params);
+	if (Spawned)
+	{
+		Spawned->SetActorLocationAndRotation(Location, Rotation);
+	}
+	return Spawned;
 }
 
 bool UUWScriptingSubsystem::DestroyActorByID(const FString& ActorID)
