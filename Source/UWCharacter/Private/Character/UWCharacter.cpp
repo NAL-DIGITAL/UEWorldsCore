@@ -15,11 +15,20 @@
 #include "Utility/AlsxtStructs.h"
 #include "Settings/AlsxtCollisionSettings.h"
 #include "Bridges/UWAttributeSyncBridge.h"
+#include "Settings/AlsCharacterSettings.h"
 
 AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = true;
+
+	// ALS defaults — assign Settings DataAsset so ALS doesn't crash on null
+	static ConstructorHelpers::FObjectFinder<UObject> AlsSettingsFinder(
+		TEXT("/ALS/Data/Character/CS_Als_Default.CS_Als_Default"));
+	if (AlsSettingsFinder.Succeeded())
+	{
+		Settings = Cast<UAlsCharacterSettings>(AlsSettingsFinder.Object);
+	}
 
 	// Default health setup
 	Health.MetricName = FName("Health");
@@ -71,10 +80,48 @@ UAbilitySystemComponent* AUWCharacter::GetAbilitySystemComponent() const
 
 // ========== GAS Initialization ==========
 
+bool AUWCharacter::IsALSReady() const
+{
+	// ALS requires: Settings DataAsset + Mesh with AnimInstance
+	// Without these, ALS crashes in RefreshMeshProperties, NotifyLocomotionModeChanged, etc.
+	if (!Settings)
+	{
+		UE_LOG(LogTemp, Error, TEXT("AUWCharacter: ALS Settings DataAsset not assigned! "
+			"Open BP_UWCharacter → Details → Als Character Settings → assign DA_AlsCharacterSettings."));
+		return false;
+	}
+	if (!GetMesh() || !GetMesh()->GetAnimInstance())
+	{
+		UE_LOG(LogTemp, Error, TEXT("AUWCharacter: Mesh or AnimInstance is null! "
+			"Open BP_UWCharacter → Mesh component → assign Skeletal Mesh + ALS Anim Blueprint."));
+		return false;
+	}
+	return true;
+}
+
 void AUWCharacter::PossessedBy(AController* NewController)
 {
-	Super::PossessedBy(NewController);
+	if (!IsALSReady())
+	{
+		// Bypass ALS chain entirely — go to ACharacter directly
+		ACharacter::PossessedBy(NewController);
+	}
+	else
+	{
+		Super::PossessedBy(NewController);
+	}
 	InitializeAbilitySystem();
+}
+
+void AUWCharacter::Restart()
+{
+	if (!IsALSReady())
+	{
+		// Bypass ALS Restart (which accesses Settings + AnimInstance)
+		ACharacter::Restart();
+		return;
+	}
+	Super::Restart();
 }
 
 void AUWCharacter::OnRep_PlayerState()

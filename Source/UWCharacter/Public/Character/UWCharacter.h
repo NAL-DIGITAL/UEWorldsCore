@@ -366,7 +366,11 @@ protected:
 	TObjectPtr<UUWAttributeSet> AttributeSet;
 
 	virtual void PossessedBy(AController* NewController) override;
+	virtual void Restart() override;
 	virtual void OnRep_PlayerState() override;
+
+	/** Check if ALS is properly configured (Settings + Mesh + AnimInstance) */
+	bool IsALSReady() const;
 	void InitializeAbilitySystem();
 
 	// ========== Lifecycle ==========
