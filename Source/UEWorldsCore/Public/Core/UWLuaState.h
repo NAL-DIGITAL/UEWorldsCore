@@ -6,37 +6,31 @@
 #include "LuaState.h"
 #include "UWLuaState.generated.h"
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnLuaExecutionResult, bool, bSuccess, const FString&, ResultOrError);
+
 /**
- * NALWorlds custom Lua state — provides the sandboxed modding API.
+ * NALWorlds custom Lua state — the complete AI Editor + modding runtime.
  *
- * Inherits from LuaMachine's ULuaState and registers NALWorlds-specific
- * global functions and tables accessible from Lua scripts.
+ * Registers the 'uw' global table with ~35 functions covering:
+ * - World manipulation (spawn, destroy, move, rotate, scale)
+ * - Actor properties (get/set via UE reflection)
+ * - Signal system (connect, disconnect, send)
+ * - Scene queries (find actors, radius search, class filter)
+ * - Game state (variables, player count, game mode, time)
+ * - Undo/redo
+ * - Context (camera location/rotation)
+ * - Progress reporting (for AI Editor streaming UI)
+ * - Debug (log, warn)
  *
- * Security model:
- * - IO and OS libs disabled by default (no file/network access)
- * - Only approved NALWorlds API exposed (spawn, signals, game state)
- * - Each world/mod gets its own UWLuaState instance (isolation)
+ * Security: IO/OS/Debug libs disabled. Only uw.* functions accessible.
+ * Isolation: Each mod/session gets own UWLuaState instance.
  *
  * Usage from Lua:
- *   -- Spawn a switch at position (100, 0, 50)
- *   local switch = uw.spawn("/Script/UWObjects.UWSwitch", 100, 0, 50)
- *
- *   -- Connect switch to door
- *   uw.connect(switch, "Door_1")
- *
- *   -- Listen for signals
- *   uw.on_signal("Switch_1", "Activated", function()
- *       uw.log("Switch activated!")
- *   end)
- *
- *   -- Game state
- *   local players = uw.get_player_count()
- *   uw.set_variable("score_limit", 100)
- *
- *   -- Delayed execution
- *   uw.delay(3.0, function()
- *       uw.log("3 seconds later!")
- *   end)
+ *   local id = uw.spawn("/Script/UWObjects.UWSwitch", 100, 0, 50)
+ *   uw.rotate(id, 0, 45, 0)
+ *   uw.set_property(id, "SwitchType", "Toggle")
+ *   uw.connect(id, "Door_1")
+ *   uw.progress("Switch configured!")
  */
 UCLASS(Blueprintable)
 class UEWORLDSCORE_API UUWLuaState : public ULuaState
@@ -46,67 +40,78 @@ class UEWORLDSCORE_API UUWLuaState : public ULuaState
 public:
 	UUWLuaState();
 
-	/** Whether to load IO library (DISABLED by default for security) */
+	// --- Security ---
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Lua|Security")
 	bool bAllowIO = false;
 
-	/** Whether to load OS library (DISABLED by default for security) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Lua|Security")
 	bool bAllowOS = false;
 
-	/** Maximum execution time in seconds before timeout (0 = no limit) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Lua|Security", meta = (ClampMin = "0"))
 	float MaxExecutionTime = 5.0f;
 
+	// --- Execution ---
+
+	/** Execute a Lua code string. Returns true on success, error message on failure. */
+	UFUNCTION(BlueprintCallable, Category = "UW|Lua")
+	bool ExecuteLuaString(const FString& Code, FString& OutError);
+
+	/** Event fired after each execution */
+	UPROPERTY(BlueprintAssignable, Category = "UW|Lua")
+	FOnLuaExecutionResult OnExecutionResult;
+
 protected:
-	/**
-	 * Called by LuaMachine after the Lua VM is created.
-	 * Registers all NALWorlds API functions into the 'uw' global table.
-	 */
 	virtual void LuaStateInit() override;
 
 private:
-	/** Register the 'uw' namespace with all API functions */
 	void RegisterUWAPI(lua_State* InL);
 
-	// === C function callbacks for Lua ===
-
-	/** uw.spawn(class_path, x, y, z) -> actor_id */
+	// === World Manipulation (12 existing → kept, 4 new) ===
 	static int Lua_Spawn(lua_State* L);
-
-	/** uw.destroy(actor_id) -> bool */
 	static int Lua_Destroy(lua_State* L);
-
-	/** uw.move(actor_id, x, y, z) -> bool */
 	static int Lua_Move(lua_State* L);
+	static int Lua_Rotate(lua_State* L);         // NEW
+	static int Lua_Scale(lua_State* L);           // NEW
+	static int Lua_SetProperty(lua_State* L);     // NEW
+	static int Lua_GetProperty(lua_State* L);     // NEW
 
-	/** uw.connect(source_id, target_id) -> bool */
+	// === Signals ===
 	static int Lua_Connect(lua_State* L);
-
-	/** uw.signal(target_id, signal_name, value?) */
+	static int Lua_Disconnect(lua_State* L);      // NEW
 	static int Lua_Signal(lua_State* L);
 
-	/** uw.log(message) */
-	static int Lua_Log(lua_State* L);
+	// === Queries ===
+	static int Lua_GetActors(lua_State* L);       // NEW
+	static int Lua_GetActorsInRadius(lua_State* L);// NEW
+	static int Lua_FindActor(lua_State* L);       // NEW
+	static int Lua_GetActorClass(lua_State* L);   // NEW
+	static int Lua_GetLocation(lua_State* L);     // NEW
+	static int Lua_GetRotation(lua_State* L);     // NEW
 
-	/** uw.warn(message) */
-	static int Lua_Warn(lua_State* L);
-
-	/** uw.get_player_count() -> int */
+	// === Game State ===
 	static int Lua_GetPlayerCount(lua_State* L);
-
-	/** uw.get_variable(key, default?) -> number */
 	static int Lua_GetVariable(lua_State* L);
-
-	/** uw.set_variable(key, value) */
 	static int Lua_SetVariable(lua_State* L);
-
-	/** uw.get_time() -> number (world time in seconds) */
 	static int Lua_GetTime(lua_State* L);
+	static int Lua_SetGameMode(lua_State* L);     // NEW
 
-	/** uw.random(min, max) -> number */
+	// === Context ===
+	static int Lua_GetCameraLocation(lua_State* L);  // NEW
+	static int Lua_GetCameraRotation(lua_State* L);  // NEW
+
+	// === Undo/Redo ===
+	static int Lua_Undo(lua_State* L);            // NEW
+	static int Lua_Redo(lua_State* L);            // NEW
+
+	// === Progress ===
+	static int Lua_Progress(lua_State* L);        // NEW
+
+	// === Debug ===
+	static int Lua_Log(lua_State* L);
+	static int Lua_Warn(lua_State* L);
 	static int Lua_Random(lua_State* L);
 
-	/** Helper: get the UWLuaState from the Lua registry */
+	// === Helper ===
 	static UUWLuaState* GetUWState(lua_State* L);
 };

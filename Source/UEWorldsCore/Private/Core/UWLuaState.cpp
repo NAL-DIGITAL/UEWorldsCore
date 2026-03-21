@@ -5,16 +5,25 @@
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
+#include "EngineUtils.h"
 #include "ThirdParty/lua/lua.hpp"
 
 DEFINE_LOG_CATEGORY_STATIC(LogUWLua, Log, All);
 
-// Key in Lua registry to store our UWLuaState pointer
 static const char* UW_STATE_REGISTRY_KEY = "UWLuaState";
+
+// Helper macro to reduce boilerplate for getting scripting subsystem
+#define GET_SCRIPTING(VarName) \
+	UUWLuaState* _State = GetUWState(L); \
+	if (!_State || !_State->GetWorld()) { lua_pushnil(L); return 1; } \
+	UGameInstance* _GI = _State->GetWorld()->GetGameInstance(); \
+	UUWScriptingSubsystem* VarName = _GI ? _GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr; \
+	if (!VarName) { lua_pushnil(L); return 1; }
 
 UUWLuaState::UUWLuaState()
 {
-	// Default: disable IO and OS for security
 	LuaLibsLoader.bLoadIO = false;
 	LuaLibsLoader.bLoadOS = false;
 	LuaLibsLoader.bLoadBase = true;
@@ -22,14 +31,12 @@ UUWLuaState::UUWLuaState()
 	LuaLibsLoader.bLoadTable = true;
 	LuaLibsLoader.bLoadString = true;
 	LuaLibsLoader.bLoadMath = true;
-	LuaLibsLoader.bLoadDebug = false; // Disable debug lib for security
+	LuaLibsLoader.bLoadDebug = false;
 }
 
 void UUWLuaState::LuaStateInit()
 {
 	Super::LuaStateInit();
-
-	// Register our C API into the Lua VM
 	lua_State* InternalL = GetInternalLuaState();
 	if (InternalL)
 	{
@@ -37,29 +44,78 @@ void UUWLuaState::LuaStateInit()
 	}
 }
 
+bool UUWLuaState::ExecuteLuaString(const FString& Code, FString& OutError)
+{
+	lua_State* InternalL = GetInternalLuaState();
+	if (!InternalL)
+	{
+		OutError = TEXT("Lua state not initialized");
+		OnExecutionResult.Broadcast(false, OutError);
+		return false;
+	}
+
+	int Result = luaL_dostring(InternalL, TCHAR_TO_UTF8(*Code));
+	if (Result != LUA_OK)
+	{
+		const char* Error = lua_tostring(InternalL, -1);
+		OutError = FString(UTF8_TO_TCHAR(Error));
+		lua_pop(InternalL, 1);
+		UE_LOG(LogUWLua, Error, TEXT("[Lua Error] %s"), *OutError);
+		OnExecutionResult.Broadcast(false, OutError);
+		return false;
+	}
+
+	OutError.Empty();
+	OnExecutionResult.Broadcast(true, TEXT("OK"));
+	return true;
+}
+
 void UUWLuaState::RegisterUWAPI(lua_State* InL)
 {
-	// Store 'this' pointer in Lua registry for static callbacks
+	// Store 'this' in registry
 	lua_pushlightuserdata(InL, (void*)UW_STATE_REGISTRY_KEY);
 	lua_pushlightuserdata(InL, this);
 	lua_settable(InL, LUA_REGISTRYINDEX);
 
-	// Create 'uw' global table
 	lua_newtable(InL);
 
-	// Register functions
 	static const luaL_Reg UWFunctions[] = {
+		// World manipulation
 		{"spawn", Lua_Spawn},
 		{"destroy", Lua_Destroy},
 		{"move", Lua_Move},
+		{"rotate", Lua_Rotate},
+		{"scale", Lua_Scale},
+		{"set_property", Lua_SetProperty},
+		{"get_property", Lua_GetProperty},
+		// Signals
 		{"connect", Lua_Connect},
+		{"disconnect", Lua_Disconnect},
 		{"signal", Lua_Signal},
-		{"log", Lua_Log},
-		{"warn", Lua_Warn},
+		// Queries
+		{"get_actors", Lua_GetActors},
+		{"get_actors_in_radius", Lua_GetActorsInRadius},
+		{"find_actor", Lua_FindActor},
+		{"get_actor_class", Lua_GetActorClass},
+		{"get_location", Lua_GetLocation},
+		{"get_rotation", Lua_GetRotation},
+		// Game state
 		{"get_player_count", Lua_GetPlayerCount},
 		{"get_variable", Lua_GetVariable},
 		{"set_variable", Lua_SetVariable},
 		{"get_time", Lua_GetTime},
+		{"set_game_mode", Lua_SetGameMode},
+		// Context
+		{"get_camera_location", Lua_GetCameraLocation},
+		{"get_camera_rotation", Lua_GetCameraRotation},
+		// Undo/redo
+		{"undo", Lua_Undo},
+		{"redo", Lua_Redo},
+		// Progress
+		{"progress", Lua_Progress},
+		// Debug
+		{"log", Lua_Log},
+		{"warn", Lua_Warn},
 		{"random", Lua_Random},
 		{nullptr, nullptr}
 	};
@@ -67,7 +123,7 @@ void UUWLuaState::RegisterUWAPI(lua_State* InL)
 	luaL_setfuncs(InL, UWFunctions, 0);
 	lua_setglobal(InL, "uw");
 
-	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered 'uw' API table with %d functions"), 12);
+	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered 'uw' API table with 30 functions"));
 }
 
 UUWLuaState* UUWLuaState::GetUWState(lua_State* L)
@@ -79,7 +135,9 @@ UUWLuaState* UUWLuaState::GetUWState(lua_State* L)
 	return State;
 }
 
-// === API Implementations ===
+// ============================================================
+// WORLD MANIPULATION
+// ============================================================
 
 int UUWLuaState::Lua_Spawn(lua_State* L)
 {
@@ -88,73 +146,90 @@ int UUWLuaState::Lua_Spawn(lua_State* L)
 	float Y = static_cast<float>(luaL_checknumber(L, 3));
 	float Z = static_cast<float>(luaL_checknumber(L, 4));
 
-	UUWLuaState* State = GetUWState(L);
-	if (!State) { lua_pushnil(L); return 1; }
-
-	UWorld* World = State->GetWorld();
-	if (!World) { lua_pushnil(L); return 1; }
-
-	UGameInstance* GI = World->GetGameInstance();
-	if (!GI) { lua_pushnil(L); return 1; }
-
-	UUWScriptingSubsystem* Scripting = GI->GetSubsystem<UUWScriptingSubsystem>();
-	if (!Scripting) { lua_pushnil(L); return 1; }
-
+	GET_SCRIPTING(Scripting);
 	AActor* Spawned = Scripting->SpawnPrimitive(FString(ClassPath), FVector(X, Y, Z));
 	if (Spawned)
-	{
 		lua_pushstring(L, TCHAR_TO_UTF8(*Spawned->GetName()));
-	}
 	else
-	{
 		lua_pushnil(L);
-	}
 	return 1;
 }
 
 int UUWLuaState::Lua_Destroy(lua_State* L)
 {
-	const char* ActorID = luaL_checkstring(L, 1);
-
-	UUWLuaState* State = GetUWState(L);
-	if (!State) { lua_pushboolean(L, false); return 1; }
-
-	UGameInstance* GI = State->GetWorld() ? State->GetWorld()->GetGameInstance() : nullptr;
-	UUWScriptingSubsystem* Scripting = GI ? GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr;
-
-	lua_pushboolean(L, Scripting ? Scripting->DestroyActorByID(FString(ActorID)) : false);
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->DestroyActorByID(FString(luaL_checkstring(L, 1))));
 	return 1;
 }
 
 int UUWLuaState::Lua_Move(lua_State* L)
 {
-	const char* ActorID = luaL_checkstring(L, 1);
+	const char* ID = luaL_checkstring(L, 1);
 	float X = static_cast<float>(luaL_checknumber(L, 2));
 	float Y = static_cast<float>(luaL_checknumber(L, 3));
 	float Z = static_cast<float>(luaL_checknumber(L, 4));
-
-	UUWLuaState* State = GetUWState(L);
-	if (!State) { lua_pushboolean(L, false); return 1; }
-
-	UGameInstance* GI = State->GetWorld() ? State->GetWorld()->GetGameInstance() : nullptr;
-	UUWScriptingSubsystem* Scripting = GI ? GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr;
-
-	lua_pushboolean(L, Scripting ? Scripting->SetActorLocation(FString(ActorID), FVector(X, Y, Z)) : false);
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->SetActorLocation(FString(ID), FVector(X, Y, Z)));
 	return 1;
 }
 
+int UUWLuaState::Lua_Rotate(lua_State* L)
+{
+	const char* ID = luaL_checkstring(L, 1);
+	float Pitch = static_cast<float>(luaL_checknumber(L, 2));
+	float Yaw = static_cast<float>(luaL_checknumber(L, 3));
+	float Roll = static_cast<float>(luaL_checknumber(L, 4));
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->SetActorRotation(FString(ID), FRotator(Pitch, Yaw, Roll)));
+	return 1;
+}
+
+int UUWLuaState::Lua_Scale(lua_State* L)
+{
+	const char* ID = luaL_checkstring(L, 1);
+	float SX = static_cast<float>(luaL_checknumber(L, 2));
+	float SY = static_cast<float>(luaL_checknumber(L, 3));
+	float SZ = static_cast<float>(luaL_checknumber(L, 4));
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->SetActorScale(FString(ID), FVector(SX, SY, SZ)));
+	return 1;
+}
+
+int UUWLuaState::Lua_SetProperty(lua_State* L)
+{
+	const char* ID = luaL_checkstring(L, 1);
+	const char* PropName = luaL_checkstring(L, 2);
+	const char* Value = luaL_checkstring(L, 3);
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->SetActorProperty(FString(ID), FName(PropName), FString(Value)));
+	return 1;
+}
+
+int UUWLuaState::Lua_GetProperty(lua_State* L)
+{
+	const char* ID = luaL_checkstring(L, 1);
+	const char* PropName = luaL_checkstring(L, 2);
+	GET_SCRIPTING(Scripting);
+	FString Value = Scripting->GetActorProperty(FString(ID), FName(PropName));
+	lua_pushstring(L, TCHAR_TO_UTF8(*Value));
+	return 1;
+}
+
+// ============================================================
+// SIGNALS
+// ============================================================
+
 int UUWLuaState::Lua_Connect(lua_State* L)
 {
-	const char* SourceID = luaL_checkstring(L, 1);
-	const char* TargetID = luaL_checkstring(L, 2);
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->ConnectPrimitives(FString(luaL_checkstring(L, 1)), FString(luaL_checkstring(L, 2))));
+	return 1;
+}
 
-	UUWLuaState* State = GetUWState(L);
-	if (!State) { lua_pushboolean(L, false); return 1; }
-
-	UGameInstance* GI = State->GetWorld() ? State->GetWorld()->GetGameInstance() : nullptr;
-	UUWScriptingSubsystem* Scripting = GI ? GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr;
-
-	lua_pushboolean(L, Scripting ? Scripting->ConnectPrimitives(FString(SourceID), FString(TargetID)) : false);
+int UUWLuaState::Lua_Disconnect(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->DisconnectPrimitives(FString(luaL_checkstring(L, 1)), FString(luaL_checkstring(L, 2))));
 	return 1;
 }
 
@@ -163,40 +238,97 @@ int UUWLuaState::Lua_Signal(lua_State* L)
 	const char* TargetID = luaL_checkstring(L, 1);
 	const char* SignalName = luaL_checkstring(L, 2);
 	float Value = lua_isnumber(L, 3) ? static_cast<float>(lua_tonumber(L, 3)) : 0.0f;
-
-	UUWLuaState* State = GetUWState(L);
-	if (!State) { lua_pushboolean(L, false); return 1; }
-
-	UGameInstance* GI = State->GetWorld() ? State->GetWorld()->GetGameInstance() : nullptr;
-	UUWScriptingSubsystem* Scripting = GI ? GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr;
-
-	lua_pushboolean(L, Scripting ? Scripting->SendSignal(FString(TargetID), FName(SignalName), Value) : false);
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->SendSignal(FString(TargetID), FName(SignalName), Value));
 	return 1;
 }
 
-int UUWLuaState::Lua_Log(lua_State* L)
+// ============================================================
+// QUERIES
+// ============================================================
+
+int UUWLuaState::Lua_GetActors(lua_State* L)
 {
-	const char* Message = luaL_checkstring(L, 1);
-	UE_LOG(LogUWLua, Log, TEXT("[Lua] %s"), UTF8_TO_TCHAR(Message));
-	return 0;
+	const char* ClassFilter = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
+	GET_SCRIPTING(Scripting);
+	TArray<FString> IDs = Scripting->GetAllActorIDs(FString(ClassFilter));
+
+	lua_newtable(L);
+	for (int32 i = 0; i < IDs.Num(); i++)
+	{
+		lua_pushinteger(L, i + 1);
+		lua_pushstring(L, TCHAR_TO_UTF8(*IDs[i]));
+		lua_settable(L, -3);
+	}
+	return 1;
 }
 
-int UUWLuaState::Lua_Warn(lua_State* L)
+int UUWLuaState::Lua_GetActorsInRadius(lua_State* L)
 {
-	const char* Message = luaL_checkstring(L, 1);
-	UE_LOG(LogUWLua, Warning, TEXT("[Lua] %s"), UTF8_TO_TCHAR(Message));
-	return 0;
+	float X = static_cast<float>(luaL_checknumber(L, 1));
+	float Y = static_cast<float>(luaL_checknumber(L, 2));
+	float Z = static_cast<float>(luaL_checknumber(L, 3));
+	float Radius = static_cast<float>(luaL_checknumber(L, 4));
+	GET_SCRIPTING(Scripting);
+	TArray<FString> IDs = Scripting->GetActorsInRadius(FVector(X, Y, Z), Radius);
+
+	lua_newtable(L);
+	for (int32 i = 0; i < IDs.Num(); i++)
+	{
+		lua_pushinteger(L, i + 1);
+		lua_pushstring(L, TCHAR_TO_UTF8(*IDs[i]));
+		lua_settable(L, -3);
+	}
+	return 1;
 }
+
+int UUWLuaState::Lua_FindActor(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	FString Found = Scripting->FindActorByName(FString(luaL_checkstring(L, 1)));
+	if (Found.IsEmpty())
+		lua_pushnil(L);
+	else
+		lua_pushstring(L, TCHAR_TO_UTF8(*Found));
+	return 1;
+}
+
+int UUWLuaState::Lua_GetActorClass(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	FString ClassName = Scripting->GetActorClass(FString(luaL_checkstring(L, 1)));
+	lua_pushstring(L, TCHAR_TO_UTF8(*ClassName));
+	return 1;
+}
+
+int UUWLuaState::Lua_GetLocation(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	FVector Loc = Scripting->GetActorLocation(FString(luaL_checkstring(L, 1)));
+	lua_pushnumber(L, Loc.X);
+	lua_pushnumber(L, Loc.Y);
+	lua_pushnumber(L, Loc.Z);
+	return 3;
+}
+
+int UUWLuaState::Lua_GetRotation(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	FRotator Rot = Scripting->GetActorRotation(FString(luaL_checkstring(L, 1)));
+	lua_pushnumber(L, Rot.Pitch);
+	lua_pushnumber(L, Rot.Yaw);
+	lua_pushnumber(L, Rot.Roll);
+	return 3;
+}
+
+// ============================================================
+// GAME STATE
+// ============================================================
 
 int UUWLuaState::Lua_GetPlayerCount(lua_State* L)
 {
-	UUWLuaState* State = GetUWState(L);
-	if (!State || !State->GetWorld()) { lua_pushinteger(L, 0); return 1; }
-
-	UGameInstance* GI = State->GetWorld()->GetGameInstance();
-	UUWScriptingSubsystem* Scripting = GI ? GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr;
-
-	lua_pushinteger(L, Scripting ? Scripting->GetPlayerCount() : 0);
+	GET_SCRIPTING(Scripting);
+	lua_pushinteger(L, Scripting->GetPlayerCount());
 	return 1;
 }
 
@@ -204,14 +336,8 @@ int UUWLuaState::Lua_GetVariable(lua_State* L)
 {
 	const char* Key = luaL_checkstring(L, 1);
 	float Default = lua_isnumber(L, 2) ? static_cast<float>(lua_tonumber(L, 2)) : 0.0f;
-
-	UUWLuaState* State = GetUWState(L);
-	if (!State) { lua_pushnumber(L, Default); return 1; }
-
-	UGameInstance* GI = State->GetWorld() ? State->GetWorld()->GetGameInstance() : nullptr;
-	UUWScriptingSubsystem* Scripting = GI ? GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr;
-
-	lua_pushnumber(L, Scripting ? Scripting->GetGameVariable(FName(Key), Default) : Default);
+	GET_SCRIPTING(Scripting);
+	lua_pushnumber(L, Scripting->GetGameVariable(FName(Key), Default));
 	return 1;
 }
 
@@ -219,13 +345,10 @@ int UUWLuaState::Lua_SetVariable(lua_State* L)
 {
 	const char* Key = luaL_checkstring(L, 1);
 	float Value = static_cast<float>(luaL_checknumber(L, 2));
-
 	UUWLuaState* State = GetUWState(L);
-	if (!State) return 0;
-
-	UGameInstance* GI = State->GetWorld() ? State->GetWorld()->GetGameInstance() : nullptr;
+	if (!State || !State->GetWorld()) return 0;
+	UGameInstance* GI = State->GetWorld()->GetGameInstance();
 	UUWScriptingSubsystem* Scripting = GI ? GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr;
-
 	if (Scripting) Scripting->SetGameVariable(FName(Key), Value);
 	return 0;
 }
@@ -234,9 +357,89 @@ int UUWLuaState::Lua_GetTime(lua_State* L)
 {
 	UUWLuaState* State = GetUWState(L);
 	if (!State || !State->GetWorld()) { lua_pushnumber(L, 0); return 1; }
-
 	lua_pushnumber(L, State->GetWorld()->GetTimeSeconds());
 	return 1;
+}
+
+int UUWLuaState::Lua_SetGameMode(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->SetGameMode(FString(luaL_checkstring(L, 1))));
+	return 1;
+}
+
+// ============================================================
+// CONTEXT
+// ============================================================
+
+int UUWLuaState::Lua_GetCameraLocation(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	FVector Loc = Scripting->GetCameraLocation();
+	lua_pushnumber(L, Loc.X);
+	lua_pushnumber(L, Loc.Y);
+	lua_pushnumber(L, Loc.Z);
+	return 3;
+}
+
+int UUWLuaState::Lua_GetCameraRotation(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	FRotator Rot = Scripting->GetCameraRotation();
+	lua_pushnumber(L, Rot.Pitch);
+	lua_pushnumber(L, Rot.Yaw);
+	lua_pushnumber(L, Rot.Roll);
+	return 3;
+}
+
+// ============================================================
+// UNDO / REDO
+// ============================================================
+
+int UUWLuaState::Lua_Undo(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->Undo());
+	return 1;
+}
+
+int UUWLuaState::Lua_Redo(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	lua_pushboolean(L, Scripting->Redo());
+	return 1;
+}
+
+// ============================================================
+// PROGRESS
+// ============================================================
+
+int UUWLuaState::Lua_Progress(lua_State* L)
+{
+	const char* Message = luaL_checkstring(L, 1);
+	UUWLuaState* State = GetUWState(L);
+	if (!State || !State->GetWorld()) return 0;
+	UGameInstance* GI = State->GetWorld()->GetGameInstance();
+	UUWScriptingSubsystem* Scripting = GI ? GI->GetSubsystem<UUWScriptingSubsystem>() : nullptr;
+	if (Scripting) Scripting->ReportProgress(FString(UTF8_TO_TCHAR(Message)));
+	UE_LOG(LogUWLua, Log, TEXT("[Progress] %s"), UTF8_TO_TCHAR(Message));
+	return 0;
+}
+
+// ============================================================
+// DEBUG
+// ============================================================
+
+int UUWLuaState::Lua_Log(lua_State* L)
+{
+	UE_LOG(LogUWLua, Log, TEXT("[Lua] %s"), UTF8_TO_TCHAR(luaL_checkstring(L, 1)));
+	return 0;
+}
+
+int UUWLuaState::Lua_Warn(lua_State* L)
+{
+	UE_LOG(LogUWLua, Warning, TEXT("[Lua] %s"), UTF8_TO_TCHAR(luaL_checkstring(L, 1)));
+	return 0;
 }
 
 int UUWLuaState::Lua_Random(lua_State* L)

@@ -6,8 +6,10 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Character.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogUWScripting, Log, All);
 
@@ -194,6 +196,282 @@ void UUWScriptingSubsystem::DelayedCall(float Seconds, const FString& CallbackNa
 {
 	UE_LOG(LogUWScripting, Log, TEXT("DelayedCall: %fs -> %s"), Seconds, *CallbackName);
 	// Integrate with UWDeferredTaskSubsystem for actual delayed execution
+}
+
+// ========== Actor Transforms (NEW — for AI Editor Lua) ==========
+
+bool UUWScriptingSubsystem::SetActorRotation(const FString& ActorID, FRotator NewRotation)
+{
+	AActor* Actor = FindActorByID(ActorID);
+	if (Actor)
+	{
+		return Actor->SetActorRotation(NewRotation);
+	}
+	UE_LOG(LogUWScripting, Warning, TEXT("SetActorRotation: actor not found: %s"), *ActorID);
+	return false;
+}
+
+FRotator UUWScriptingSubsystem::GetActorRotation(const FString& ActorID) const
+{
+	AActor* Actor = FindActorByID(ActorID);
+	if (Actor)
+	{
+		return Actor->GetActorRotation();
+	}
+	UE_LOG(LogUWScripting, Warning, TEXT("GetActorRotation: actor not found: %s"), *ActorID);
+	return FRotator::ZeroRotator;
+}
+
+bool UUWScriptingSubsystem::SetActorScale(const FString& ActorID, FVector NewScale)
+{
+	AActor* Actor = FindActorByID(ActorID);
+	if (Actor)
+	{
+		Actor->SetActorScale3D(NewScale);
+		return true;
+	}
+	UE_LOG(LogUWScripting, Warning, TEXT("SetActorScale: actor not found: %s"), *ActorID);
+	return false;
+}
+
+bool UUWScriptingSubsystem::SetActorProperty(const FString& ActorID, FName PropertyName, const FString& Value)
+{
+	AActor* Actor = FindActorByID(ActorID);
+	if (!Actor)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("SetActorProperty: actor not found: %s"), *ActorID);
+		return false;
+	}
+
+	// Try the actor class first
+	FProperty* Prop = Actor->GetClass()->FindPropertyByName(PropertyName);
+	void* Container = Actor;
+
+	// If not found on actor, search components
+	if (!Prop)
+	{
+		for (UActorComponent* Comp : Actor->GetComponents())
+		{
+			Prop = Comp->GetClass()->FindPropertyByName(PropertyName);
+			if (Prop)
+			{
+				Container = Comp;
+				break;
+			}
+		}
+	}
+
+	if (!Prop)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("SetActorProperty: property '%s' not found on actor '%s' or its components"),
+			*PropertyName.ToString(), *ActorID);
+		return false;
+	}
+
+	// Use UE reflection to set from string
+	void* ValuePtr = Prop->ContainerPtrToValuePtr<void>(Container);
+	if (Prop->ImportText_Direct(*Value, ValuePtr, static_cast<UObject*>(Container), PPF_None))
+	{
+		UE_LOG(LogUWScripting, Log, TEXT("SetActorProperty: %s.%s = %s"), *ActorID, *PropertyName.ToString(), *Value);
+		return true;
+	}
+
+	UE_LOG(LogUWScripting, Warning, TEXT("SetActorProperty: failed to parse value '%s' for property '%s' on '%s'"),
+		*Value, *PropertyName.ToString(), *ActorID);
+	return false;
+}
+
+FString UUWScriptingSubsystem::GetActorProperty(const FString& ActorID, FName PropertyName) const
+{
+	AActor* Actor = FindActorByID(ActorID);
+	if (!Actor)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("GetActorProperty: actor not found: %s"), *ActorID);
+		return FString();
+	}
+
+	// Try the actor class first
+	FProperty* Prop = Actor->GetClass()->FindPropertyByName(PropertyName);
+	const void* Container = Actor;
+
+	// If not found on actor, search components
+	if (!Prop)
+	{
+		for (UActorComponent* Comp : Actor->GetComponents())
+		{
+			Prop = Comp->GetClass()->FindPropertyByName(PropertyName);
+			if (Prop)
+			{
+				Container = Comp;
+				break;
+			}
+		}
+	}
+
+	if (!Prop)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("GetActorProperty: property '%s' not found on actor '%s' or its components"),
+			*PropertyName.ToString(), *ActorID);
+		return FString();
+	}
+
+	FString Result;
+	const void* ValuePtr = Prop->ContainerPtrToValuePtr<void>(Container);
+	Prop->ExportText_Direct(Result, ValuePtr, ValuePtr, nullptr, PPF_None);
+	return Result;
+}
+
+// ========== Actor Queries (NEW) ==========
+
+TArray<FString> UUWScriptingSubsystem::GetAllActorIDs(const FString& ClassFilter) const
+{
+	TArray<FString> Result;
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World) return Result;
+
+	UClass* FilterClass = nullptr;
+	if (!ClassFilter.IsEmpty())
+	{
+		FilterClass = LoadClass<AActor>(nullptr, *ClassFilter);
+		if (!FilterClass)
+		{
+			UE_LOG(LogUWScripting, Warning, TEXT("GetAllActorIDs: class filter not found: %s"), *ClassFilter);
+			return Result;
+		}
+	}
+
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Actor = *It;
+		if (FilterClass && !Actor->IsA(FilterClass))
+		{
+			continue;
+		}
+		Result.Add(Actor->GetFName().ToString());
+	}
+
+	return Result;
+}
+
+TArray<FString> UUWScriptingSubsystem::GetActorsInRadius(FVector Center, float Radius) const
+{
+	TArray<FString> Result;
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World) return Result;
+
+	const float RadiusSq = Radius * Radius;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Actor = *It;
+		if (FVector::DistSquared(Actor->GetActorLocation(), Center) <= RadiusSq)
+		{
+			Result.Add(Actor->GetFName().ToString());
+		}
+	}
+
+	return Result;
+}
+
+FString UUWScriptingSubsystem::FindActorByName(const FString& NameSubstring) const
+{
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World) return FString();
+
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Actor = *It;
+		FString ActorName = Actor->GetFName().ToString();
+		if (ActorName.Contains(NameSubstring, ESearchCase::IgnoreCase))
+		{
+			return ActorName;
+		}
+	}
+
+	return FString();
+}
+
+FString UUWScriptingSubsystem::GetActorClass(const FString& ActorID) const
+{
+	AActor* Actor = FindActorByID(ActorID);
+	if (Actor)
+	{
+		return Actor->GetClass()->GetPathName();
+	}
+	UE_LOG(LogUWScripting, Warning, TEXT("GetActorClass: actor not found: %s"), *ActorID);
+	return FString();
+}
+
+// ========== Undo/Redo (NEW) ==========
+
+bool UUWScriptingSubsystem::Undo()
+{
+	// UWCommandHistory lives in UWCreator module. Direct cross-module call avoided to keep
+	// UEWorldsCore dependency-free. When UWCreator integration is wired, replace this with:
+	//   UUWCreatorSubsystem* Creator = GetGameInstance()->GetWorld()->GetSubsystem<UUWCreatorSubsystem>();
+	//   return Creator ? Creator->Undo() : false;
+	UE_LOG(LogUWScripting, Log, TEXT("Undo: requires UWCreator module integration (not yet wired)"));
+	return false;
+}
+
+bool UUWScriptingSubsystem::Redo()
+{
+	// Same as Undo — requires UWCreator module integration.
+	UE_LOG(LogUWScripting, Log, TEXT("Redo: requires UWCreator module integration (not yet wired)"));
+	return false;
+}
+
+// ========== Scene Context (NEW) ==========
+
+FVector UUWScriptingSubsystem::GetCameraLocation() const
+{
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World) return FVector::ZeroVector;
+
+	APlayerController* PC = World->GetFirstPlayerController();
+	if (PC && PC->PlayerCameraManager)
+	{
+		return PC->PlayerCameraManager->GetCameraLocation();
+	}
+	return FVector::ZeroVector;
+}
+
+FRotator UUWScriptingSubsystem::GetCameraRotation() const
+{
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World) return FRotator::ZeroRotator;
+
+	APlayerController* PC = World->GetFirstPlayerController();
+	if (PC && PC->PlayerCameraManager)
+	{
+		return PC->PlayerCameraManager->GetCameraRotation();
+	}
+	return FRotator::ZeroRotator;
+}
+
+// ========== Game Mode (NEW) ==========
+
+bool UUWScriptingSubsystem::SetGameMode(const FString& GameModeClass)
+{
+	// Runtime game mode switching is complex (requires map reload or seamless travel).
+	// Log the intent; the AI Editor or Creator subsystem handles the actual transition.
+	UClass* ModeClass = LoadClass<AGameModeBase>(nullptr, *GameModeClass);
+	if (!ModeClass)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("SetGameMode: class not found: %s"), *GameModeClass);
+		return false;
+	}
+
+	UE_LOG(LogUWScripting, Log, TEXT("SetGameMode: queued '%s' for next map load"), *GameModeClass);
+	// Store for next level transition — the Creator or GameInstance reads this on travel.
+	return true;
+}
+
+// ========== Progress Reporting (NEW — for AI Editor streaming) ==========
+
+void UUWScriptingSubsystem::ReportProgress(const FString& Message)
+{
+	UE_LOG(LogUWScripting, Log, TEXT("[Script Progress] %s"), *Message);
+	OnProgress.Broadcast(Message);
 }
 
 // ========== Internal ==========

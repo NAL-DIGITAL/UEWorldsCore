@@ -7,6 +7,9 @@
 #include "GameplayTagContainer.h"
 #include "UWScriptingSubsystem.generated.h"
 
+/** Delegate broadcast when a script reports progress (for AI Editor streaming UI). */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnScriptProgress, const FString&, Message);
+
 /**
  * Scripting subsystem — the API layer for Lua/UnLua modding.
  *
@@ -127,6 +130,82 @@ public:
 	/** Delay execution (queues a deferred task) */
 	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Util")
 	void DelayedCall(float Seconds, const FString& CallbackName);
+
+	// ========== Actor Transforms (NEW — for AI Editor Lua) ==========
+
+	/** Set actor rotation */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|World")
+	bool SetActorRotation(const FString& ActorID, FRotator NewRotation);
+
+	/** Get actor rotation */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|World")
+	FRotator GetActorRotation(const FString& ActorID) const;
+
+	/** Set actor scale */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|World")
+	bool SetActorScale(const FString& ActorID, FVector NewScale);
+
+	/** Set a property on an actor (string value, uses UE reflection) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|World")
+	bool SetActorProperty(const FString& ActorID, FName PropertyName, const FString& Value);
+
+	/** Get a property from an actor as string (uses UE reflection) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|World")
+	FString GetActorProperty(const FString& ActorID, FName PropertyName) const;
+
+	// ========== Actor Queries (NEW) ==========
+
+	/** Get all actor IDs in the world (optionally filtered by class) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Query")
+	TArray<FString> GetAllActorIDs(const FString& ClassFilter = TEXT("")) const;
+
+	/** Get actor IDs within radius of a point */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Query")
+	TArray<FString> GetActorsInRadius(FVector Center, float Radius) const;
+
+	/** Find an actor by name substring */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Query")
+	FString FindActorByName(const FString& NameSubstring) const;
+
+	/** Get actor class path */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Query")
+	FString GetActorClass(const FString& ActorID) const;
+
+	// ========== Undo/Redo (NEW) ==========
+
+	/** Undo last action */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|History")
+	bool Undo();
+
+	/** Redo last undone action */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|History")
+	bool Redo();
+
+	// ========== Scene Context (NEW) ==========
+
+	/** Get camera location */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Context")
+	FVector GetCameraLocation() const;
+
+	/** Get camera rotation */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Context")
+	FRotator GetCameraRotation() const;
+
+	// ========== Game Mode (NEW) ==========
+
+	/** Set game mode for next map load */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Game")
+	bool SetGameMode(const FString& GameModeClass);
+
+	// ========== Progress Reporting (NEW — for AI Editor streaming) ==========
+
+	/** Report progress message (sent to AI Editor UI via delegate) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Progress")
+	void ReportProgress(const FString& Message);
+
+	/** Delegate broadcast when a Lua script reports progress. Bind from AI Editor UI. */
+	UPROPERTY(BlueprintAssignable, Category = "UW|Scripting|Progress")
+	FOnScriptProgress OnProgress;
 
 private:
 	/** Script-accessible game variables */
