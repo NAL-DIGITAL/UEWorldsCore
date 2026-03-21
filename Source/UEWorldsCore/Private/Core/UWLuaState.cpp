@@ -117,13 +117,17 @@ void UUWLuaState::RegisterUWAPI(lua_State* InL)
 		{"log", Lua_Log},
 		{"warn", Lua_Warn},
 		{"random", Lua_Random},
+		// Asset discovery
+		{"get_spawnable_classes", Lua_GetSpawnableClasses},
+		{"get_class_properties", Lua_GetClassProperties},
+		{"find_assets", Lua_FindAssets},
 		{nullptr, nullptr}
 	};
 
 	luaL_setfuncs(InL, UWFunctions, 0);
 	lua_setglobal(InL, "uw");
 
-	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered 'uw' API table with 30 functions"));
+	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered 'uw' API table with 33 functions"));
 }
 
 UUWLuaState* UUWLuaState::GetUWState(lua_State* L)
@@ -447,5 +451,57 @@ int UUWLuaState::Lua_Random(lua_State* L)
 	float Min = static_cast<float>(luaL_checknumber(L, 1));
 	float Max = static_cast<float>(luaL_checknumber(L, 2));
 	lua_pushnumber(L, FMath::RandRange(Min, Max));
+	return 1;
+}
+
+// ============================================================
+// ASSET DISCOVERY
+// ============================================================
+
+int UUWLuaState::Lua_GetSpawnableClasses(lua_State* L)
+{
+	GET_SCRIPTING(Scripting);
+	TArray<FString> Classes = Scripting->GetSpawnableClasses();
+
+	lua_newtable(L);
+	for (int32 i = 0; i < Classes.Num(); i++)
+	{
+		lua_pushinteger(L, i + 1);
+		lua_pushstring(L, TCHAR_TO_UTF8(*Classes[i]));
+		lua_settable(L, -3);
+	}
+	return 1;
+}
+
+int UUWLuaState::Lua_GetClassProperties(lua_State* L)
+{
+	const char* ClassPath = luaL_checkstring(L, 1);
+	GET_SCRIPTING(Scripting);
+	TMap<FString, FString> Props = Scripting->GetClassProperties(FString(ClassPath));
+
+	lua_newtable(L);
+	for (const auto& Pair : Props)
+	{
+		lua_pushstring(L, TCHAR_TO_UTF8(*Pair.Key));
+		lua_pushstring(L, TCHAR_TO_UTF8(*Pair.Value));
+		lua_settable(L, -3);
+	}
+	return 1;
+}
+
+int UUWLuaState::Lua_FindAssets(lua_State* L)
+{
+	const char* Query = luaL_checkstring(L, 1);
+	int32 MaxResults = lua_isnumber(L, 2) ? static_cast<int32>(lua_tointeger(L, 2)) : 20;
+	GET_SCRIPTING(Scripting);
+	TArray<FString> Assets = Scripting->FindAssets(FString(Query), MaxResults);
+
+	lua_newtable(L);
+	for (int32 i = 0; i < Assets.Num(); i++)
+	{
+		lua_pushinteger(L, i + 1);
+		lua_pushstring(L, TCHAR_TO_UTF8(*Assets[i]));
+		lua_settable(L, -3);
+	}
 	return 1;
 }

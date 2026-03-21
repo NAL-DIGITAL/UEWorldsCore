@@ -105,7 +105,12 @@ private:
 	static int Lua_Redo(lua_State* L);            // NEW
 
 	// === Progress ===
-	static int Lua_Progress(lua_State* L);        // NEW
+	static int Lua_Progress(lua_State* L);
+
+	// === Asset Discovery ===
+	static int Lua_GetSpawnableClasses(lua_State* L);  // NEW
+	static int Lua_GetClassProperties(lua_State* L);   // NEW
+	static int Lua_FindAssets(lua_State* L);            // NEW
 
 	// === Debug ===
 	static int Lua_Log(lua_State* L);

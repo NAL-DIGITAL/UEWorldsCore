@@ -207,6 +207,20 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "UW|Scripting|Progress")
 	FOnScriptProgress OnProgress;
 
+	// ========== Asset Discovery (NEW — AI Editor context) ==========
+
+	/** Get all spawnable class paths (UWPrimitive subclasses + common actor types) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Assets")
+	TArray<FString> GetSpawnableClasses() const;
+
+	/** Get property names and types for a class (schema for AI Editor) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Assets")
+	TMap<FString, FString> GetClassProperties(const FString& ClassPath) const;
+
+	/** Search content for assets by name substring (meshes, materials, blueprints) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Assets")
+	TArray<FString> FindAssets(const FString& SearchQuery, int32 MaxResults = 20) const;
+
 private:
 	/** Script-accessible game variables */
 	TMap<FName, float> ScriptVariables;

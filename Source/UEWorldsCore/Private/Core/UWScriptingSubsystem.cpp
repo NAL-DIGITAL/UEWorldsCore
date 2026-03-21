@@ -10,6 +10,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "UObject/UnrealType.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/StaticMesh.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogUWScripting, Log, All);
 
@@ -472,6 +474,123 @@ void UUWScriptingSubsystem::ReportProgress(const FString& Message)
 {
 	UE_LOG(LogUWScripting, Log, TEXT("[Script Progress] %s"), *Message);
 	OnProgress.Broadcast(Message);
+}
+
+// ========== Asset Discovery ==========
+
+TArray<FString> UUWScriptingSubsystem::GetSpawnableClasses() const
+{
+	TArray<FString> Result;
+
+	// Collect all UWPrimitive subclasses
+	for (TObjectIterator<UClass> It; It; ++It)
+	{
+		UClass* Class = *It;
+		if (Class->HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated))
+		{
+			continue;
+		}
+
+		// Include classes from UWObjects module (primitives)
+		FString ClassName = Class->GetName();
+		if (ClassName.StartsWith(TEXT("UW")) && Class->IsChildOf(AActor::StaticClass()))
+		{
+			Result.Add(Class->GetPathName());
+		}
+	}
+
+	// Also include common engine actor types
+	Result.Add(TEXT("/Script/Engine.AStaticMeshActor"));
+	Result.Add(TEXT("/Script/Engine.APointLight"));
+	Result.Add(TEXT("/Script/Engine.ASpotLight"));
+	Result.Add(TEXT("/Script/Engine.ADirectionalLight"));
+	Result.Add(TEXT("/Script/Engine.ACameraActor"));
+	Result.Add(TEXT("/Script/Engine.APlayerStart"));
+
+	return Result;
+}
+
+TMap<FString, FString> UUWScriptingSubsystem::GetClassProperties(const FString& ClassPath) const
+{
+	TMap<FString, FString> Result;
+
+	UClass* Class = LoadClass<AActor>(nullptr, *ClassPath);
+	if (!Class)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("GetClassProperties: class not found: %s"), *ClassPath);
+		return Result;
+	}
+
+	// Iterate EditAnywhere/BlueprintReadWrite properties
+	for (TFieldIterator<FProperty> PropIt(Class, EFieldIteratorFlags::IncludeSuper); PropIt; ++PropIt)
+	{
+		FProperty* Prop = *PropIt;
+
+		// Only include properties editable in editor or BP
+		if (!Prop->HasAnyPropertyFlags(CPF_Edit | CPF_BlueprintVisible))
+		{
+			continue;
+		}
+
+		// Skip inherited engine properties (too noisy)
+		if (Prop->GetOwnerClass() == AActor::StaticClass() ||
+			Prop->GetOwnerClass() == UObject::StaticClass())
+		{
+			continue;
+		}
+
+		FString TypeName;
+		if (CastField<FBoolProperty>(Prop)) TypeName = TEXT("bool");
+		else if (CastField<FIntProperty>(Prop)) TypeName = TEXT("int");
+		else if (CastField<FFloatProperty>(Prop)) TypeName = TEXT("float");
+		else if (CastField<FDoubleProperty>(Prop)) TypeName = TEXT("double");
+		else if (CastField<FStrProperty>(Prop)) TypeName = TEXT("string");
+		else if (CastField<FNameProperty>(Prop)) TypeName = TEXT("name");
+		else if (CastField<FTextProperty>(Prop)) TypeName = TEXT("text");
+		else if (CastField<FEnumProperty>(Prop)) TypeName = TEXT("enum");
+		else if (CastField<FStructProperty>(Prop))
+		{
+			FStructProperty* StructProp = CastField<FStructProperty>(Prop);
+			TypeName = FString::Printf(TEXT("struct:%s"), *StructProp->Struct->GetName());
+		}
+		else TypeName = Prop->GetCPPType();
+
+		Result.Add(Prop->GetName(), TypeName);
+	}
+
+	return Result;
+}
+
+TArray<FString> UUWScriptingSubsystem::FindAssets(const FString& SearchQuery, int32 MaxResults) const
+{
+	TArray<FString> Result;
+
+	if (SearchQuery.IsEmpty())
+	{
+		return Result;
+	}
+
+	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
+	IAssetRegistry& AssetRegistry = AssetRegistryModule.Get();
+
+	// Search StaticMesh assets
+	TArray<FAssetData> Assets;
+	AssetRegistry.GetAssetsByClass(UStaticMesh::StaticClass()->GetClassPathName(), Assets, true);
+
+	for (const FAssetData& Asset : Assets)
+	{
+		FString AssetName = Asset.AssetName.ToString();
+		if (AssetName.Contains(SearchQuery, ESearchCase::IgnoreCase))
+		{
+			Result.Add(Asset.GetSoftObjectPath().ToString());
+			if (Result.Num() >= MaxResults)
+			{
+				break;
+			}
+		}
+	}
+
+	return Result;
 }
 
 // ========== Internal ==========
