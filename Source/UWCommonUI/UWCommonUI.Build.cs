@@ -24,9 +24,11 @@ public class UWCommonUI : ModuleRules
 
 			// UEWorldsCore modules
 			"UEWorldsCore",
-			"UWCharacter",      // Character types, UWCharacter class
+			"UWCharacter",      // Character types, UWCharacter class, GAS attributes
+			"UWCombat",         // Combat attribute sets (shield, combat)
 			"UWInventory",      // Inventory widget
-			"UWProgression"     // Quest widget
+			"UWProgression",    // Quest widget
+			"GameplayAbilities" // GAS attribute change delegates
 		});
 
 	}
