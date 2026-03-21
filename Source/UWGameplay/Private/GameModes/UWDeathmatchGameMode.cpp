@@ -36,19 +36,26 @@ void AUWDeathmatchGameMode::InitGameState()
 	}
 }
 
-void AUWDeathmatchGameMode::OnPlayerKilled(AController* Killer, AController* Victim, bool bHeadshot)
+void AUWDeathmatchGameMode::OnGameEvent(const FUWScoreEventData& Event)
 {
-	// Get player states before super call (which updates stats)
-	AUWPlayerState* KillerPS = Killer ? Cast<AUWPlayerState>(Killer->PlayerState) : nullptr;
-	AUWPlayerState* VictimPS = Victim ? Cast<AUWPlayerState>(Victim->PlayerState) : nullptr;
+	// Extract killer/victim from event data
+	AUWPlayerState* KillerPS = Cast<AUWPlayerState>(Event.Instigator);
+	AUWPlayerState* VictimPS = Cast<AUWPlayerState>(Event.Victim);
+	AController* Killer = KillerPS ? Cast<AController>(KillerPS->GetOwner()) : nullptr;
 
 	int32 VictimStreak = VictimPS ? VictimPS->GetCurrentStreak() : 0;
 
 	// Call parent (updates stats and scores)
-	Super::OnPlayerKilled(Killer, Victim, bHeadshot);
+	Super::OnGameEvent(Event);
+
+	// Only process kill events
+	if (!Event.EventType.MatchesTag(UWTags::Score_Kill))
+	{
+		return;
+	}
 
 	// Track multi-kills
-	if (Killer && Killer != Victim && bEnableMultiKills)
+	if (Killer && KillerPS != VictimPS && bEnableMultiKills)
 	{
 		TrackMultiKill(Killer);
 	}

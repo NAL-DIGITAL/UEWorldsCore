@@ -3,6 +3,7 @@
 #include "Primitives/UWTrigger.h"
 #include "Primitives/UWZone.h"
 #include "Primitives/UWEvent.h"
+#include "Core/UWGameplayMessageSubsystem.h"
 #include "Core/UWSubsystem.h"
 #include "UEWorldsCore.h"
 #include "TimerManager.h"
@@ -298,13 +299,17 @@ void AUWTrigger::Internal_Fire(AActor* InstigatorActor)
 	// Broadcast event
 	if (!OutputEventID.IsNone())
 	{
-		if (UUWSubsystem* Subsystem = UUWSubsystem::Get(this))
+		if (UUWGameplayMessageSubsystem* MsgSys = UUWGameplayMessageSubsystem::Get(this))
 		{
-			FUWEventPayload Payload;
-			Payload.EventID = OutputEventID;
-			Payload.Instigator = InstigatorActor;
-			Payload.Location = GetActorLocation();
-			Subsystem->BroadcastEvent(OutputEventID, Payload);
+			FGameplayTag Channel = FGameplayTag::RequestGameplayTag(OutputEventID, false);
+			if (Channel.IsValid())
+			{
+				FUWGameplayMessage Msg;
+				Msg.Source = this;
+				Msg.Target = InstigatorActor;
+				Msg.Location = GetActorLocation();
+				MsgSys->BroadcastMessage(Channel, Msg);
+			}
 		}
 	}
 

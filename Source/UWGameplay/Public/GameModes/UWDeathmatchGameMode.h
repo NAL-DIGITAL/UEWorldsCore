@@ -72,7 +72,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void InitGameState() override;
-	virtual void OnPlayerKilled(AController* Killer, AController* Victim, bool bHeadshot = false) override;
+	virtual void OnGameEvent(const FUWScoreEventData& Event) override;
 
 	/** Track multi-kills */
 	void TrackMultiKill(AController* Killer);
