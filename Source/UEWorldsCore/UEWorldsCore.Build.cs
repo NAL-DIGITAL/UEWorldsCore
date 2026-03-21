@@ -20,7 +20,8 @@ public class UEWorldsCore : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"LuaMachine"       // Lua scripting via rdeioris/LuaMachine
 		});
 	}
 }
