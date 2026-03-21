@@ -8,20 +8,21 @@ TArray<FActiveGameplayEffectHandle> UUWEffectApplicationOrder::ApplyAllGroups(UA
 	if (!ASC) return AllHandles;
 
 	// Sort groups by weight
-	TArray<const FUWEffectGroup*> SortedGroups;
-	for (const FUWEffectGroup& Group : Groups)
+	TArray<int32> SortedIndices;
+	for (int32 i = 0; i < Groups.Num(); i++)
 	{
-		SortedGroups.Add(&Group);
+		SortedIndices.Add(i);
 	}
-	SortedGroups.Sort([](const FUWEffectGroup* A, const FUWEffectGroup* B)
+	SortedIndices.Sort([this](int32 A, int32 B)
 	{
-		return A->Weight < B->Weight;
+		return Groups[A].Weight < Groups[B].Weight;
 	});
 
 	// Apply in order
-	for (const FUWEffectGroup* Group : SortedGroups)
+	for (int32 Index : SortedIndices)
 	{
-		for (const TSubclassOf<UGameplayEffect>& EffectClass : Group->Effects)
+		const FUWEffectGroup& Group = Groups[Index];
+		for (const TSubclassOf<UGameplayEffect>& EffectClass : Group.Effects)
 		{
 			if (EffectClass)
 			{
