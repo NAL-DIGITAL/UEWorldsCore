@@ -125,3 +125,46 @@ void UUWAbilitySystemComponent::ProcessAbilityInput()
 	InputPressedSpecHandles.Reset();
 	InputReleasedSpecHandles.Reset();
 }
+
+// ========== Ability Queue ==========
+
+void UUWAbilitySystemComponent::QueueAbilityByTag(FGameplayTag AbilityTag)
+{
+	if (!bAbilityQueueEnabled || !AbilityTag.IsValid())
+	{
+		return;
+	}
+
+	QueuedAbilityTag = AbilityTag;
+	QueuedAbilityTimestamp = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+}
+
+void UUWAbilitySystemComponent::ClearAbilityQueue()
+{
+	QueuedAbilityTag = FGameplayTag();
+	QueuedAbilityTimestamp = 0.0f;
+}
+
+void UUWAbilitySystemComponent::NotifyAbilityEnded(FGameplayAbilitySpecHandle Handle, UGameplayAbility* Ability, bool bWasCancelled)
+{
+	Super::NotifyAbilityEnded(Handle, Ability, bWasCancelled);
+
+	// Process queued ability
+	if (bAbilityQueueEnabled && QueuedAbilityTag.IsValid())
+	{
+		float CurrentTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+		float TimeSinceQueued = CurrentTime - QueuedAbilityTimestamp;
+
+		if (TimeSinceQueued <= AbilityQueueWindow)
+		{
+			FGameplayTag TagToActivate = QueuedAbilityTag;
+			ClearAbilityQueue();
+			TryActivateAbilityByTag(TagToActivate);
+		}
+		else
+		{
+			// Queue expired
+			ClearAbilityQueue();
+		}
+	}
+}
