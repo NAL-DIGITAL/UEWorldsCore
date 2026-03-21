@@ -220,9 +220,10 @@ FString UUWLuaContextProvider::CollectAvailableClasses() const
 		{TEXT("UWPatrolPath"), TEXT("AI waypoint path")},
 	};
 
+	Result += TEXT("Use /Script/UWObjects.<ClassName> — auto-resolves to Blueprint with meshes.\n\n");
 	for (const auto& CI : PrimitiveClasses)
 	{
-		Result += FString::Printf(TEXT("  /Script/UWObjects.%s — %s\n"), CI.Path, CI.Props);
+		Result += FString::Printf(TEXT("  uw.spawn(\"/Script/UWObjects.%s\", x, y, z) — %s\n"), CI.Path, CI.Props);
 	}
 
 	Result += TEXT("\nSignal wiring: uw.connect(source_id, target_id)\n");

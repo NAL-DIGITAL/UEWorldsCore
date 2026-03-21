@@ -22,7 +22,56 @@ AActor* UUWScriptingSubsystem::SpawnPrimitive(const FString& ClassPath, FVector 
 	UWorld* World = GetGameInstance()->GetWorld();
 	if (!World) return nullptr;
 
-	UClass* ActorClass = LoadClass<AActor>(nullptr, *ClassPath);
+	UClass* ActorClass = nullptr;
+
+	// Auto-resolve: try Blueprint path first, then C++ path
+	// If user passes "/Script/UWObjects.UWSwitch" or just "UWSwitch",
+	// try "/UEWorldsCore/Blueprints/Objects/BP_UWSwitch.BP_UWSwitch_C" first
+	FString ResolvedPath = ClassPath;
+
+	if (ClassPath.StartsWith(TEXT("/Script/UWObjects.")) || ClassPath.StartsWith(TEXT("/Script/UWAI.")) ||
+		ClassPath.StartsWith(TEXT("/Script/UWEnvironment.")) || ClassPath.StartsWith(TEXT("/Script/UWConnect.")))
+	{
+		// Extract class name: "/Script/UWObjects.UWSwitch" → "UWSwitch"
+		FString ClassName;
+		ClassPath.Split(TEXT("."), nullptr, &ClassName);
+
+		// Try Blueprint path: "/UEWorldsCore/Blueprints/Objects/BP_UWSwitch.BP_UWSwitch_C"
+		FString BPPath = FString::Printf(TEXT("/UEWorldsCore/Blueprints/Objects/BP_%s.BP_%s_C"), *ClassName, *ClassName);
+		ActorClass = LoadClass<AActor>(nullptr, *BPPath);
+
+		if (!ActorClass)
+		{
+			// Also try other Blueprint directories
+			static const FString BPDirs[] = {
+				TEXT("/UEWorldsCore/Blueprints/AI/"),
+				TEXT("/UEWorldsCore/Blueprints/Environment/"),
+				TEXT("/UEWorldsCore/Blueprints/Gameplay/Actors/"),
+				TEXT("/UEWorldsCore/Blueprints/Gameplay/"),
+				TEXT("/UEWorldsCore/Blueprints/Character/"),
+				TEXT("/UEWorldsCore/Blueprints/Combat/"),
+			};
+			for (const FString& Dir : BPDirs)
+			{
+				FString Path = Dir + TEXT("BP_") + ClassName + TEXT(".BP_") + ClassName + TEXT("_C");
+				ActorClass = LoadClass<AActor>(nullptr, *Path);
+				if (ActorClass) break;
+			}
+		}
+
+		if (ActorClass)
+		{
+			UE_LOG(LogUWScripting, Log, TEXT("SpawnPrimitive: auto-resolved '%s' → Blueprint '%s'"),
+				*ClassPath, *ActorClass->GetPathName());
+		}
+	}
+
+	// Fallback: try the exact path as given
+	if (!ActorClass)
+	{
+		ActorClass = LoadClass<AActor>(nullptr, *ClassPath);
+	}
+
 	if (!ActorClass)
 	{
 		UE_LOG(LogUWScripting, Warning, TEXT("SpawnPrimitive: class not found: %s"), *ClassPath);
