@@ -26,36 +26,26 @@ AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 
 	// ========== ALS/ALSXT Default Settings ==========
 	// Without these, ALS/ALSXT crash on null dereference in Tick/BeginPlay/PossessedBy.
-	// BP_UWCharacter can override all of these in the Blueprint defaults.
+	// BP_UWCharacter MUST override these with proper DataAssets created in Editor:
+	//   - Settings → DA_UW_AlsSettings (UAlsCharacterSettings)
+	//   - ALSXTSettings → DA_UW_AlsxtSettings (UAlsxtCharacterSettings)
+	//   - ALSXTAdvancedSettings → DA_UW_AlsxtAdvancedSettings (UAlsxtCharacterAdvancedSettings)
+	//
+	// These NewObject defaults are EMPTY safety nets — character works but has no tuning.
+	// For full ALS locomotion, assign real DataAssets in BP_UWCharacter Blueprint defaults.
 
-	// 1. ALS Core Settings (required by AAlsCharacter)
-	static ConstructorHelpers::FObjectFinder<UAlsCharacterSettings> AlsSettingsFinder(
-		TEXT("/ALS/Data/Character/CS_Als_Default.CS_Als_Default"));
-	if (AlsSettingsFinder.Succeeded())
+	if (!Settings)
 	{
-		Settings = AlsSettingsFinder.Object;
+		Settings = NewObject<UAlsCharacterSettings>(this, TEXT("DefaultAlsSettings"));
 	}
-
-	// 2. ALSXT Character Settings (required by AAlsxtCharacter::Tick)
-	static ConstructorHelpers::FObjectFinder<UAlsxtCharacterSettings> AlsxtSettingsFinder(
-		TEXT("/ALSXT/ALS/Data/Character/CS_ALSXT_Default.CS_ALSXT_Default"));
-	if (AlsxtSettingsFinder.Succeeded())
+	if (!ALSXTSettings)
 	{
-		ALSXTSettings = AlsxtSettingsFinder.Object;
-		// ALSXTSettings extends AlsCharacterSettings — also use as ALS Settings if better
-		if (!Settings)
-		{
-			Settings = ALSXTSettings;
-		}
+		ALSXTSettings = NewObject<UAlsxtCharacterSettings>(this, TEXT("DefaultAlsxtSettings"));
 	}
-	else
+	if (!ALSXTAdvancedSettings)
 	{
-		// Fallback: create empty settings so nothing crashes on null
-		ALSXTSettings = NewObject<UAlsxtCharacterSettings>(this, TEXT("DefaultALSXTSettings"));
+		ALSXTAdvancedSettings = NewObject<UAlsxtCharacterAdvancedSettings>(this, TEXT("DefaultAdvancedSettings"));
 	}
-
-	// 3. ALSXT Advanced Settings (required by AAlsxtCharacterAdvanced::Tick)
-	ALSXTAdvancedSettings = NewObject<UAlsxtCharacterAdvancedSettings>(this, TEXT("DefaultAdvancedSettings"));
 
 	// Default health setup
 	Health.MetricName = FName("Health");

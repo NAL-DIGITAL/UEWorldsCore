@@ -22,6 +22,7 @@ public class UWCombat : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"NetCore",             // FFastArraySerializer (FUWProjectileArray)
 			"Niagara",
 			"UMG",
 			"ALSXT"                // UUWCombatReactionBridge → ALSXTImpactReactionComponent
