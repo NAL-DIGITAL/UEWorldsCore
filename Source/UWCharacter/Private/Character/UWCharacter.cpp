@@ -324,7 +324,22 @@ void AUWCharacter::Input_AbilityInputTagReleased(FGameplayTag InputTag)
 
 void AUWCharacter::BeginPlay()
 {
-	Super::BeginPlay();
+	if (!IsALSReady())
+	{
+		// Skip ALSXT chain entirely — go directly to ACharacter::BeginPlay
+		// to avoid null crashes in ALSXT components that require Settings/Mesh/DataAssets
+		ACharacter::BeginPlay();
+
+		// Also disable tick — ALSXT Tick crashes on null held item/combat settings
+		SetActorTickEnabled(false);
+
+		UE_LOG(LogTemp, Warning, TEXT("AUWCharacter: ALS not ready — running as basic ACharacter (no animations). "
+			"Configure BP_UWCharacter with Mesh + AnimBP + ALS/ALSXT DataAssets for full locomotion."));
+	}
+	else
+	{
+		Super::BeginPlay();
+	}
 
 	// Register with subsystem
 	if (UUWSubsystem* Subsystem = GetSubsystem())
