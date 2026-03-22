@@ -16,19 +16,46 @@
 #include "Settings/AlsxtCollisionSettings.h"
 #include "Bridges/UWAttributeSyncBridge.h"
 #include "Settings/AlsCharacterSettings.h"
+#include "Settings/AlsxtCharacterSettings.h"
+#include "Settings/AlsxtCharacterAdvancedSettings.h"
 
 AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	// ALS defaults — assign Settings DataAsset so ALS doesn't crash on null
-	static ConstructorHelpers::FObjectFinder<UObject> AlsSettingsFinder(
+	// ========== ALS/ALSXT Default Settings ==========
+	// Without these, ALS/ALSXT crash on null dereference in Tick/BeginPlay/PossessedBy.
+	// BP_UWCharacter can override all of these in the Blueprint defaults.
+
+	// 1. ALS Core Settings (required by AAlsCharacter)
+	static ConstructorHelpers::FObjectFinder<UAlsCharacterSettings> AlsSettingsFinder(
 		TEXT("/ALS/Data/Character/CS_Als_Default.CS_Als_Default"));
 	if (AlsSettingsFinder.Succeeded())
 	{
-		Settings = Cast<UAlsCharacterSettings>(AlsSettingsFinder.Object);
+		Settings = AlsSettingsFinder.Object;
 	}
+
+	// 2. ALSXT Character Settings (required by AAlsxtCharacter::Tick)
+	static ConstructorHelpers::FObjectFinder<UAlsxtCharacterSettings> AlsxtSettingsFinder(
+		TEXT("/ALSXT/ALS/Data/Character/CS_ALSXT_Default.CS_ALSXT_Default"));
+	if (AlsxtSettingsFinder.Succeeded())
+	{
+		ALSXTSettings = AlsxtSettingsFinder.Object;
+		// ALSXTSettings extends AlsCharacterSettings — also use as ALS Settings if better
+		if (!Settings)
+		{
+			Settings = ALSXTSettings;
+		}
+	}
+	else
+	{
+		// Fallback: create empty settings so nothing crashes on null
+		ALSXTSettings = NewObject<UAlsxtCharacterSettings>(this, TEXT("DefaultALSXTSettings"));
+	}
+
+	// 3. ALSXT Advanced Settings (required by AAlsxtCharacterAdvanced::Tick)
+	ALSXTAdvancedSettings = NewObject<UAlsxtCharacterAdvancedSettings>(this, TEXT("DefaultAdvancedSettings"));
 
 	// Default health setup
 	Health.MetricName = FName("Health");
