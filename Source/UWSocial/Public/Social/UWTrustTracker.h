@@ -95,6 +95,32 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Social|Trust")
 	void ResetTrust();
 
+	// ========== Trust Rank (Integer 0-10) ==========
+
+	/** Get the trust rank (0-10) for this player. Derived from trust score (0-100). */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Trust")
+	int32 GetTrustRank() const;
+
+	/** Check if this player meets a minimum trust rank requirement */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Trust")
+	bool MeetsTrustRequirement(int32 RequiredRank) const;
+
+	/** Set trust rank directly (server only). Overrides the computed rank via ManualModifier. */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Trust")
+	void SetTrustRank(int32 NewRank);
+
+	/** Increase trust rank for positive behavior. Adjusts the underlying score by +10 per rank point. */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Trust")
+	void IncreaseTrust(int32 Amount = 1);
+
+	/** Decrease trust rank for griefing/reports. Adjusts the underlying score by -10 per rank point. */
+	UFUNCTION(BlueprintCallable, Category = "UW Social|Trust")
+	void DecreaseTrust(int32 Amount = 1);
+
+	/** Convert a trust score (0-100) to an integer rank (0-10). */
+	UFUNCTION(BlueprintPure, Category = "UW Social|Trust")
+	static int32 ScoreToRank(float Score);
+
 	// ========== Configuration ==========
 
 	/** Weight for each trust factor in computing the overall score */

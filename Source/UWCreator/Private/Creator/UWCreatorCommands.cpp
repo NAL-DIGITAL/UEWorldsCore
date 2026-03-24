@@ -12,7 +12,7 @@ static AActor* FindActorByLabel(UWorld* World, const FString& Label)
 	}
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
-		if (It->GetActorLabel() == Label)
+		if (It->GetActorNameOrLabel() == Label)
 		{
 			return *It;
 		}
@@ -51,7 +51,9 @@ static AActor* SpawnActorFromRecord(UWorld* World, const FUWActorRecord& Record)
 		Primitive->PrimitiveTags = Record.Tags;
 	}
 
+#if WITH_EDITOR
 	NewActor->SetActorLabel(Record.ActorID);
+#endif
 	NewActor->FinishSpawning(SpawnTransform);
 
 	return NewActor;
@@ -64,7 +66,7 @@ static void SnapshotActorToRecord(AActor* Actor, FUWActorRecord& OutRecord)
 		return;
 	}
 
-	OutRecord.ActorID = Actor->GetActorLabel();
+	OutRecord.ActorID = Actor->GetActorNameOrLabel();
 	OutRecord.ClassPath = Actor->GetClass()->GetPathName();
 	OutRecord.Location = Actor->GetActorLocation();
 	OutRecord.Rotation = Actor->GetActorRotation();

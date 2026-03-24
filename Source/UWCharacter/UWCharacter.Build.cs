@@ -18,10 +18,13 @@ public class UWCharacter : ModuleRules
 			"GameplayTags",
 			"GameplayTasks",
 			"UEWorldsCore",
+			"UWObjects",           // AUWWater referenced in UWCharacter.h (swimming system)
 			"ALS",
 			"ALSXT",               // AAlsxtCharacterAdvanced base class
 			"SignificanceManager"
 		});
+
+		CircularlyReferencedDependentModules.Add("UWObjects");
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
@@ -37,7 +40,8 @@ public class UWCharacter : ModuleRules
 			"VRExpansionPlugin",   // VR hand provider (private — doesn't leak to dependents)
 			"HeadMountedDisplay",  // HMD queries for VR detection
 			"IKRig",               // UIKRetargeter (VRMRetargeter property)
-			"NetCore"              // PushModel (MarkPropertyDirty)
+			"NetCore",             // PushModel (MarkPropertyDirty)
+			"CableComponent"       // UCableComponent for grapple hook visual cable
 		});
 	}
 }

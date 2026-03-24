@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "UObject/UnrealType.h"
+#include "Subsystems/WorldSubsystem.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 
@@ -456,19 +457,114 @@ FString UUWScriptingSubsystem::GetActorClass(const FString& ActorID) const
 
 bool UUWScriptingSubsystem::Undo()
 {
-	// UWCommandHistory lives in UWCreator module. Direct cross-module call avoided to keep
-	// UEWorldsCore dependency-free. When UWCreator integration is wired, replace this with:
-	//   UUWCreatorSubsystem* Creator = GetGameInstance()->GetWorld()->GetSubsystem<UUWCreatorSubsystem>();
-	//   return Creator ? Creator->Undo() : false;
-	UE_LOG(LogUWScripting, Log, TEXT("Undo: requires UWCreator module integration (not yet wired)"));
-	return false;
+	// UWCreatorSubsystem is a UWorldSubsystem in the UWCreator module.
+	// We avoid a compile-time dependency by looking up the class and calling Undo() via
+	// UE reflection (FindFunctionByName + ProcessEvent). This keeps UEWorldsCore free of
+	// circular dependencies on UWCreator.
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("Undo: No world available"));
+		return false;
+	}
+
+	// Find the UWCreatorSubsystem class at runtime
+	static UClass* CreatorSubsystemClass = FindObject<UClass>(nullptr, TEXT("/Script/UWCreator.UWCreatorSubsystem"));
+	if (!CreatorSubsystemClass)
+	{
+		// Try loading the class if not yet found (module may not be loaded yet)
+		CreatorSubsystemClass = LoadClass<UWorldSubsystem>(nullptr, TEXT("/Script/UWCreator.UWCreatorSubsystem"));
+	}
+
+	if (!CreatorSubsystemClass)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("Undo: UWCreatorSubsystem class not found — UWCreator module may not be loaded"));
+		return false;
+	}
+
+	UWorldSubsystem* CreatorSubsystem = World->GetSubsystemBase(CreatorSubsystemClass);
+	if (!CreatorSubsystem)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("Undo: UWCreatorSubsystem instance not found in world"));
+		return false;
+	}
+
+	// Call Undo() via UE reflection.
+	// UFunction with bool return: ProcessEvent expects a params buffer where the return
+	// property is written by the callee.
+	UFunction* UndoFunc = CreatorSubsystemClass->FindFunctionByName(TEXT("Undo"));
+	if (!UndoFunc)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("Undo: Undo function not found on UWCreatorSubsystem"));
+		return false;
+	}
+
+	// Allocate a buffer for the function params (includes return value)
+	uint8 ParamsBuffer[256];
+	FMemory::Memzero(ParamsBuffer, sizeof(ParamsBuffer));
+	CreatorSubsystem->ProcessEvent(UndoFunc, ParamsBuffer);
+
+	// Extract the return value — for a simple bool UFUNCTION, it's the only property
+	bool bResult = false;
+	FProperty* ReturnProp = UndoFunc->GetReturnProperty();
+	if (ReturnProp)
+	{
+		ReturnProp->CopyCompleteValue(&bResult, ReturnProp->ContainerPtrToValuePtr<void>(ParamsBuffer));
+	}
+
+	UE_LOG(LogUWScripting, Log, TEXT("Undo: %s"), bResult ? TEXT("Success") : TEXT("Nothing to undo"));
+	return bResult;
 }
 
 bool UUWScriptingSubsystem::Redo()
 {
-	// Same as Undo — requires UWCreator module integration.
-	UE_LOG(LogUWScripting, Log, TEXT("Redo: requires UWCreator module integration (not yet wired)"));
-	return false;
+	// Same reflection-based approach as Undo() to avoid circular dependency.
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("Redo: No world available"));
+		return false;
+	}
+
+	static UClass* CreatorSubsystemClass = FindObject<UClass>(nullptr, TEXT("/Script/UWCreator.UWCreatorSubsystem"));
+	if (!CreatorSubsystemClass)
+	{
+		CreatorSubsystemClass = LoadClass<UWorldSubsystem>(nullptr, TEXT("/Script/UWCreator.UWCreatorSubsystem"));
+	}
+
+	if (!CreatorSubsystemClass)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("Redo: UWCreatorSubsystem class not found — UWCreator module may not be loaded"));
+		return false;
+	}
+
+	UWorldSubsystem* CreatorSubsystem = World->GetSubsystemBase(CreatorSubsystemClass);
+	if (!CreatorSubsystem)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("Redo: UWCreatorSubsystem instance not found in world"));
+		return false;
+	}
+
+	UFunction* RedoFunc = CreatorSubsystemClass->FindFunctionByName(TEXT("Redo"));
+	if (!RedoFunc)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("Redo: Redo function not found on UWCreatorSubsystem"));
+		return false;
+	}
+
+	uint8 ParamsBuffer[256];
+	FMemory::Memzero(ParamsBuffer, sizeof(ParamsBuffer));
+	CreatorSubsystem->ProcessEvent(RedoFunc, ParamsBuffer);
+
+	bool bResult = false;
+	FProperty* ReturnProp = RedoFunc->GetReturnProperty();
+	if (ReturnProp)
+	{
+		ReturnProp->CopyCompleteValue(&bResult, ReturnProp->ContainerPtrToValuePtr<void>(ParamsBuffer));
+	}
+
+	UE_LOG(LogUWScripting, Log, TEXT("Redo: %s"), bResult ? TEXT("Success") : TEXT("Nothing to redo"));
+	return bResult;
 }
 
 // ========== Scene Context (NEW) ==========

@@ -23,8 +23,11 @@ public class UWGameplay : ModuleRules
 			"SignificanceManager"
 		});
 
+		CircularlyReferencedDependentModules.Add("UWCreator");
+
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"UWCreator",         // Housing subsystem uses UWWorldSerializer
 			"UWCombat",
 			"UWObjects",         // Game modes reference primitives (UWCheckpoint)
 			"UWSocial",          // Event subsystem references moderation
@@ -42,7 +45,8 @@ public class UWGameplay : ModuleRules
 			"PakFile",
 			"HTTP",
 			"AssetRegistry",
-			"ModularGameplayExperiences"
+			"ModularGameplayExperiences",
+			"Niagara"                    // FUWFeedbackEffect references UNiagaraSystem
 		});
 
 		if (Target.bBuildEditor)

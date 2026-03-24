@@ -1,7 +1,10 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Economy/UWEconomySubsystem.h"
+#include "Economy/UWLocalEconomyProvider.h"
+#include "Economy/UWEconomyProvider.h"
 #include "Avatar/UWAvatarSubsystem.h"
+#include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "Save/UWSaveGame.h"
 #include "Progression/UWLevelingComponent.h"
@@ -15,6 +18,46 @@ void UUWEconomySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	InitializeDailyRewards();
 	InitializeSubscriptions();
 	LoadData();
+
+	// Create default local provider
+	DefaultLocalProvider = NewObject<UUWLocalEconomyProvider>(this);
+	EconomyProvider.SetInterface(Cast<IUWEconomyProvider>(DefaultLocalProvider));
+	EconomyProvider.SetObject(DefaultLocalProvider);
+	EconomyMode = EUWEconomyMode::Local;
+
+	// Sync existing currency definitions into the local provider
+	for (const auto& Pair : Currencies)
+	{
+		FGameplayTag Tag = FGameplayTag::RequestGameplayTag(Pair.Key, false);
+		if (Tag.IsValid())
+		{
+			DefaultLocalProvider->RegisterCurrency(Tag, static_cast<int32>(Pair.Value.MaxAmount));
+		}
+	}
+
+	// Sync existing balances into the local provider
+	FString LocalPID = GetLocalPlayerID();
+	for (const FUWCurrencyBalance& Balance : CurrencyBalances)
+	{
+		FGameplayTag Tag = FGameplayTag::RequestGameplayTag(Balance.CurrencyID, false);
+		if (Tag.IsValid())
+		{
+			DefaultLocalProvider->SetBalance(LocalPID, Tag, static_cast<int32>(Balance.Amount));
+		}
+	}
+
+	// Sync shop items into the local provider
+	for (const FUWShopItem& Item : ShopItems)
+	{
+		if (Item.Prices.Num() > 0)
+		{
+			FGameplayTag Tag = FGameplayTag::RequestGameplayTag(Item.Prices[0].CurrencyID, false);
+			if (Tag.IsValid())
+			{
+				DefaultLocalProvider->RegisterShopItem(Item.ItemID, Tag, static_cast<int32>(Item.Prices[0].Amount));
+			}
+		}
+	}
 }
 
 void UUWEconomySubsystem::Deinitialize()
@@ -25,6 +68,17 @@ void UUWEconomySubsystem::Deinitialize()
 
 int64 UUWEconomySubsystem::GetCurrencyBalance(FName CurrencyID) const
 {
+	// Try provider first
+	if (EconomyProvider.GetObject())
+	{
+		FGameplayTag Tag = FGameplayTag::RequestGameplayTag(CurrencyID, false);
+		if (Tag.IsValid())
+		{
+			return static_cast<int64>(IUWEconomyProvider::Execute_GetBalance(EconomyProvider.GetObject(), GetLocalPlayerID(), Tag));
+		}
+	}
+
+	// Fallback to direct storage
 	if (const FUWCurrencyBalance* Balance = FindBalance(CurrencyID))
 	{
 		return Balance->Amount;
@@ -56,14 +110,53 @@ bool UUWEconomySubsystem::AddCurrency(FName CurrencyID, int64 Amount, EUWTransac
 		return false;
 	}
 
-	// Get currency definition
+	// Delegate to provider if available
+	if (EconomyProvider.GetObject())
+	{
+		FGameplayTag Tag = FGameplayTag::RequestGameplayTag(CurrencyID, false);
+		if (Tag.IsValid())
+		{
+			bool bSuccess = IUWEconomyProvider::Execute_AddCurrency(
+				EconomyProvider.GetObject(), GetLocalPlayerID(), Tag, static_cast<int32>(Amount));
+			if (bSuccess)
+			{
+				// Keep local bookkeeping in sync
+				FUWCurrencyBalance* Balance = FindBalance(CurrencyID);
+				if (!Balance)
+				{
+					FUWCurrencyBalance NewBalance;
+					NewBalance.CurrencyID = CurrencyID;
+					CurrencyBalances.Add(NewBalance);
+					Balance = &CurrencyBalances.Last();
+				}
+
+				int64 NewAmount = IUWEconomyProvider::Execute_GetBalance(
+					EconomyProvider.GetObject(), GetLocalPlayerID(), Tag);
+				int64 ActualGain = NewAmount - Balance->Amount;
+				Balance->Amount = NewAmount;
+				Balance->LifetimeEarned += FMath::Max<int64>(0, ActualGain);
+
+				TArray<FUWCurrencyBalance> Changes;
+				FUWCurrencyBalance Change;
+				Change.CurrencyID = CurrencyID;
+				Change.Amount = ActualGain;
+				Changes.Add(Change);
+				RecordTransaction(Reason, TEXT(""), Changes);
+
+				OnCurrencyChanged.Broadcast(CurrencyID, NewAmount);
+				SaveData();
+			}
+			return bSuccess;
+		}
+	}
+
+	// Fallback: direct implementation
 	FUWCurrency CurrencyDef;
 	if (!GetCurrencyDefinition(CurrencyID, CurrencyDef))
 	{
 		return false;
 	}
 
-	// Find or create balance
 	FUWCurrencyBalance* Balance = FindBalance(CurrencyID);
 	if (!Balance)
 	{
@@ -73,7 +166,6 @@ bool UUWEconomySubsystem::AddCurrency(FName CurrencyID, int64 Amount, EUWTransac
 		Balance = &CurrencyBalances.Last();
 	}
 
-	// Check max amount
 	int64 NewAmount = Balance->Amount + Amount;
 	if (CurrencyDef.MaxAmount > 0 && NewAmount > CurrencyDef.MaxAmount)
 	{
@@ -84,7 +176,6 @@ bool UUWEconomySubsystem::AddCurrency(FName CurrencyID, int64 Amount, EUWTransac
 	Balance->Amount = NewAmount;
 	Balance->LifetimeEarned += ActualGain;
 
-	// Record transaction
 	TArray<FUWCurrencyBalance> Changes;
 	FUWCurrencyBalance Change;
 	Change.CurrencyID = CurrencyID;
@@ -105,6 +196,41 @@ bool UUWEconomySubsystem::RemoveCurrency(FName CurrencyID, int64 Amount, EUWTran
 		return false;
 	}
 
+	// Delegate to provider if available
+	if (EconomyProvider.GetObject())
+	{
+		FGameplayTag Tag = FGameplayTag::RequestGameplayTag(CurrencyID, false);
+		if (Tag.IsValid())
+		{
+			bool bSuccess = IUWEconomyProvider::Execute_RemoveCurrency(
+				EconomyProvider.GetObject(), GetLocalPlayerID(), Tag, static_cast<int32>(Amount));
+			if (bSuccess)
+			{
+				// Keep local bookkeeping in sync
+				FUWCurrencyBalance* Balance = FindBalance(CurrencyID);
+				if (Balance)
+				{
+					int64 NewAmount = IUWEconomyProvider::Execute_GetBalance(
+						EconomyProvider.GetObject(), GetLocalPlayerID(), Tag);
+					Balance->Amount = NewAmount;
+					Balance->LifetimeSpent += Amount;
+
+					TArray<FUWCurrencyBalance> Changes;
+					FUWCurrencyBalance Change;
+					Change.CurrencyID = CurrencyID;
+					Change.Amount = -Amount;
+					Changes.Add(Change);
+					RecordTransaction(Reason, TEXT(""), Changes);
+
+					OnCurrencyChanged.Broadcast(CurrencyID, NewAmount);
+					SaveData();
+				}
+			}
+			return bSuccess;
+		}
+	}
+
+	// Fallback: direct implementation
 	FUWCurrencyBalance* Balance = FindBalance(CurrencyID);
 	if (!Balance || Balance->Amount < Amount)
 	{
@@ -114,7 +240,6 @@ bool UUWEconomySubsystem::RemoveCurrency(FName CurrencyID, int64 Amount, EUWTran
 	Balance->Amount -= Amount;
 	Balance->LifetimeSpent += Amount;
 
-	// Record transaction
 	TArray<FUWCurrencyBalance> Changes;
 	FUWCurrencyBalance Change;
 	Change.CurrencyID = CurrencyID;
@@ -1006,4 +1131,121 @@ void UUWEconomySubsystem::SaveData()
 	Data.SubscriptionExpires = SubscriptionExpires;
 
 	UGameplayStatics::SaveGameToSlot(SaveGame, SlotName, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Provider management
+// ---------------------------------------------------------------------------
+
+void UUWEconomySubsystem::SetEconomyProvider(TScriptInterface<IUWEconomyProvider> InProvider)
+{
+	EconomyProvider = InProvider;
+
+	if (!InProvider.GetObject())
+	{
+		// Revert to built-in local fallback
+		if (DefaultLocalProvider)
+		{
+			EconomyProvider.SetInterface(Cast<IUWEconomyProvider>(DefaultLocalProvider));
+			EconomyProvider.SetObject(DefaultLocalProvider);
+		}
+		EconomyMode = EUWEconomyMode::Local;
+	}
+	else if (InProvider.GetObject() == DefaultLocalProvider)
+	{
+		EconomyMode = EUWEconomyMode::Local;
+	}
+	else
+	{
+		// Determine mode from object type
+		// If it's neither local nor explicitly networked, treat as custom
+		EconomyMode = EUWEconomyMode::Custom;
+	}
+}
+
+void UUWEconomySubsystem::SetEconomyMode(EUWEconomyMode NewMode)
+{
+	EconomyMode = NewMode;
+
+	switch (NewMode)
+	{
+	case EUWEconomyMode::Local:
+		{
+			if (!DefaultLocalProvider)
+			{
+				DefaultLocalProvider = NewObject<UUWLocalEconomyProvider>(this);
+			}
+			EconomyProvider.SetInterface(Cast<IUWEconomyProvider>(DefaultLocalProvider));
+			EconomyProvider.SetObject(DefaultLocalProvider);
+
+			// Sync current subsystem state into local provider
+			FString LocalPID = GetLocalPlayerID();
+			for (const FUWCurrencyBalance& Balance : CurrencyBalances)
+			{
+				FGameplayTag Tag = FGameplayTag::RequestGameplayTag(Balance.CurrencyID, false);
+				if (Tag.IsValid())
+				{
+					DefaultLocalProvider->SetBalance(LocalPID, Tag, static_cast<int32>(Balance.Amount));
+				}
+			}
+		}
+		break;
+
+	case EUWEconomyMode::Networked:
+		// Networked provider must be set externally via SetEconomyProvider
+		// because it requires an actor component that the subsystem cannot own.
+		// Log guidance if no provider is currently set or it's the local one.
+		if (!EconomyProvider.GetObject() || EconomyProvider.GetObject() == DefaultLocalProvider)
+		{
+			UE_LOG(LogTemp, Warning,
+				TEXT("UWEconomySubsystem::SetEconomyMode(Networked) — "
+					 "call SetEconomyProvider() with a UWNetworkedEconomyProvider to complete setup. "
+					 "Falling back to local provider until then."));
+		}
+		break;
+
+	case EUWEconomyMode::Custom:
+		// Custom provider must be supplied via SetEconomyProvider.
+		if (!EconomyProvider.GetObject() || EconomyProvider.GetObject() == DefaultLocalProvider)
+		{
+			UE_LOG(LogTemp, Warning,
+				TEXT("UWEconomySubsystem::SetEconomyMode(Custom) — "
+					 "call SetEconomyProvider() with your provider to complete setup. "
+					 "Falling back to local provider until then."));
+		}
+		break;
+	}
+}
+
+FString UUWEconomySubsystem::GetLocalPlayerID() const
+{
+	UGameInstance* GI = GetGameInstance();
+	if (!GI)
+	{
+		return TEXT("LocalPlayer_0");
+	}
+
+	UWorld* World = GI->GetWorld();
+	if (!World)
+	{
+		return TEXT("LocalPlayer_0");
+	}
+
+	APlayerController* PC = World->GetFirstPlayerController();
+	if (!PC)
+	{
+		return TEXT("LocalPlayer_0");
+	}
+
+	// Try net ID first for multiplayer
+	if (PC->PlayerState)
+	{
+		FUniqueNetIdRepl NetId = PC->PlayerState->GetUniqueId();
+		if (NetId.IsValid())
+		{
+			return NetId->ToString();
+		}
+	}
+
+	return TEXT("LocalPlayer_0");
 }

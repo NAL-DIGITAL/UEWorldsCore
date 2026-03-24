@@ -22,7 +22,9 @@ public class UWProgression : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Json",
-			"JsonUtilities"
+			"JsonUtilities",
+			"CoreOnline",               // FUniqueNetIdWrapper::ToString
+			"OnlineSubsystem"
 		});
 	}
 }

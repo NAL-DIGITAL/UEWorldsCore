@@ -95,7 +95,7 @@ TArray<UUWItem*> UUWCraftingComponent::GetCraftableItems() const
 		return Craftable;
 	}
 
-	// If KnownRecipes is set, only check those; otherwise check all items in inventory
+	// If KnownRecipes is set, only check those; otherwise scan inventory for craftable items
 	if (KnownRecipes.Num() > 0)
 	{
 		for (const TObjectPtr<UUWItem>& Recipe : KnownRecipes)
@@ -108,7 +108,9 @@ TArray<UUWItem*> UUWCraftingComponent::GetCraftableItems() const
 	}
 	else
 	{
-		// Check items already in inventory that are craftable
+		// Scan inventory for items that are themselves craftable and have ingredients available.
+		// This means: for each unique item type in inventory that has bCraftable=true,
+		// check if its CraftingRecipe ingredients are all present.
 		const TArray<FUWInventorySlot>& Slots = InventoryComp->GetSlots();
 		TSet<UUWItem*> Checked;
 
@@ -120,8 +122,10 @@ TArray<UUWItem*> UUWCraftingComponent::GetCraftableItems() const
 				if (!Checked.Contains(Item))
 				{
 					Checked.Add(Item);
-					// Check if this item's recipe ingredients are available
-					// (this checks items that could be crafted FROM what we have)
+					if (Item->bCraftable && CanCraft(Item))
+					{
+						Craftable.Add(Item);
+					}
 				}
 			}
 		}
@@ -134,6 +138,13 @@ EUWCraftResult UUWCraftingComponent::CraftItem(UUWItem* TargetItem, int32 Count)
 {
 	if (!TargetItem)
 	{
+		return EUWCraftResult::Failed;
+	}
+
+	// Authority check: crafting mutates inventory which is server-replicated
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		UE_LOG(LogUWInventory, Warning, TEXT("CraftItem called on client — ignored"));
 		return EUWCraftResult::Failed;
 	}
 

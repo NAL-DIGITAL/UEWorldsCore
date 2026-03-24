@@ -609,10 +609,63 @@ void UUWAvatarSubsystem::InitializeColorPresets()
 
 void UUWAvatarSubsystem::LoadSavedData()
 {
-	// TODO: Load from save game
+	static const FString AvatarSlotName = TEXT("UWAvatar_0");
+	static const int32 UserIndex = 0;
+
+	if (!UGameplayStatics::DoesSaveGameExist(AvatarSlotName, UserIndex))
+	{
+		return;
+	}
+
+	USaveGame* LoadedSave = UGameplayStatics::LoadGameFromSlot(AvatarSlotName, UserIndex);
+	UUWAvatarSaveGame* AvatarSave = Cast<UUWAvatarSaveGame>(LoadedSave);
+	if (!AvatarSave)
+	{
+		return;
+	}
+
+	// Restore owned items
+	OwnedItems = AvatarSave->OwnedItems;
+
+	// Restore saved avatar configurations
+	SavedAvatars = AvatarSave->SavedAvatars;
+
+	// Restore current avatar (if one was set)
+	if (!AvatarSave->CurrentAvatarID.IsEmpty())
+	{
+		for (const FUWAvatarConfiguration& Avatar : SavedAvatars)
+		{
+			if (Avatar.AvatarID == AvatarSave->CurrentAvatarID)
+			{
+				CurrentAvatar = Avatar;
+				break;
+			}
+		}
+	}
+
+	// Restore outfits
+	SavedOutfits = AvatarSave->SavedOutfits;
+
+	UE_LOG(LogTemp, Log, TEXT("UWAvatarSubsystem: Loaded %d owned items, %d avatars, %d outfits"),
+		OwnedItems.Num(), SavedAvatars.Num(), SavedOutfits.Num());
 }
 
 void UUWAvatarSubsystem::SaveData()
 {
-	// TODO: Save to save game
+	static const FString AvatarSlotName = TEXT("UWAvatar_0");
+	static const int32 UserIndex = 0;
+
+	UUWAvatarSaveGame* AvatarSave = Cast<UUWAvatarSaveGame>(
+		UGameplayStatics::CreateSaveGameObject(UUWAvatarSaveGame::StaticClass()));
+	if (!AvatarSave)
+	{
+		return;
+	}
+
+	AvatarSave->OwnedItems = OwnedItems;
+	AvatarSave->SavedAvatars = SavedAvatars;
+	AvatarSave->CurrentAvatarID = CurrentAvatar.AvatarID;
+	AvatarSave->SavedOutfits = SavedOutfits;
+
+	UGameplayStatics::SaveGameToSlot(AvatarSave, AvatarSlotName, UserIndex);
 }

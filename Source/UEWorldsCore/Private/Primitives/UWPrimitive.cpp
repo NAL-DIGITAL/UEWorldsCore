@@ -7,6 +7,9 @@
 #include "Conditions/UWCondition.h"
 #include "UEWorldsCore.h"
 
+// Static trust-check delegate — bound by UWSocial module, consumed here
+FUWTrustCheckDelegate AUWPrimitive::OnTrustCheck;
+
 // Game-thread-only signal cycle detection (not thread_local — UE game thread only)
 static TSet<const AUWPrimitive*> GSignalVisitedSet;
 static int32 GSignalDepth = 0;
@@ -212,4 +215,36 @@ UUWSubsystem* AUWPrimitive::GetSubsystem()
 		CachedSubsystem = UUWSubsystem::Get(this);
 	}
 	return CachedSubsystem;
+}
+
+bool AUWPrimitive::CanPlayerSpawnPrimitive(const UWorld* World, const FUniqueNetIdRepl& PlayerID, TSubclassOf<AUWPrimitive> PrimitiveClass)
+{
+	if (!World || !PrimitiveClass)
+	{
+		return false;
+	}
+
+	// No restriction in single player
+	if (World->GetNetMode() == NM_Standalone)
+	{
+		return true;
+	}
+
+	// Get default object to read MinTrustRank
+	const AUWPrimitive* CDO = PrimitiveClass->GetDefaultObject<AUWPrimitive>();
+	if (!CDO || CDO->MinTrustRank <= 0)
+	{
+		return true;
+	}
+
+	// Use the cross-module trust delegate if bound (by UWSocial)
+	if (OnTrustCheck.IsBound())
+	{
+		return OnTrustCheck.Execute(PlayerID, CDO->MinTrustRank);
+	}
+
+	// If no trust system is bound, log a warning and allow by default
+	UE_LOG(LogUEWorldsCore, Warning, TEXT("Trust check requested for %s (MinTrustRank=%d) but no trust delegate is bound. Allowing by default."),
+		*PrimitiveClass->GetName(), CDO->MinTrustRank);
+	return true;
 }

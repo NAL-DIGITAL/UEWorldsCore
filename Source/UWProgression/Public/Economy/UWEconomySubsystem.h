@@ -5,7 +5,10 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "UWEconomyTypes.h"
+#include "Economy/UWEconomyProvider.h"
 #include "UWEconomySubsystem.generated.h"
+
+class UUWLocalEconomyProvider;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCurrencyChanged, FName, CurrencyID, int64, NewAmount);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPurchaseCompleted, const FUWTransaction&, Transaction);
@@ -190,6 +193,28 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Economy|Subscription")
 	bool HasSubscriptionBenefit(FGameplayTag Benefit) const;
 
+	// --- Provider ---
+
+	/**
+	 * Set a custom economy provider. The subsystem will delegate AddCurrency,
+	 * RemoveCurrency, and related operations to the provider when one is set.
+	 * Pass nullptr to revert to the built-in local fallback.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW Economy|Provider")
+	void SetEconomyProvider(TScriptInterface<IUWEconomyProvider> InProvider);
+
+	/** Get the active economy provider (may be nullptr if using fallback). */
+	UFUNCTION(BlueprintCallable, Category = "UW Economy|Provider")
+	TScriptInterface<IUWEconomyProvider> GetEconomyProvider() const { return EconomyProvider; }
+
+	/** Get current economy mode. */
+	UFUNCTION(BlueprintCallable, Category = "UW Economy|Provider")
+	EUWEconomyMode GetEconomyMode() const { return EconomyMode; }
+
+	/** Switch economy mode. Creates the appropriate default provider automatically. */
+	UFUNCTION(BlueprintCallable, Category = "UW Economy|Provider")
+	void SetEconomyMode(EUWEconomyMode NewMode);
+
 	// --- Events ---
 
 	UPROPERTY(BlueprintAssignable, Category = "Economy|Events")
@@ -214,6 +239,21 @@ public:
 	FOnShopRefreshed OnShopRefreshed;
 
 protected:
+	// --- Provider state ---
+
+	UPROPERTY()
+	TScriptInterface<IUWEconomyProvider> EconomyProvider;
+
+	UPROPERTY()
+	EUWEconomyMode EconomyMode = EUWEconomyMode::Local;
+
+	/** The default local provider created by the subsystem. Kept alive as a root reference. */
+	UPROPERTY()
+	TObjectPtr<UUWLocalEconomyProvider> DefaultLocalProvider;
+
+	/** Helper: get the local player ID string used when delegating to a provider. */
+	FString GetLocalPlayerID() const;
+
 	// Currency definitions
 	UPROPERTY()
 	TMap<FName, FUWCurrency> Currencies;

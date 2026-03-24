@@ -182,6 +182,7 @@ void UUWSchemaGenerator::ExtractPropertyMeta(FProperty* Prop, TSharedPtr<FJsonOb
 	}
 
 	// Numeric constraints from metadata
+#if WITH_EDITORONLY_DATA
 	const FString* ClampMin = Prop->FindMetaData(TEXT("ClampMin"));
 	if (ClampMin && !ClampMin->IsEmpty())
 	{
@@ -205,6 +206,7 @@ void UUWSchemaGenerator::ExtractPropertyMeta(FProperty* Prop, TSharedPtr<FJsonOb
 	{
 		Schema->SetNumberField(TEXT("uiMaximum"), FCString::Atod(**UIMax));
 	}
+#endif // WITH_EDITORONLY_DATA
 
 	// Enum values
 	if (const FEnumProperty* EnumProp = CastField<FEnumProperty>(Prop))
@@ -215,7 +217,9 @@ void UUWSchemaGenerator::ExtractPropertyMeta(FProperty* Prop, TSharedPtr<FJsonOb
 			TArray<TSharedPtr<FJsonValue>> EnumValues;
 			for (int32 i = 0; i < Enum->NumEnums() - 1; ++i) // -1 to skip _MAX
 			{
+#if WITH_EDITORONLY_DATA
 				if (!Enum->HasMetaData(TEXT("Hidden"), i))
+#endif
 				{
 					EnumValues.Add(MakeShareable(new FJsonValueString(Enum->GetNameStringByIndex(i))));
 				}
@@ -230,7 +234,9 @@ void UUWSchemaGenerator::ExtractPropertyMeta(FProperty* Prop, TSharedPtr<FJsonOb
 			TArray<TSharedPtr<FJsonValue>> EnumValues;
 			for (int32 i = 0; i < ByteProp->Enum->NumEnums() - 1; ++i)
 			{
+#if WITH_EDITORONLY_DATA
 				if (!ByteProp->Enum->HasMetaData(TEXT("Hidden"), i))
+#endif
 				{
 					EnumValues.Add(MakeShareable(new FJsonValueString(ByteProp->Enum->GetNameStringByIndex(i))));
 				}
@@ -290,6 +296,7 @@ void UUWSchemaGenerator::ExtractPropertyMeta(FProperty* Prop, TSharedPtr<FJsonOb
 	}
 
 	// EditCondition metadata
+#if WITH_EDITORONLY_DATA
 	const FString* EditCondition = Prop->FindMetaData(TEXT("EditCondition"));
 	if (EditCondition && !EditCondition->IsEmpty())
 	{
@@ -302,6 +309,7 @@ void UUWSchemaGenerator::ExtractPropertyMeta(FProperty* Prop, TSharedPtr<FJsonOb
 	{
 		Schema->SetStringField(TEXT("units"), *Units);
 	}
+#endif // WITH_EDITORONLY_DATA
 }
 
 // ---------------------------------------------------------------------------
@@ -321,6 +329,7 @@ TSharedPtr<FJsonObject> UUWSchemaGenerator::BuildPropertySchema(FProperty* Prop)
 	Schema->SetStringField(TEXT("type"), GetPropertyTypeName(Prop));
 
 	// Category metadata
+#if WITH_EDITORONLY_DATA
 	const FString* Category = Prop->FindMetaData(TEXT("Category"));
 	if (Category && !Category->IsEmpty())
 	{
@@ -333,6 +342,7 @@ TSharedPtr<FJsonObject> UUWSchemaGenerator::BuildPropertySchema(FProperty* Prop)
 	{
 		Schema->SetStringField(TEXT("description"), *ToolTip);
 	}
+#endif // WITH_EDITORONLY_DATA
 
 	// Read-only flags
 	if (Prop->HasAnyPropertyFlags(CPF_BlueprintReadOnly) && !Prop->HasAnyPropertyFlags(CPF_BlueprintVisible))
@@ -369,12 +379,14 @@ TSharedPtr<FJsonObject> UUWSchemaGenerator::BuildClassSchema(UClass* Class)
 	ClassObj->SetStringField(TEXT("className"), Class->GetName());
 
 	// Display name — check metadata first, fall back to class name
+#if WITH_EDITORONLY_DATA
 	const FString& DisplayMeta = Class->GetMetaData(TEXT("DisplayName"));
 	if (!DisplayMeta.IsEmpty())
 	{
 		ClassObj->SetStringField(TEXT("displayName"), DisplayMeta);
 	}
 	else
+#endif // WITH_EDITORONLY_DATA
 	{
 		// Strip prefix (A for actors, U for objects) for a cleaner display name
 		FString CleanName = Class->GetName();
@@ -396,6 +408,7 @@ TSharedPtr<FJsonObject> UUWSchemaGenerator::BuildClassSchema(UClass* Class)
 	}
 
 	// Category metadata
+#if WITH_EDITORONLY_DATA
 	const FString& CategoryMeta = Class->GetMetaData(TEXT("Category"));
 	if (!CategoryMeta.IsEmpty())
 	{
@@ -408,6 +421,7 @@ TSharedPtr<FJsonObject> UUWSchemaGenerator::BuildClassSchema(UClass* Class)
 	{
 		ClassObj->SetStringField(TEXT("description"), ToolTipMeta);
 	}
+#endif // WITH_EDITORONLY_DATA
 
 	// Properties — only those the editor can see (CPF_Edit), not transient, not deprecated
 	TSharedPtr<FJsonObject> PropertiesObj = MakeShareable(new FJsonObject());
@@ -548,11 +562,13 @@ FString UUWSchemaGenerator::GenerateClassCatalog()
 		Entry->SetNumberField(TEXT("propertyCount"), PropCount);
 
 		// Description if available
+#if WITH_EDITORONLY_DATA
 		const FString& ToolTipMeta = DerivedClass->GetMetaData(TEXT("ToolTip"));
 		if (!ToolTipMeta.IsEmpty())
 		{
 			Entry->SetStringField(TEXT("description"), ToolTipMeta);
 		}
+#endif // WITH_EDITORONLY_DATA
 
 		CatalogArray.Add(MakeShareable(new FJsonValueObject(Entry)));
 	}

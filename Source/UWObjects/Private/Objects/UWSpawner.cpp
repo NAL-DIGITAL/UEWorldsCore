@@ -8,6 +8,7 @@
 AUWSpawner::AUWSpawner()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	MinTrustRank = 2;
 
 	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
 	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::LowFrequency;

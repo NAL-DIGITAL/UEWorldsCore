@@ -328,4 +328,7 @@ protected:
 
 	// Load saved photos
 	void LoadSavedPhotos();
+
+	// Persist photos metadata to disk
+	void SavePhotosMetadata();
 };

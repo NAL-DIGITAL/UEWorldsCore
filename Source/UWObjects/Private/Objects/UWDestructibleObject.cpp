@@ -10,6 +10,7 @@ AUWDestructibleObject::AUWDestructibleObject()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
+	MinTrustRank = 2;
 
 	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
 	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::MediumFrequency;

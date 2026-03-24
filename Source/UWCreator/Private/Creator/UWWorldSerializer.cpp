@@ -495,7 +495,9 @@ FUWActorRecord UUWWorldSerializer::ActorToRecord(AActor* Actor)
 	Record.Properties = ExtractProperties(Actor);
 
 	// Extract folder path for editor organization
+#if WITH_EDITOR
 	Record.FolderPath = Actor->GetFolderPath().ToString();
+#endif
 
 	// Primitive-specific overrides
 	if (const AUWPrimitive* Primitive = Cast<AUWPrimitive>(Actor))
@@ -574,6 +576,7 @@ AActor* UUWWorldSerializer::RecordToActor(UWorld* World, const FUWActorRecord& R
 	}
 
 	// Set actor label for editor identification
+#if WITH_EDITOR
 	Actor->SetActorLabel(Record.DisplayName.IsEmpty() ? Record.ActorID : Record.DisplayName);
 
 	// Set folder path for editor organization
@@ -581,6 +584,7 @@ AActor* UUWWorldSerializer::RecordToActor(UWorld* World, const FUWActorRecord& R
 	{
 		Actor->SetFolderPath(FName(*Record.FolderPath));
 	}
+#endif
 
 	Actor->FinishSpawning(SpawnTransform);
 

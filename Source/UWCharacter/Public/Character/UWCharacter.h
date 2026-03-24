@@ -11,6 +11,7 @@
 #include "GAS/UWAbilitySystemComponent.h"
 #include "GAS/UWAttributeSet.h"
 #include "Network/UWNetworkOptimizationComponent.h"
+#include "Objects/UWWater.h"
 #include "UWCharacter.generated.h"
 
 class AUWPrimitive;
@@ -297,6 +298,55 @@ public:
 	void OnRep_MeshMode();
 	void SetupMeshMode();
 
+	// ========== Swimming ==========
+
+	/** Whether the character is currently in a water volume */
+	UPROPERTY(ReplicatedUsing = OnRep_bIsSwimming, BlueprintReadOnly, Category = "UW Swimming|State")
+	bool bIsSwimming = false;
+
+	/** Whether the character's head is below the water surface */
+	UPROPERTY(ReplicatedUsing = OnRep_bIsUnderwater, BlueprintReadOnly, Category = "UW Swimming|State")
+	bool bIsUnderwater = false;
+
+	/** The water volume the character is currently in (null if not in water) */
+	UPROPERTY(BlueprintReadOnly, Category = "UW Swimming|State")
+	TWeakObjectPtr<AUWWater> CurrentWaterVolume;
+
+	/** Multiplier applied to the water volume's swim speed for this character */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Swimming|Config", meta = (ClampMin = "0.1", ClampMax = "5.0"))
+	float SwimSpeedMultiplier = 1.0f;
+
+	/** Called by AUWWater when the character enters a water volume.
+	 *  @param WaterVolume The water volume being entered
+	 *  @param WaterSwimSpeed The swim speed configured on the water volume
+	 *  @param WaterOxygenDrainRate The oxygen drain rate configured on the water volume */
+	UFUNCTION(BlueprintCallable, Category = "UW Swimming")
+	void EnterWater(AUWWater* WaterVolume, float WaterSwimSpeed = 300.0f, float WaterOxygenDrainRate = 2.0f);
+
+	/** Called by AUWWater when the character exits a water volume */
+	UFUNCTION(BlueprintCallable, Category = "UW Swimming")
+	void ExitWater();
+
+	/** Get the effective swim speed (water volume speed * multiplier) */
+	UFUNCTION(BlueprintPure, Category = "UW Swimming")
+	float GetSwimSpeed() const;
+
+	/** Is the character currently swimming? */
+	UFUNCTION(BlueprintPure, Category = "UW Swimming")
+	bool IsSwimming() const { return bIsSwimming; }
+
+	/** Is the character's head below the water surface? */
+	UFUNCTION(BlueprintPure, Category = "UW Swimming")
+	bool IsUnderwater() const { return bIsUnderwater; }
+
+	/** Set underwater state (called by AUWWater during submersion tracking) */
+	void SetIsUnderwater(bool bNewUnderwater);
+
+	/** Returns true if this character has a UWSurvivalStatsComponent with oxygen tracking.
+	 *  Used by AUWWater to decide between legacy breath-timer drowning and oxygen-based drowning. */
+	UFUNCTION(BlueprintPure, Category = "UW Swimming")
+	bool HasOxygenSystem() const;
+
 	// ========== Bridge Components ==========
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW Character|Bridges")
 	TObjectPtr<UUWAttributeSyncBridge> AttributeSyncBridge;
@@ -346,6 +396,9 @@ protected:
 
 	/** Auto-run toggle */
 	void Input_AutoRun(const FInputActionValue& Value);
+
+	/** Toggle camera view mode (1st person ↔ 3rd person) */
+	void Input_CameraToggle(const FInputActionValue& Value);
 
 	/** GAS bridge — ability input pressed (tag passed from binding) */
 	void Input_AbilityInputTagPressed(FGameplayTag InputTag);
@@ -397,6 +450,22 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Modifier Removed"))
 	void K2_OnModifierRemoved(const FUWActiveModifier& Modifier);
 
+	/** Blueprint event when character enters water */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Swimming|Events", meta = (DisplayName = "On Entered Water"))
+	void K2_OnEnteredWater(AUWWater* WaterVolume);
+
+	/** Blueprint event when character exits water */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Swimming|Events", meta = (DisplayName = "On Exited Water"))
+	void K2_OnExitedWater();
+
+	/** Blueprint event when character becomes fully submerged */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Swimming|Events", meta = (DisplayName = "On Submerged"))
+	void K2_OnSubmerged();
+
+	/** Blueprint event when character surfaces from underwater */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UW Swimming|Events", meta = (DisplayName = "On Surfaced"))
+	void K2_OnSurfaced();
+
 	// ========== Replication ==========
 
 	UFUNCTION()
@@ -407,6 +476,12 @@ protected:
 
 	UFUNCTION()
 	void OnRep_ActiveModifiers();
+
+	UFUNCTION()
+	void OnRep_bIsSwimming();
+
+	UFUNCTION()
+	void OnRep_bIsUnderwater();
 
 	// ========== Internal ==========
 
@@ -435,6 +510,9 @@ protected:
 	/** Update active modifiers (tick down durations) */
 	void UpdateModifiers(float DeltaTime);
 
+	/** Update swimming state: applies buoyancy, checks submersion, handles oxygen via UWSurvivalStatsComponent */
+	void UpdateSwimming(float DeltaTime);
+
 	/** Handle death */
 	void HandleDeath(AActor* Killer);
 
@@ -456,4 +534,10 @@ private:
 
 	/** Respawn timer handle */
 	FTimerHandle RespawnTimerHandle;
+
+	/** Cached swim speed from current water volume */
+	float CachedWaterSwimSpeed = 300.0f;
+
+	/** Cached oxygen drain rate from current water volume */
+	float CachedWaterOxygenDrainRate = 2.0f;
 };

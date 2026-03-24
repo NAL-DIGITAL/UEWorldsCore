@@ -9,6 +9,7 @@
 AUWEffectVolume::AUWEffectVolume()
 {
 	bShowBoundary = false;
+	MinTrustRank = 3;
 
 	NetworkOptimizationComponent = CreateDefaultSubobject<UUWNetworkOptimizationComponent>(TEXT("NetworkOptimization"));
 	NetworkOptimizationComponent->NetworkPreset = EUWNetworkPreset::Static;

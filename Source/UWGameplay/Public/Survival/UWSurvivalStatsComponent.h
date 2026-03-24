@@ -15,7 +15,8 @@ enum class EUWSurvivalStatType : uint8
 	Hunger,
 	Thirst,
 	Temperature,
-	Stamina_Regen
+	Stamina_Regen,
+	Oxygen
 };
 
 /**
@@ -59,9 +60,12 @@ struct UWGAMEPLAY_API FUWSurvivalStat
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWHungerChangedDelegate, float, NewHunger, float, OldHunger);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWThirstChangedDelegate, float, NewThirst, float, OldThirst);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWTemperatureChangedDelegate, float, NewTemp, float, OldTemp);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOxygenChangedDelegate, float, NewOxygen, float, OldOxygen);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWStatCriticalDelegate, EUWSurvivalStatType, StatType);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWStarvationDamageDelegate, float, DamageAmount);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWDehydrationDamageDelegate, float, DamageAmount);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWDrowningDamageDelegate, float, DamageAmount);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWDrowningStateDelegate);
 
 /**
  * Tracks hunger, thirst, and temperature for survival gameplay.
@@ -84,6 +88,32 @@ public:
 	/** Thirst stat */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Survival")
 	FUWSurvivalStat Thirst;
+
+	// ========== Oxygen ==========
+
+	/** Maximum oxygen capacity */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Survival", meta = (ClampMin = "1.0"))
+	float MaxOxygen = 100.0f;
+
+	/** Current oxygen level (replicated) */
+	UPROPERTY(ReplicatedUsing = OnRep_OxygenCurrent, BlueprintReadOnly, Category = "UW|Survival")
+	float CurrentOxygen = 100.0f;
+
+	/** Rate at which oxygen drains per second when underwater (default, can be overridden by water volume) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Survival", meta = (ClampMin = "0.0"))
+	float OxygenDrainRate = 2.0f;
+
+	/** Rate at which oxygen recovers per second when above water */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Survival", meta = (ClampMin = "0.0"))
+	float OxygenRecoveryRate = 10.0f;
+
+	/** Whether the owner is currently drowning (oxygen = 0) */
+	UPROPERTY(BlueprintReadOnly, Category = "UW|Survival")
+	bool bIsDrowning = false;
+
+	/** Damage per second when drowning (oxygen depleted) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Survival", meta = (ClampMin = "0.0"))
+	float DrowningDamageRate = 10.0f;
 
 	// ========== Temperature ==========
 
@@ -144,10 +174,24 @@ public:
 	FUWStatCriticalDelegate OnStatCritical;
 
 	UPROPERTY(BlueprintAssignable, Category = "UW|Events")
+	FUWOxygenChangedDelegate OnOxygenChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "UW|Events")
 	FUWStarvationDamageDelegate OnStarvationDamage;
 
 	UPROPERTY(BlueprintAssignable, Category = "UW|Events")
 	FUWDehydrationDamageDelegate OnDehydrationDamage;
+
+	UPROPERTY(BlueprintAssignable, Category = "UW|Events")
+	FUWDrowningDamageDelegate OnDrowningDamage;
+
+	/** Fired when the owner starts drowning (oxygen reached 0) */
+	UPROPERTY(BlueprintAssignable, Category = "UW|Events")
+	FUWDrowningStateDelegate OnDrowningStarted;
+
+	/** Fired when the owner stops drowning (oxygen recovered above 0) */
+	UPROPERTY(BlueprintAssignable, Category = "UW|Events")
+	FUWDrowningStateDelegate OnDrowningEnded;
 
 	// ========== Functions ==========
 
@@ -207,6 +251,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW|Survival")
 	void ConsumeWater(float HydrationValue);
 
+	/** Drain oxygen by Amount (called by water volume or swimming logic) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Survival")
+	void DrainOxygen(float Amount);
+
+	/** Recover oxygen by Amount (called when character is above water) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Survival")
+	void RecoverOxygen(float Amount);
+
+	/** Get current oxygen value */
+	UFUNCTION(BlueprintPure, Category = "UW|Survival")
+	float GetOxygen() const;
+
+	/** Get oxygen as a 0-1 percentage */
+	UFUNCTION(BlueprintPure, Category = "UW|Survival")
+	float GetOxygenPercent() const;
+
+	/** Is the owner currently drowning (oxygen depleted)? */
+	UFUNCTION(BlueprintPure, Category = "UW|Survival")
+	bool IsDrowning() const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -243,8 +307,12 @@ private:
 	UFUNCTION()
 	void OnRep_CurrentTemperature();
 
+	UFUNCTION()
+	void OnRep_OxygenCurrent();
+
 	/** Previous values for client-side change detection */
 	float PrevHunger = 100.0f;
 	float PrevThirst = 100.0f;
 	float PrevTemperature = 20.0f;
+	float PrevOxygen = 100.0f;
 };

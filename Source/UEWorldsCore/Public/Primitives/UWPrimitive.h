@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "GameplayTagContainer.h"
 #include "GameplayTagAssetInterface.h"
+#include "GameFramework/OnlineReplStructs.h"
 #include "UWPrimitive.generated.h"
 
 class UUWSubsystem;
@@ -51,6 +52,10 @@ struct UEWORLDSCORE_API FUWSignalPayload
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWPrimitiveStateChangedDelegate, AUWPrimitive*, Primitive, EUWPrimitiveState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWPrimitiveSignalDelegate, AUWPrimitive*, Sender, FName, SignalName, const FUWSignalPayload&, Payload);
+
+/** Delegate for cross-module trust checking (bound by UWSocial, consumed by UEWorldsCore).
+ *  Returns true if the player meets the required trust rank. */
+DECLARE_DELEGATE_RetVal_TwoParams(bool, FUWTrustCheckDelegate, const FUniqueNetIdRepl& /*PlayerID*/, int32 /*RequiredRank*/);
 
 /**
  * UWPrimitive - Base class for all UE Worlds primitives.
@@ -161,6 +166,24 @@ public:
 	/** Check if all active conditions are met for the given context actor. */
 	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Conditions")
 	bool AreConditionsMet(AActor* Context) const;
+
+	// ========== Trust-Gated Spawning ==========
+
+	/** Minimum trust rank required to spawn this primitive in multiplayer.
+	 *  0 = no restriction (anyone can spawn). Higher = more trusted players only.
+	 *  Only enforced in multiplayer sessions. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Primitive|Trust", meta = (ClampMin = "0", ClampMax = "10"))
+	int32 MinTrustRank = 0;
+
+	/** Check if a player meets the trust requirement to spawn this primitive type.
+	 *  Always returns true in standalone (single-player) or if MinTrustRank == 0.
+	 *  Requires UWSocial module to bind OnTrustCheck delegate for actual enforcement. */
+	UFUNCTION(BlueprintPure, Category = "UW Primitive|Trust")
+	static bool CanPlayerSpawnPrimitive(const UWorld* World, const FUniqueNetIdRepl& PlayerID, TSubclassOf<AUWPrimitive> PrimitiveClass);
+
+	/** Static delegate for cross-module trust checking.
+	 *  UWSocial binds this on module startup; UEWorldsCore consumes it. */
+	static FUWTrustCheckDelegate OnTrustCheck;
 
 protected:
 	virtual void BeginPlay() override;

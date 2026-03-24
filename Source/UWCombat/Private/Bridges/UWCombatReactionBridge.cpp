@@ -4,7 +4,6 @@
 #include "Combat/UWWeaponComponent.h"
 #include "Combat/UWMeleeAttack.h"
 #include "Components/Character/ALSXTImpactReactionComponent.h"
-#include "Settings/ALSXTCollisionSettings.h"
 #include "Utility/AlsxtStructs.h"
 
 TMap<FGameplayTag, FGameplayTag> UUWCombatReactionBridge::DamageTypeToFormMap;
@@ -80,11 +79,11 @@ void UUWCombatReactionBridge::BeginPlay()
 	}
 }
 
-FGameplayTag UUWCombatReactionBridge::DamageToStrengthTag(float Damage)
+FGameplayTag UUWCombatReactionBridge::DamageToStrengthTag(float Damage) const
 {
-	if (Damage >= 50.0f)
+	if (Damage >= HeavyDamageThreshold)
 		return FGameplayTag::RequestGameplayTag(FName("Als.Action Strength.Heavy"));
-	if (Damage >= 20.0f)
+	if (Damage >= MediumDamageThreshold)
 		return FGameplayTag::RequestGameplayTag(FName("Als.Action Strength.Medium"));
 	return FGameplayTag::RequestGameplayTag(FName("Als.Action Strength.Light"));
 }

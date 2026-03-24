@@ -233,6 +233,49 @@ struct UWGAMEPLAY_API FUWTowerDefenseModeConfig
 	int32 GoldPerWaveClear = 50;
 };
 
+/** Horror configuration */
+USTRUCT(BlueprintType)
+struct UWGAMEPLAY_API FUWHorrorModeConfig
+{
+	GENERATED_BODY()
+
+	/** Maximum survival time in seconds (0 = no limit) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror")
+	float MaxSurvivalTime = 600.0f;
+
+	/** Players must find exit to win */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror")
+	bool bEscapeObjective = true;
+
+	/** Base sanity drain per second */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror")
+	float SanityDrainRate = 0.5f;
+
+	/** Sanity drain multiplier when in darkness */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror")
+	float DarknessMultiplier = 2.0f;
+
+	/** Seconds between threat spawns */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror")
+	float ThreatSpawnInterval = 30.0f;
+
+	/** Maximum simultaneous threats */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror")
+	int32 MaxActiveThreats = 3;
+
+	/** Dead players become spectators (no respawn) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror")
+	bool bPermaDeath = true;
+
+	/** Jumpscare probability per proximity check (0-1) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float JumpscareChance = 0.3f;
+
+	/** Sanity recovery rate in safe zones per second */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Horror")
+	float SafeZoneRecoveryRate = 5.0f;
+};
+
 // ========== Network Preset ==========
 
 /** Network optimization preset for different game modes */
@@ -335,6 +378,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TowerDefense", meta = (EditConditionHides))
 	FUWTowerDefenseModeConfig TowerDefense;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Horror", meta = (EditConditionHides))
+	FUWHorrorModeConfig Horror;
+
 	// ========== Data Asset Interface ==========
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override
@@ -396,6 +442,19 @@ namespace UWNetworkPresets
 		P.MaxMoveDeltaTime = 0.25f;
 		P.bUseRelevancyCulling = true;
 		P.NetRelevancyDistance = 20000.0f;
+		return P;
+	}
+
+	/** Horror preset: moderate tick, relevancy culling for atmosphere-heavy scenes */
+	inline FUWNetworkPreset Horror()
+	{
+		FUWNetworkPreset P;
+		P.ServerTickRate = 30;
+		P.PawnNetUpdateFrequency = 50.0f;
+		P.GameStateNetUpdateFrequency = 10.0f;
+		P.MaxMoveDeltaTime = 0.25f;
+		P.bUseRelevancyCulling = true;
+		P.NetRelevancyDistance = 15000.0f;
 		return P;
 	}
 }

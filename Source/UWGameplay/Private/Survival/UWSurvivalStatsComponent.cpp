@@ -24,6 +24,13 @@ UUWSurvivalStatsComponent::UUWSurvivalStatsComponent()
 	Thirst.Max = 100.0f;
 	Thirst.DecayRate = 0.8f;
 	Thirst.CriticalThreshold = 10.0f;
+
+	// Default oxygen
+	MaxOxygen = 100.0f;
+	CurrentOxygen = 100.0f;
+	OxygenDrainRate = 2.0f;
+	OxygenRecoveryRate = 10.0f;
+	DrowningDamageRate = 10.0f;
 }
 
 void UUWSurvivalStatsComponent::BeginPlay()
@@ -36,6 +43,7 @@ void UUWSurvivalStatsComponent::BeginPlay()
 	PrevHunger = Hunger.Current;
 	PrevThirst = Thirst.Current;
 	PrevTemperature = CurrentTemperature;
+	PrevOxygen = CurrentOxygen;
 
 	// Start the periodic stat update timer (server-only)
 	if (GetOwnerRole() == ROLE_Authority)
@@ -67,6 +75,7 @@ void UUWSurvivalStatsComponent::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	DOREPLIFETIME(UUWSurvivalStatsComponent, ReplicatedHunger);
 	DOREPLIFETIME(UUWSurvivalStatsComponent, ReplicatedThirst);
 	DOREPLIFETIME(UUWSurvivalStatsComponent, CurrentTemperature);
+	DOREPLIFETIME(UUWSurvivalStatsComponent, CurrentOxygen);
 }
 
 void UUWSurvivalStatsComponent::ModifyHunger(float Amount)
@@ -254,6 +263,14 @@ void UUWSurvivalStatsComponent::UpdateStats()
 			OnDehydrationDamage.Broadcast(Damage);
 		}
 
+		// Drowning damage (oxygen depleted)
+		if (bIsDrowning && DrowningDamageRate > 0.0f)
+		{
+			const float Damage = DrowningDamageRate * UpdateInterval;
+			ApplyEnvironmentDamage(Damage);
+			OnDrowningDamage.Broadcast(Damage);
+		}
+
 		// Temperature damage
 		if (CurrentTemperature < ComfortTempMin)
 		{
@@ -281,6 +298,76 @@ void UUWSurvivalStatsComponent::UpdateStats()
 			}
 		}
 	}
+}
+
+// ========== Oxygen ==========
+
+void UUWSurvivalStatsComponent::DrainOxygen(float Amount)
+{
+	if (GetOwnerRole() != ROLE_Authority || Amount <= 0.0f)
+	{
+		return;
+	}
+
+	const float OldOxygen = CurrentOxygen;
+	CurrentOxygen = FMath::Clamp(CurrentOxygen - Amount, 0.0f, MaxOxygen);
+
+	if (!FMath::IsNearlyEqual(OldOxygen, CurrentOxygen, 0.01f))
+	{
+		OnOxygenChanged.Broadcast(CurrentOxygen, OldOxygen);
+
+		// Check for drowning transition
+		if (CurrentOxygen <= 0.0f && !bIsDrowning)
+		{
+			bIsDrowning = true;
+			OnDrowningStarted.Broadcast();
+			OnStatCritical.Broadcast(EUWSurvivalStatType::Oxygen);
+
+			UE_LOG(LogUWGameplay, Log, TEXT("UWSurvivalStats: %s started drowning"),
+				GetOwner() ? *GetOwner()->GetName() : TEXT("Unknown"));
+		}
+	}
+}
+
+void UUWSurvivalStatsComponent::RecoverOxygen(float Amount)
+{
+	if (GetOwnerRole() != ROLE_Authority || Amount <= 0.0f)
+	{
+		return;
+	}
+
+	const float OldOxygen = CurrentOxygen;
+	CurrentOxygen = FMath::Clamp(CurrentOxygen + Amount, 0.0f, MaxOxygen);
+
+	if (!FMath::IsNearlyEqual(OldOxygen, CurrentOxygen, 0.01f))
+	{
+		OnOxygenChanged.Broadcast(CurrentOxygen, OldOxygen);
+
+		// Check for drowning recovery
+		if (CurrentOxygen > 0.0f && bIsDrowning)
+		{
+			bIsDrowning = false;
+			OnDrowningEnded.Broadcast();
+
+			UE_LOG(LogUWGameplay, Log, TEXT("UWSurvivalStats: %s stopped drowning"),
+				GetOwner() ? *GetOwner()->GetName() : TEXT("Unknown"));
+		}
+	}
+}
+
+float UUWSurvivalStatsComponent::GetOxygen() const
+{
+	return CurrentOxygen;
+}
+
+float UUWSurvivalStatsComponent::GetOxygenPercent() const
+{
+	return (MaxOxygen > 0.0f) ? FMath::Clamp(CurrentOxygen / MaxOxygen, 0.0f, 1.0f) : 0.0f;
+}
+
+bool UUWSurvivalStatsComponent::IsDrowning() const
+{
+	return bIsDrowning;
 }
 
 void UUWSurvivalStatsComponent::ApplyEnvironmentDamage(float DamageAmount)
@@ -330,4 +417,28 @@ void UUWSurvivalStatsComponent::OnRep_CurrentTemperature()
 		OnTemperatureChanged.Broadcast(CurrentTemperature, OldTemp);
 	}
 	PrevTemperature = CurrentTemperature;
+}
+
+void UUWSurvivalStatsComponent::OnRep_OxygenCurrent()
+{
+	const float OldOxygen = PrevOxygen;
+
+	if (!FMath::IsNearlyEqual(OldOxygen, CurrentOxygen, 0.01f))
+	{
+		OnOxygenChanged.Broadcast(CurrentOxygen, OldOxygen);
+
+		// Update drowning state on client
+		const bool bWasDrowning = bIsDrowning;
+		bIsDrowning = (CurrentOxygen <= 0.0f);
+
+		if (bIsDrowning && !bWasDrowning)
+		{
+			OnDrowningStarted.Broadcast();
+		}
+		else if (!bIsDrowning && bWasDrowning)
+		{
+			OnDrowningEnded.Broadcast();
+		}
+	}
+	PrevOxygen = CurrentOxygen;
 }

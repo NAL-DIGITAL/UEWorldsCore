@@ -27,6 +27,16 @@ enum class EUWEmoteTrigger : uint8
 	Toggle     UMETA(DisplayName = "Toggle")
 };
 
+/** Interaction type — solo, paired, group, or context-dependent */
+UENUM(BlueprintType)
+enum class EUWEmoteInteraction : uint8
+{
+	Solo        UMETA(DisplayName = "Solo"),
+	Paired      UMETA(DisplayName = "Paired"),
+	Group       UMETA(DisplayName = "Group"),
+	Contextual  UMETA(DisplayName = "Contextual")
+};
+
 /**
  * Definition of a single emote that can be played.
  */
@@ -82,6 +92,36 @@ struct UWSOCIAL_API FUWEmoteDefinition
 	/** Thumbnail icon for UI */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Emote")
 	TSoftObjectPtr<UTexture2D> Icon;
+
+	// ========== Paired / Group Emote Fields ==========
+
+	/** Interaction type: solo, paired, group, or contextual */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Emotes|Interaction")
+	EUWEmoteInteraction InteractionType = EUWEmoteInteraction::Solo;
+
+	/** Animation montage played by the partner in a paired emote */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Emotes|Interaction", meta = (EditCondition = "InteractionType == EUWEmoteInteraction::Paired"))
+	TSoftObjectPtr<UAnimMontage> PartnerMontage;
+
+	/** Number of participants required (1 = solo, 2 = paired, N = group) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Emotes|Interaction", meta = (ClampMin = "1"))
+	int32 RequiredParticipants = 1;
+
+	/** Max distance for partner / participant detection */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Emotes|Interaction", meta = (ClampMin = "0.0"))
+	float ProximityRadius = 300.0f;
+
+	/** Context tags required for contextual emotes (e.g. UW.Context.DanceFloor) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Emotes|Interaction", meta = (EditCondition = "InteractionType == EUWEmoteInteraction::Contextual"))
+	FGameplayTagContainer ContextTags;
+
+	/** If true, nearby players auto-join group emotes without explicit accept */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Emotes|Interaction")
+	bool bAutoJoin = false;
+
+	/** Seconds to wait for participants before starting / cancelling */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Emotes|Interaction", meta = (ClampMin = "0.0"))
+	float SyncDelay = 3.0f;
 };
 
 /**
@@ -114,3 +154,14 @@ struct UWSOCIAL_API FUWEmoteState
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnEmoteStarted, FName, EmoteID);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnEmoteStopped, FName, EmoteID);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnEmoteUnlocked, FName, EmoteID);
+
+// ========== Paired / Group Emote Delegates ==========
+
+/** Fired when a paired emote request is received from another player */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnEmoteRequestReceived, AActor*, Requester, FName, EmoteID);
+
+/** Fired when a paired emote starts with a partner */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnPairedEmoteStarted, FName, EmoteID, AActor*, Partner);
+
+/** Fired when a group emote starts with multiple participants */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnGroupEmoteStarted, FName, EmoteID, const TArray<AActor*>&, Participants);

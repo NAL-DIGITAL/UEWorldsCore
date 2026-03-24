@@ -4,8 +4,31 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "GameFramework/SaveGame.h"
 #include "UWAvatarTypes.h"
 #include "UWAvatarSubsystem.generated.h"
+
+/**
+ * Save game object for avatar data persistence.
+ */
+UCLASS()
+class UWCHARACTER_API UUWAvatarSaveGame : public USaveGame
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(SaveGame)
+	TArray<FName> OwnedItems;
+
+	UPROPERTY(SaveGame)
+	TArray<FUWAvatarConfiguration> SavedAvatars;
+
+	UPROPERTY(SaveGame)
+	FString CurrentAvatarID;
+
+	UPROPERTY(SaveGame)
+	TArray<FUWAvatarOutfit> SavedOutfits;
+};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAvatarSaved, const FString&, AvatarID);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAvatarDeleted, const FString&, AvatarID);

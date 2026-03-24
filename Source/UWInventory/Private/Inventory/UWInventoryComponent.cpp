@@ -166,6 +166,13 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 		return false;
 	}
 
+	// Authority check: only server should mutate replicated inventory state
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		UE_LOG(LogUWInventory, Warning, TEXT("AddItemStack called on client — ignored (server authority required)"));
+		return false;
+	}
+
 	// Check weight
 	const float AddedWeight = ItemStack.Item->Weight * ItemStack.Count;
 	if (!CanAddWeight(AddedWeight))
@@ -178,7 +185,7 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 	int32 RemainingCount = ItemStack.Count;
 
 	// Try stacking first if enabled and item is stackable
-	if (bAutoStack && ItemStack.Item->bStackable && ItemStack.CanStackWith(ItemStack))
+	if (bAutoStack && ItemStack.Item->bStackable && ItemStack.Durability < 0.0f && ItemStack.CustomData.Num() == 0)
 	{
 		for (FUWInventorySlot& Slot : Slots)
 		{
@@ -220,19 +227,11 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 		}
 	}
 
-	// Fill empty slots
-	while (RemainingCount > 0)
+	// Fill empty slots that accept this item
+	for (int32 i = 0; i < Slots.Num() && RemainingCount > 0; i++)
 	{
-		const int32 EmptySlot = FindEmptySlot();
-		if (EmptySlot < 0)
-		{
-			UE_LOG(LogUWInventory, Warning, TEXT("Inventory %s: No space for %s"),
-				*GetOwner()->GetName(), *ItemStack.Item->DisplayName.ToString());
-			return false;
-		}
-
-		FUWInventorySlot& Slot = Slots[EmptySlot];
-		if (!Slot.CanAcceptItem(ItemStack.Item))
+		FUWInventorySlot& Slot = Slots[i];
+		if (!Slot.IsEmpty() || Slot.bLocked || !Slot.CanAcceptItem(ItemStack.Item))
 		{
 			continue;
 		}
@@ -240,7 +239,14 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 		Slot.ItemStack = ItemStack;
 		Slot.ItemStack.Count = FMath::Min(RemainingCount, ItemStack.Item->MaxStackSize);
 		RemainingCount -= Slot.ItemStack.Count;
-		NotifySlotChanged(EmptySlot);
+		NotifySlotChanged(i);
+	}
+
+	if (RemainingCount > 0)
+	{
+		UE_LOG(LogUWInventory, Warning, TEXT("Inventory %s: No space for %d remaining of %s"),
+			*GetOwner()->GetName(), RemainingCount, *ItemStack.Item->DisplayName.ToString());
+		return false;
 	}
 
 	K2_OnItemAdded(ItemStack.Item, ItemStack.Count, -1);
@@ -254,6 +260,12 @@ bool UUWInventoryComponent::RemoveItem(UUWItem* Item, int32 Count)
 {
 	if (!Item || Count <= 0)
 	{
+		return false;
+	}
+
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		UE_LOG(LogUWInventory, Warning, TEXT("RemoveItem called on client — ignored"));
 		return false;
 	}
 
@@ -430,7 +442,7 @@ bool UUWInventoryComponent::SplitStack(int32 SlotIndex, int32 SplitCount, int32 
 		return false;
 	}
 
-	if (SplitCount >= Source.ItemStack.Count)
+	if (SplitCount <= 0 || SplitCount >= Source.ItemStack.Count)
 	{
 		return false;
 	}
@@ -495,6 +507,12 @@ void UUWInventoryComponent::ClearAll()
 
 bool UUWInventoryComponent::UseItem(int32 SlotIndex)
 {
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		UE_LOG(LogUWInventory, Warning, TEXT("UseItem called on client — ignored"));
+		return false;
+	}
+
 	if (!Slots.IsValidIndex(SlotIndex))
 	{
 		return false;
@@ -512,10 +530,10 @@ bool UUWInventoryComponent::UseItem(int32 SlotIndex)
 		return false;
 	}
 
-	// Check cooldown
-	if (const float* Cooldown = ItemCooldowns.Find(Item))
+	// Check cooldown (stores expiry world time, not remaining duration)
+	if (const float* CooldownExpiry = ItemCooldowns.Find(Item))
 	{
-		if (*Cooldown > 0.0f)
+		if (GetWorld()->GetTimeSeconds() < *CooldownExpiry)
 		{
 			return false;
 		}
@@ -541,10 +559,10 @@ bool UUWInventoryComponent::UseItem(int32 SlotIndex)
 		NotifySlotChanged(SlotIndex);
 	}
 
-	// Set cooldown
+	// Set cooldown as absolute expiry time
 	if (Item->UseCooldown > 0.0f)
 	{
-		ItemCooldowns.Add(Item, Item->UseCooldown);
+		ItemCooldowns.Add(Item, GetWorld()->GetTimeSeconds() + Item->UseCooldown);
 	}
 
 	OnItemUsed.Broadcast(this, Item, GetOwner());
@@ -574,12 +592,34 @@ void UUWInventoryComponent::ApplyItemEffects(UUWItem* Item, AActor* User)
 	}
 
 	AUWCharacter* Character = Cast<AUWCharacter>(User);
+	if (!Character)
+	{
+		return;
+	}
 
 	for (const FUWItemEffect& Effect : Item->UseEffects)
 	{
-		if (Character && !Effect.TargetMetric.IsNone())
+		if (Effect.TargetMetric.IsNone())
 		{
+			continue;
+		}
+
+		if (Effect.Duration <= 0.0f)
+		{
+			// Instant effect (Duration -1) or permanent (Duration 0): direct metric modification
 			Character->ModifyMetric(Effect.TargetMetric, Effect.Value, nullptr, false);
+		}
+		else
+		{
+			// Timed effect: apply as a temporary modifier that auto-expires
+			FUWActiveModifier Modifier;
+			Modifier.ModifierID = FName(*FString::Printf(TEXT("Use_%s_%s_%f"),
+				*Item->ItemID.ToString(), *Effect.TargetMetric.ToString(), GetWorld()->GetTimeSeconds()));
+			Modifier.AffectedMetric = Effect.TargetMetric;
+			Modifier.ModifierValue = Effect.Value;
+			Modifier.TimeRemaining = Effect.Duration;
+			Modifier.Source = GetOwner();
+			Character->ApplyModifier(Modifier);
 		}
 	}
 }
@@ -600,6 +640,12 @@ FUWItemStack UUWInventoryComponent::GetEquippedItem(FGameplayTag SlotTag) const
 
 bool UUWInventoryComponent::EquipItem(int32 InventorySlot)
 {
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		UE_LOG(LogUWInventory, Warning, TEXT("EquipItem called on client — ignored"));
+		return false;
+	}
+
 	if (!Slots.IsValidIndex(InventorySlot))
 	{
 		return false;
@@ -656,6 +702,12 @@ bool UUWInventoryComponent::EquipItem(int32 InventorySlot)
 
 bool UUWInventoryComponent::UnequipItem(FGameplayTag SlotTag)
 {
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		UE_LOG(LogUWInventory, Warning, TEXT("UnequipItem called on client — ignored"));
+		return false;
+	}
+
 	int32 FoundIndex = -1;
 	FUWItemStack EquippedStack;
 
@@ -720,8 +772,6 @@ void UUWInventoryComponent::ApplyEquipmentEffects(UUWItem* Item, bool bEquipping
 		return;
 	}
 
-	const float Multiplier = bEquipping ? 1.0f : -1.0f;
-
 	for (const FUWItemEffect& Effect : Item->EquipEffects)
 	{
 		if (!Effect.TargetMetric.IsNone())
@@ -768,10 +818,21 @@ bool UUWInventoryComponent::CanAddWeight(float AdditionalWeight) const
 
 void UUWInventoryComponent::OnRep_Slots()
 {
-	// Slots replicated
+	// Broadcast change events on clients so UI widgets update
+	for (int32 i = 0; i < Slots.Num(); i++)
+	{
+		OnInventoryChanged.Broadcast(this, i, Slots[i].ItemStack);
+	}
 }
 
 void UUWInventoryComponent::OnRep_Equipment()
 {
-	// Equipment replicated
+	// Re-broadcast equipment events on clients so visual bridge and UI update
+	for (const FUWEquipmentEntry& Entry : EquippedItems)
+	{
+		if (Entry.ItemStack.Item)
+		{
+			OnItemEquipped.Broadcast(this, Entry.ItemStack.Item, Entry.SlotTag, true);
+		}
+	}
 }

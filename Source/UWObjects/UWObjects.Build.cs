@@ -18,15 +18,19 @@ public class UWObjects : ModuleRules
 			"UWCharacter"       // UWCinematicTrigger references AUWCharacter
 		});
 
+		CircularlyReferencedDependentModules.Add("UWCharacter");
+
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"UWInventory",              // UWDoor key check
 			"GameplayAbilities",        // UWEffectVolume applies GAS effects
+			"PhysicsCore",              // UPhysicalMaterial (UWPhysicsObject)
 			"Niagara",
 			"LevelSequence",
 			"MovieScene",
 			"GeometryCollectionEngine",
-			"NavigationSystem"
+			"NavigationSystem",
+			"AIModule"                  // UWFogBank uses AIPerceptionComponent
 		});
 	}
 }

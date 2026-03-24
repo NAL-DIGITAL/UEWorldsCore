@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Inventory/UWItem.h"
+#include "Inventory/UWInventoryComponent.h"
 #include "Character/UWCharacter.h"
 
 FPrimaryAssetId UUWItem::GetPrimaryAssetId() const
@@ -15,8 +16,46 @@ bool UUWItem::CanUse(AActor* User) const
 		return false;
 	}
 
-	// Check requirements if any
-	// For now, always allow if usable
+	// Check requirements against UWCharacter metrics/tags
+	AUWCharacter* Character = Cast<AUWCharacter>(User);
+	if (!Character)
+	{
+		return true; // Non-UWCharacter actors can use without requirements
+	}
+
+	for (const FUWItemRequirement& Req : EquipRequirements)
+	{
+		if (!Req.MetricName.IsNone())
+		{
+			const float CurrentValue = Character->GetMetricValue(Req.MetricName);
+			if (CurrentValue < Req.MinValue)
+			{
+				return false;
+			}
+		}
+
+		if (Req.RequiredTag.IsValid())
+		{
+			FGameplayTagContainer CharacterTags;
+			Character->GetOwnedGameplayTags(CharacterTags);
+			if (!CharacterTags.HasTag(Req.RequiredTag))
+			{
+				return false;
+			}
+		}
+
+		if (Req.RequiredItem)
+		{
+			if (UUWInventoryComponent* InvComp = Character->FindComponentByClass<UUWInventoryComponent>())
+			{
+				if (!InvComp->HasItem(Req.RequiredItem))
+				{
+					return false;
+				}
+			}
+		}
+	}
+
 	return true;
 }
 
@@ -52,6 +91,17 @@ bool UUWItem::CanEquip(AActor* User) const
 			if (!CharacterTags.HasTag(Req.RequiredTag))
 			{
 				return false;
+			}
+		}
+
+		if (Req.RequiredItem)
+		{
+			if (UUWInventoryComponent* InvComp = Character->FindComponentByClass<UUWInventoryComponent>())
+			{
+				if (!InvComp->HasItem(Req.RequiredItem))
+				{
+					return false;
+				}
 			}
 		}
 	}

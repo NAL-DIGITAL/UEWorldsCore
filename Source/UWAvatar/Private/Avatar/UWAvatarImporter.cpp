@@ -11,7 +11,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Animation/MorphTarget.h"
 
-#if PLATFORM_WINDOWS || PLATFORM_MAC
+#if PLATFORM_WINDOWS || PLATFORM_MAC || PLATFORM_ANDROID
 #include "LoaderBPFunctionLibrary.h"
 #include "VrmAssetListObject.h"
 #endif
@@ -74,7 +74,7 @@ void UUWAvatarImporter::ImportVRMFile(const FString& FilePath)
 	OnImportProgress.Broadcast(0.2f);
 
 	// Platform-guarded VRM loading
-#if PLATFORM_WINDOWS || PLATFORM_MAC
+#if PLATFORM_WINDOWS || PLATFORM_MAC || PLATFORM_ANDROID
 	FImportOptionData Options;
 	Options.init();
 
@@ -241,7 +241,7 @@ void UUWAvatarImporter::ExtractMetadata()
 
 void UUWAvatarImporter::SetupRetargeting()
 {
-#if PLATFORM_WINDOWS || PLATFORM_MAC
+#if PLATFORM_WINDOWS || PLATFORM_MAC || PLATFORM_ANDROID
 	if (!ImportedMesh)
 	{
 		UE_LOG(LogUWAvatar, Warning, TEXT("SetupRetargeting: No imported mesh available"));

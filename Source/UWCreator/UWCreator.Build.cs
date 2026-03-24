@@ -27,6 +27,8 @@ public class UWCreator : ModuleRules
 			"PCG"                  // Public: UWPCGTaxonomySource.h inherits UPCGSettings
 		});
 
+		CircularlyReferencedDependentModules.Add("UWGameplay");
+
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Slate",

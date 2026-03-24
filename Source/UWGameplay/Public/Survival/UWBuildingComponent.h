@@ -5,9 +5,13 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
+#include "Building/UWBuildingTypes.h"
 #include "UWBuildingComponent.generated.h"
 
 class UTexture2D;
+class AUWBuildZone;
+class UUWOwnershipComponent;
+class UUWStructuralIntegrityComponent;
 
 /**
  * Type of building piece.
@@ -67,6 +71,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWBuildModeChangedDelegate, bool, b
 /**
  * Allows the owning player to place structures (walls, floors, foundations, roofs).
  * Handles piece selection, grid snapping, placement validation, and resource costs.
+ *
+ * Ownership integration: When bEnforceOwnership is true, placement checks
+ * the enclosing AUWBuildZone for permission, and spawned actors receive a
+ * UUWOwnershipComponent assigned to the placing player. Destruction also
+ * requires Destroy-level permission on the target's UUWOwnershipComponent.
  */
 UCLASS(ClassGroup = "UW", meta = (BlueprintSpawnableComponent))
 class UWGAMEPLAY_API UUWBuildingComponent : public UActorComponent
@@ -109,6 +118,26 @@ public:
 	/** Whether the owner is currently in build mode (replicated) */
 	UPROPERTY(ReplicatedUsing = OnRep_bIsInBuildMode, BlueprintReadOnly, Category = "UW|Building")
 	bool bIsInBuildMode = false;
+
+	// ========== Ownership ==========
+
+	/** When true, placement and destruction check UWBuildZone permissions and auto-attach UWOwnershipComponent */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Building|Ownership")
+	bool bEnforceOwnership = false;
+
+	// ========== Structural Integrity ==========
+
+	/** Enable Valheim-style structural integrity. When enabled, pieces need support chains to ground. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Building|Integrity")
+	bool bEnableStructuralIntegrity = false;
+
+	/** Default material for newly placed pieces */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Building|Materials")
+	EUWBuildingMaterial DefaultMaterial = EUWBuildingMaterial::Wood;
+
+	/** Material tier data (editable per-instance). If empty, built-in defaults are used. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Building|Materials")
+	TArray<FUWMaterialTier> MaterialTiers;
 
 	// ========== Events ==========
 
@@ -167,6 +196,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UW|Building")
 	TArray<FUWBuildingPiece> GetAvailablePieces() const;
 
+	// ========== Structural Integrity Functions ==========
+
+	/** Attempt to upgrade a building piece to a new material tier. Returns true if upgrade started. */
+	UFUNCTION(BlueprintCallable, Category = "UW Building|Materials")
+	bool TryUpgradePiece(AActor* BuildingPiece, EUWBuildingMaterial NewMaterial);
+
+	/** Check if a placement location has valid structural support (ground contact or adjacent piece) */
+	UFUNCTION(BlueprintPure, Category = "UW Building|Integrity")
+	bool HasStructuralSupport(FVector Location) const;
+
 protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -185,6 +224,27 @@ private:
 
 	/** Deduct resources from the owner for the selected piece */
 	bool DeductResources();
+
+	/** Check if the owning player has build permission at the given location (via UWBuildZone) */
+	bool HasBuildZonePermission(FVector Location) const;
+
+	/** Check if the owning player has destroy permission on the target actor */
+	bool HasDestroyPermission(AActor* Target) const;
+
+	/** Get the owning player's unique net ID for ownership assignment */
+	FUniqueNetIdRepl GetOwningPlayerID() const;
+
+	/** Attach a UUWOwnershipComponent to the given actor and assign ownership */
+	void AttachOwnership(AActor* SpawnedActor);
+
+	/** Attach a UWStructuralIntegrityComponent to the spawned actor and configure it */
+	void AttachStructuralIntegrity(AActor* SpawnedActor, FVector PlacementLocation);
+
+	/** Check if the given location has ground below (for structural integrity validation) */
+	bool TraceForGround(FVector Location) const;
+
+	/** Find nearby building pieces with structural integrity components */
+	bool HasNearbyStructuralSupport(FVector Location) const;
 
 	UFUNCTION()
 	void OnRep_bIsInBuildMode();

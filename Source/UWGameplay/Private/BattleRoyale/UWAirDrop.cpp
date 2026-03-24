@@ -4,11 +4,14 @@
 #include "Inventory/UWLootTable.h"
 #include "Inventory/UWInventoryTypes.h"
 #include "Inventory/UWItem.h"
+#include "Objects/UWPickup.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
+#include "UObject/UnrealType.h"
+#include "GameplayTagsManager.h"
 
 DEFINE_LOG_CATEGORY(LogUWBRAirDrop);
 
@@ -388,12 +391,63 @@ void AUWAirDrop::GenerateLoot()
 	}
 	else
 	{
-		// No loot table — spawn empty pickup actors as placeholders
-		UE_LOG(LogUWBRAirDrop, Warning, TEXT("AirDrop [%s]: No LootTable assigned. Spawning %d empty pickups."),
+		// No loot table assigned — generate procedural loot based on LootTier tag.
+		// Each pickup gets a random item type appropriate for battle royale.
+		UE_LOG(LogUWBRAirDrop, Log, TEXT("AirDrop [%s]: No LootTable assigned. Generating %d procedural loot pickups."),
 			*GetName(), NumItems);
+
+		// Define fallback item types for battle royale drops (weighted)
+		struct FDefaultLootDef
+		{
+			FName ItemID;
+			FText DisplayName;
+			EUWPickupType PickupType;
+			float Weight;
+		};
+
+		static const TArray<FDefaultLootDef> DefaultLoot = {
+			{ FName("Ammo_Medium"),    NSLOCTEXT("AirDrop", "AmmoMedium", "Medium Ammo"),         EUWPickupType::Consumable, 3.0f },
+			{ FName("Ammo_Heavy"),     NSLOCTEXT("AirDrop", "AmmoHeavy", "Heavy Ammo"),           EUWPickupType::Consumable, 2.0f },
+			{ FName("Health_Large"),   NSLOCTEXT("AirDrop", "HealthLarge", "Large Health Kit"),    EUWPickupType::Consumable, 2.0f },
+			{ FName("Shield_Medium"),  NSLOCTEXT("AirDrop", "ShieldMedium", "Medium Shield Pot"),  EUWPickupType::Consumable, 2.0f },
+			{ FName("Weapon_Rifle"),   NSLOCTEXT("AirDrop", "WeaponRifle", "Assault Rifle"),      EUWPickupType::Equipment,  1.5f },
+			{ FName("Weapon_Sniper"),  NSLOCTEXT("AirDrop", "WeaponSniper", "Sniper Rifle"),      EUWPickupType::Equipment,  1.0f },
+			{ FName("Weapon_Shotgun"), NSLOCTEXT("AirDrop", "WeaponShotgun", "Shotgun"),          EUWPickupType::Equipment,  1.5f },
+			{ FName("Armor_Vest"),     NSLOCTEXT("AirDrop", "ArmorVest", "Armor Vest"),           EUWPickupType::Equipment,  1.0f },
+		};
+
+		// Compute total weight
+		float TotalWeight = 0.0f;
+		for (const FDefaultLootDef& Def : DefaultLoot)
+		{
+			TotalWeight += Def.Weight;
+		}
 
 		for (int32 i = 0; i < NumItems; ++i)
 		{
+			// Weighted random selection
+			float Roll = FMath::FRandRange(0.0f, TotalWeight);
+			const FDefaultLootDef* SelectedLoot = &DefaultLoot[0];
+			float Accumulated = 0.0f;
+			for (const FDefaultLootDef& Def : DefaultLoot)
+			{
+				Accumulated += Def.Weight;
+				if (Roll <= Accumulated)
+				{
+					SelectedLoot = &Def;
+					break;
+				}
+			}
+
+			// Record in ContainedLoot for replication/UI
+			FGameplayTag ItemTag = FGameplayTag::RequestGameplayTag(
+				FName(*FString::Printf(TEXT("UW.Item.%s"), *SelectedLoot->ItemID.ToString())),
+				/*bErrorIfNotFound=*/ false);
+			if (ItemTag.IsValid())
+			{
+				ContainedLoot.Add(ItemTag);
+			}
+
 			TSubclassOf<AActor> ClassToSpawn = PickupClass;
 			if (!ClassToSpawn)
 			{
@@ -411,9 +465,72 @@ void AUWAirDrop::GenerateLoot()
 				FActorSpawnParameters SpawnParams;
 				SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
-				World->SpawnActor<AActor>(ClassToSpawn, SpawnLoc, SpawnRot, SpawnParams);
+				AActor* SpawnedPickup = World->SpawnActor<AActor>(ClassToSpawn, SpawnLoc, SpawnRot, SpawnParams);
+				if (SpawnedPickup)
+				{
+					// Configure the pickup with item data via UE reflection
+					// Set ItemID property on AUWPickup
+					if (FProperty* ItemIDProp = SpawnedPickup->GetClass()->FindPropertyByName(TEXT("ItemID")))
+					{
+						FNameProperty* NameProp = CastField<FNameProperty>(ItemIDProp);
+						if (NameProp)
+						{
+							NameProp->SetPropertyValue_InContainer(SpawnedPickup, SelectedLoot->ItemID);
+						}
+					}
+
+					// Set ItemDisplayName
+					if (FProperty* DisplayNameProp = SpawnedPickup->GetClass()->FindPropertyByName(TEXT("ItemDisplayName")))
+					{
+						FTextProperty* TextProp = CastField<FTextProperty>(DisplayNameProp);
+						if (TextProp)
+						{
+							TextProp->SetPropertyValue_InContainer(SpawnedPickup, SelectedLoot->DisplayName);
+						}
+					}
+
+					// Set PickupType
+					if (FProperty* TypeProp = SpawnedPickup->GetClass()->FindPropertyByName(TEXT("PickupType")))
+					{
+						FEnumProperty* EnumProp = CastField<FEnumProperty>(TypeProp);
+						if (EnumProp)
+						{
+							void* ValuePtr = EnumProp->ContainerPtrToValuePtr<void>(SpawnedPickup);
+							FNumericProperty* UnderlyingProp = EnumProp->GetUnderlyingProperty();
+							if (UnderlyingProp)
+							{
+								UnderlyingProp->SetIntPropertyValue(ValuePtr, static_cast<int64>(SelectedLoot->PickupType));
+							}
+						}
+						else if (FByteProperty* ByteProp = CastField<FByteProperty>(TypeProp))
+						{
+							ByteProp->SetPropertyValue_InContainer(SpawnedPickup, static_cast<uint8>(SelectedLoot->PickupType));
+						}
+					}
+
+					// Disable respawn for airdrop loot — once taken, it's gone
+					if (FProperty* RespawnProp = SpawnedPickup->GetClass()->FindPropertyByName(TEXT("bRespawns")))
+					{
+						FBoolProperty* BoolProp = CastField<FBoolProperty>(RespawnProp);
+						if (BoolProp)
+						{
+							BoolProp->SetPropertyValue_InContainer(SpawnedPickup, false);
+						}
+					}
+
+					UE_LOG(LogUWBRAirDrop, Verbose, TEXT("AirDrop [%s]: Spawned procedural pickup '%s' (%s) at (%s)"),
+						*GetName(), *SelectedLoot->ItemID.ToString(), *SelectedLoot->DisplayName.ToString(), *SpawnLoc.ToString());
+				}
+			}
+			else
+			{
+				UE_LOG(LogUWBRAirDrop, Warning, TEXT("AirDrop [%s]: No pickup class available for procedural loot item %d"),
+					*GetName(), i);
 			}
 		}
+
+		UE_LOG(LogUWBRAirDrop, Log, TEXT("AirDrop [%s]: Generated %d procedural loot items (no LootTable)"),
+			*GetName(), NumItems);
 	}
 }
 

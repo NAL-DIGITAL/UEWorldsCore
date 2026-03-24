@@ -69,7 +69,7 @@ FString UUWCreatorSubsystem::SpawnActor(const FString& ClassPath, FVector Locati
 	{
 		for (TActorIterator<AActor> It(World); It; ++It)
 		{
-			if (It->GetActorLabel() == ActorID)
+			if (It->GetActorNameOrLabel() == ActorID)
 			{
 				SpawnedActor = *It;
 				break;

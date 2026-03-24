@@ -1,10 +1,15 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Survival/UWBuildingComponent.h"
+#include "Building/UWBuildZone.h"
+#include "Building/UWOwnershipComponent.h"
+#include "Building/UWPermissionTypes.h"
+#include "Building/UWStructuralIntegrityComponent.h"
 #include "UWGameplay.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 #include "Engine/OverlapResult.h"
@@ -129,6 +134,20 @@ AActor* UUWBuildingComponent::TryPlacePiece(FVector Location, FRotator Rotation)
 		return nullptr;
 	}
 
+	// Ownership check: ensure player has Place permission in the enclosing build zone
+	if (bEnforceOwnership && !HasBuildZonePermission(FinalLocation))
+	{
+		UE_LOG(LogUWGameplay, Verbose, TEXT("UWBuildingComponent: No build permission at location"));
+		return nullptr;
+	}
+
+	// Structural integrity check: placement must have support (ground or adjacent piece)
+	if (bEnableStructuralIntegrity && !HasStructuralSupport(FinalLocation))
+	{
+		UE_LOG(LogUWGameplay, Verbose, TEXT("UWBuildingComponent: No structural support at location (floating placement rejected)"));
+		return nullptr;
+	}
+
 	// Check and deduct resources
 	if (bRequireResources)
 	{
@@ -154,6 +173,19 @@ AActor* UUWBuildingComponent::TryPlacePiece(FVector Location, FRotator Rotation)
 	if (SpawnedPiece)
 	{
 		PlacedActors.Add(TWeakObjectPtr<AActor>(SpawnedPiece));
+
+		// Auto-attach ownership component and assign to placing player
+		if (bEnforceOwnership)
+		{
+			AttachOwnership(SpawnedPiece);
+		}
+
+		// Auto-attach structural integrity component and configure support connections
+		if (bEnableStructuralIntegrity)
+		{
+			AttachStructuralIntegrity(SpawnedPiece, FinalLocation);
+		}
+
 		OnPiecePlaced.Broadcast(SpawnedPiece, Piece.Type);
 
 		UE_LOG(LogUWGameplay, Log, TEXT("UWBuildingComponent: %s placed %s at %s"),
@@ -180,6 +212,18 @@ bool UUWBuildingComponent::CanPlaceAt(FVector Location, FRotator Rotation) const
 
 	// Obstruction check via box overlap
 	if (IsPlacementObstructed(Location, Rotation))
+	{
+		return false;
+	}
+
+	// Ownership zone check
+	if (bEnforceOwnership && !HasBuildZonePermission(Location))
+	{
+		return false;
+	}
+
+	// Structural integrity check: placement needs support
+	if (bEnableStructuralIntegrity && !HasStructuralSupport(Location))
 	{
 		return false;
 	}
@@ -233,6 +277,13 @@ bool UUWBuildingComponent::RemovePiece(AActor* Target)
 		return false;
 	}
 
+	// Check ownership permission: caller must have Destroy level on the target
+	if (bEnforceOwnership && !HasDestroyPermission(Target))
+	{
+		UE_LOG(LogUWGameplay, Verbose, TEXT("UWBuildingComponent: No destroy permission on %s"), *Target->GetName());
+		return false;
+	}
+
 	// Check if this piece was placed by us
 	int32 FoundIndex = PlacedActors.IndexOfByPredicate([Target](const TWeakObjectPtr<AActor>& WeakActor)
 	{
@@ -250,6 +301,18 @@ bool UUWBuildingComponent::RemovePiece(AActor* Target)
 	OnPieceRemoved.Broadcast(Target);
 
 	UE_LOG(LogUWGameplay, Log, TEXT("UWBuildingComponent: Removed %s"), *Target->GetName());
+
+	// If structural integrity is enabled, trigger cascade collapse via the component
+	if (bEnableStructuralIntegrity)
+	{
+		UUWStructuralIntegrityComponent* IntegrityComp = Target->FindComponentByClass<UUWStructuralIntegrityComponent>();
+		if (IntegrityComp)
+		{
+			// Collapse handles destruction + cascade
+			IntegrityComp->Collapse();
+			return true;
+		}
+	}
 
 	Target->Destroy();
 	return true;
@@ -464,6 +527,319 @@ bool UUWBuildingComponent::DeductResources()
 		Piece.ResourceCost, *Piece.RequiredResourceTag.ToString(), *Piece.DisplayName.ToString());
 
 	return true;
+}
+
+// ========================================================================
+// Ownership Integration
+// ========================================================================
+
+bool UUWBuildingComponent::HasBuildZonePermission(FVector Location) const
+{
+	if (!bEnforceOwnership)
+	{
+		return true;
+	}
+
+	AUWBuildZone* Zone = AUWBuildZone::FindZoneAtLocation(this, Location);
+
+	// If no zone contains this location, allow building (open world area)
+	if (!Zone)
+	{
+		return true;
+	}
+
+	FUniqueNetIdRepl PlayerID = GetOwningPlayerID();
+	if (!PlayerID.IsValid())
+	{
+		UE_LOG(LogUWGameplay, Warning, TEXT("UWBuildingComponent: Cannot determine player ID for build zone check"));
+		return false;
+	}
+
+	return Zone->CanPlayerBuild(PlayerID);
+}
+
+bool UUWBuildingComponent::HasDestroyPermission(AActor* Target) const
+{
+	if (!bEnforceOwnership || !Target)
+	{
+		return true;
+	}
+
+	// Check the target actor's UWOwnershipComponent
+	UUWOwnershipComponent* OwnershipComp = Target->FindComponentByClass<UUWOwnershipComponent>();
+	if (!OwnershipComp)
+	{
+		// No ownership component = no ownership restriction
+		return true;
+	}
+
+	FUniqueNetIdRepl PlayerID = GetOwningPlayerID();
+	if (!PlayerID.IsValid())
+	{
+		UE_LOG(LogUWGameplay, Warning, TEXT("UWBuildingComponent: Cannot determine player ID for destroy check"));
+		return false;
+	}
+
+	// Need Destroy level or higher to remove a piece
+	return OwnershipComp->HasPermission(PlayerID, EUWPermissionLevel::Destroy);
+}
+
+FUniqueNetIdRepl UUWBuildingComponent::GetOwningPlayerID() const
+{
+	FUniqueNetIdRepl Result;
+
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return Result;
+	}
+
+	// Owner is typically a Pawn controlled by a PlayerController
+	if (APawn* Pawn = Cast<APawn>(Owner))
+	{
+		if (APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+		{
+			if (APlayerState* PS = PC->PlayerState)
+			{
+				Result = PS->GetUniqueId();
+			}
+		}
+	}
+	else if (APlayerController* PC = Cast<APlayerController>(Owner))
+	{
+		if (APlayerState* PS = PC->PlayerState)
+		{
+			Result = PS->GetUniqueId();
+		}
+	}
+
+	return Result;
+}
+
+void UUWBuildingComponent::AttachOwnership(AActor* SpawnedActor)
+{
+	if (!SpawnedActor)
+	{
+		return;
+	}
+
+	// Don't add a second ownership component if one already exists
+	if (SpawnedActor->FindComponentByClass<UUWOwnershipComponent>())
+	{
+		return;
+	}
+
+	UUWOwnershipComponent* OwnershipComp = NewObject<UUWOwnershipComponent>(SpawnedActor, TEXT("OwnershipComponent"));
+	if (!OwnershipComp)
+	{
+		UE_LOG(LogUWGameplay, Warning, TEXT("UWBuildingComponent: Failed to create UWOwnershipComponent for %s"),
+			*SpawnedActor->GetName());
+		return;
+	}
+
+	OwnershipComp->RegisterComponent();
+
+	// Assign ownership to the placing player
+	FUniqueNetIdRepl PlayerID = GetOwningPlayerID();
+	if (PlayerID.IsValid())
+	{
+		OwnershipComp->SetOwnerPlayer(PlayerID);
+	}
+
+	UE_LOG(LogUWGameplay, Verbose, TEXT("UWBuildingComponent: Attached UWOwnershipComponent to %s (owner: %s)"),
+		*SpawnedActor->GetName(), *PlayerID.ToString());
+}
+
+// ========================================================================
+// Structural Integrity Integration
+// ========================================================================
+
+bool UUWBuildingComponent::TryUpgradePiece(AActor* BuildingPiece, EUWBuildingMaterial NewMaterial)
+{
+	if (!BuildingPiece)
+	{
+		return false;
+	}
+
+	if (GetOwnerRole() != ROLE_Authority)
+	{
+		return false;
+	}
+
+	UUWStructuralIntegrityComponent* IntegrityComp = BuildingPiece->FindComponentByClass<UUWStructuralIntegrityComponent>();
+	if (!IntegrityComp)
+	{
+		UE_LOG(LogUWGameplay, Warning, TEXT("UWBuildingComponent: %s has no UWStructuralIntegrityComponent, cannot upgrade"),
+			*BuildingPiece->GetName());
+		return false;
+	}
+
+	// Verify ownership if enforcement is on
+	if (bEnforceOwnership && !HasDestroyPermission(BuildingPiece))
+	{
+		UE_LOG(LogUWGameplay, Verbose, TEXT("UWBuildingComponent: No permission to upgrade %s"),
+			*BuildingPiece->GetName());
+		return false;
+	}
+
+	return IntegrityComp->UpgradeMaterial(NewMaterial);
+}
+
+bool UUWBuildingComponent::HasStructuralSupport(FVector Location) const
+{
+	if (!bEnableStructuralIntegrity)
+	{
+		return true;
+	}
+
+	// Check 1: Is there ground directly below?
+	if (TraceForGround(Location))
+	{
+		return true;
+	}
+
+	// Check 2: Is there a nearby building piece with structural integrity?
+	if (HasNearbyStructuralSupport(Location))
+	{
+		return true;
+	}
+
+	return false;
+}
+
+void UUWBuildingComponent::AttachStructuralIntegrity(AActor* SpawnedActor, FVector PlacementLocation)
+{
+	if (!SpawnedActor)
+	{
+		return;
+	}
+
+	// Don't add a second integrity component if one already exists
+	if (SpawnedActor->FindComponentByClass<UUWStructuralIntegrityComponent>())
+	{
+		return;
+	}
+
+	UUWStructuralIntegrityComponent* IntegrityComp = NewObject<UUWStructuralIntegrityComponent>(
+		SpawnedActor, TEXT("StructuralIntegrityComponent"));
+	if (!IntegrityComp)
+	{
+		UE_LOG(LogUWGameplay, Warning, TEXT("UWBuildingComponent: Failed to create UWStructuralIntegrityComponent for %s"),
+			*SpawnedActor->GetName());
+		return;
+	}
+
+	// Configure the component before registration
+	IntegrityComp->CurrentMaterial = DefaultMaterial;
+
+	// Copy material tier data from the building component if available
+	if (MaterialTiers.Num() > 0)
+	{
+		IntegrityComp->MaterialTiers = MaterialTiers;
+	}
+
+	// Check ground contact for the placement location
+	IntegrityComp->bIsGrounded = TraceForGround(PlacementLocation);
+
+	IntegrityComp->RegisterComponent();
+
+	// The component's BeginPlay will handle:
+	// - Setting health from material tier
+	// - Auto-detecting support connections
+	// - Calculating initial stability
+
+	UE_LOG(LogUWGameplay, Verbose, TEXT("UWBuildingComponent: Attached UWStructuralIntegrityComponent to %s (material=%d, grounded=%s)"),
+		*SpawnedActor->GetName(), static_cast<uint8>(DefaultMaterial),
+		IntegrityComp->bIsGrounded ? TEXT("true") : TEXT("false"));
+}
+
+bool UUWBuildingComponent::TraceForGround(FVector Location) const
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	// Trace downward to find terrain/landscape/static geometry
+	FVector Start = Location;
+	FVector End = Start - FVector(0.0f, 0.0f, 50.0f);
+
+	FHitResult HitResult;
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(GetOwner());
+
+	// Ignore placed building actors for ground detection
+	for (const TWeakObjectPtr<AActor>& PlacedActor : PlacedActors)
+	{
+		if (AActor* Actor = PlacedActor.Get())
+		{
+			QueryParams.AddIgnoredActor(Actor);
+		}
+	}
+
+	if (World->LineTraceSingleByChannel(HitResult, Start, End, ECC_WorldStatic, QueryParams))
+	{
+		// Check that we hit actual terrain, not another building piece
+		AActor* HitActor = HitResult.GetActor();
+		if (HitActor)
+		{
+			UUWStructuralIntegrityComponent* OtherIntegrity = HitActor->FindComponentByClass<UUWStructuralIntegrityComponent>();
+			if (OtherIntegrity)
+			{
+				// Hit another building piece — not considered ground
+				return false;
+			}
+		}
+		return true;
+	}
+
+	return false;
+}
+
+bool UUWBuildingComponent::HasNearbyStructuralSupport(FVector Location) const
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	// Sphere overlap to find nearby building pieces
+	const float SearchRadius = 150.0f;
+	FCollisionShape SphereShape;
+	SphereShape.SetSphere(SearchRadius);
+
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(GetOwner());
+
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByChannel(
+		Overlaps,
+		Location,
+		FQuat::Identity,
+		ECC_WorldStatic,
+		SphereShape,
+		QueryParams
+	);
+
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* OtherActor = Overlap.GetActor();
+		if (!OtherActor)
+		{
+			continue;
+		}
+
+		UUWStructuralIntegrityComponent* OtherIntegrity = OtherActor->FindComponentByClass<UUWStructuralIntegrityComponent>();
+		if (OtherIntegrity && OtherIntegrity->bIsStable)
+		{
+			// Found a stable building piece nearby — placement has support
+			return true;
+		}
+	}
+
+	return false;
 }
 
 void UUWBuildingComponent::OnRep_bIsInBuildMode()

@@ -182,7 +182,9 @@
 		},
 		{
 			"Name": "PCGExtendedToolkit",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true,
+			"SupportedTargetPlatforms": [ "Win64", "Linux" ]
 		},
 		{
 			"Name": "PCG",

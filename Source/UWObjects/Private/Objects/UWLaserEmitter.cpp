@@ -11,6 +11,7 @@ AUWLaserEmitter::AUWLaserEmitter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
+	MinTrustRank = 3;
 
 	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;

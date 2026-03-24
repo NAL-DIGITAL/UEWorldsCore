@@ -27,9 +27,9 @@ public:
 
 	virtual void BeginPlay() override;
 
-	/** Convert damage amount to ALSXT strength tag */
+	/** Convert damage amount to ALSXT strength tag using configurable thresholds */
 	UFUNCTION(BlueprintCallable, Category = "UW|Bridge")
-	static FGameplayTag DamageToStrengthTag(float Damage);
+	FGameplayTag DamageToStrengthTag(float Damage) const;
 
 	/** Convert UW damage type tag to ALSXT impact form tag */
 	UFUNCTION(BlueprintCallable, Category = "UW|Bridge")

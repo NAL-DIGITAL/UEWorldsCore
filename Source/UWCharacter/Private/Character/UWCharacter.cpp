@@ -18,6 +18,7 @@
 #include "Settings/AlsCharacterSettings.h"
 #include "Settings/AlsxtCharacterSettings.h"
 #include "Settings/AlsxtCharacterAdvancedSettings.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 AUWCharacter::AUWCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -208,6 +209,7 @@ void AUWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	UWIC->BindNativeAction(InputConfig, UWTags::Input_Crouch, ETriggerEvent::Started, this, &ThisClass::Input_Crouch);
 	UWIC->BindNativeAction(InputConfig, UWTags::Input_Interact, ETriggerEvent::Started, this, &ThisClass::Input_Interact);
 	UWIC->BindNativeAction(InputConfig, UWTags::Input_AutoRun, ETriggerEvent::Started, this, &ThisClass::Input_AutoRun);
+	UWIC->BindNativeAction(InputConfig, UWTags::Input_Camera_Toggle, ETriggerEvent::Started, this, &ThisClass::Input_CameraToggle);
 
 	// Bind ability actions (attack, reload, items, etc.) — auto-bridges to GAS
 	UWIC->BindAbilityActions(InputConfig, this,
@@ -323,6 +325,13 @@ void AUWCharacter::Input_AutoRun(const FInputActionValue& Value)
 	bAutoRunning = !bAutoRunning;
 }
 
+void AUWCharacter::Input_CameraToggle(const FInputActionValue& Value)
+{
+	SetViewMode(GetViewMode() == AlsViewModeTags::ThirdPerson
+		? AlsViewModeTags::FirstPerson
+		: AlsViewModeTags::ThirdPerson);
+}
+
 void AUWCharacter::Input_AbilityInputTagPressed(FGameplayTag InputTag)
 {
 	if (AbilitySystemComponent)
@@ -404,6 +413,7 @@ void AUWCharacter::Tick(float DeltaTime)
 
 		UpdateMetricRegeneration(DeltaTime);
 		UpdateModifiers(DeltaTime);
+		UpdateSwimming(DeltaTime);
 	}
 }
 
@@ -422,6 +432,9 @@ void AUWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, CharacterLifeState, PushParams);
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, CustomMetrics, PushParams);
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, MeshMode, PushParams);
+
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, bIsSwimming, PushParams);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWCharacter, bIsUnderwater, PushParams);
 
 	FDoRepLifetimeParams OwnerOnlyPush;
 	OwnerOnlyPush.bIsPushBased = true;
@@ -1160,6 +1173,189 @@ FGameplayTag AUWCharacter::GetStaminaLevelTag() const
 	if (Pct > 0.5f) return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Stamina.Full"));
 	if (Pct > 0.1f) return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Stamina.Low"));
 	return FGameplayTag::RequestGameplayTag(FName("UW.State.Character.Stamina.Exhausted"));
+}
+
+// ========== Swimming ==========
+
+void AUWCharacter::EnterWater(AUWWater* WaterVolume, float WaterSwimSpeed, float WaterOxygenDrainRate)
+{
+	if (!WaterVolume)
+	{
+		return;
+	}
+
+	CurrentWaterVolume = WaterVolume;
+	CachedWaterSwimSpeed = WaterSwimSpeed;
+	CachedWaterOxygenDrainRate = WaterOxygenDrainRate;
+
+	if (HasAuthority())
+	{
+		UW_SET_REPLICATED(AUWCharacter, this, bIsSwimming, true);
+	}
+
+	// Apply swim speed from water volume with character multiplier
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->MaxSwimSpeed = WaterSwimSpeed * SwimSpeedMultiplier;
+	}
+
+	K2_OnEnteredWater(WaterVolume);
+
+	UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: Entered water volume %s"),
+		*GetName(), *WaterVolume->GetName());
+}
+
+void AUWCharacter::ExitWater()
+{
+	AUWWater* PreviousWater = CurrentWaterVolume.Get();
+	CurrentWaterVolume.Reset();
+
+	if (HasAuthority())
+	{
+		UW_SET_REPLICATED(AUWCharacter, this, bIsSwimming, false);
+		UW_SET_REPLICATED(AUWCharacter, this, bIsUnderwater, false);
+	}
+
+	K2_OnExitedWater();
+
+	UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: Exited water volume %s"),
+		*GetName(), PreviousWater ? *PreviousWater->GetName() : TEXT("None"));
+}
+
+void AUWCharacter::SetIsUnderwater(bool bNewUnderwater)
+{
+	if (bIsUnderwater == bNewUnderwater)
+	{
+		return;
+	}
+
+	if (HasAuthority())
+	{
+		UW_SET_REPLICATED(AUWCharacter, this, bIsUnderwater, bNewUnderwater);
+	}
+
+	if (bNewUnderwater)
+	{
+		K2_OnSubmerged();
+	}
+	else
+	{
+		K2_OnSurfaced();
+	}
+}
+
+float AUWCharacter::GetSwimSpeed() const
+{
+	return CachedWaterSwimSpeed * SwimSpeedMultiplier;
+}
+
+void AUWCharacter::UpdateSwimming(float DeltaTime)
+{
+	if (!bIsSwimming || !HasAuthority())
+	{
+		return;
+	}
+
+	// Handle oxygen drain/recovery via UWSurvivalStatsComponent (accessed via runtime class lookup
+	// to avoid circular module dependency between UWCharacter and UWGameplay)
+	static UClass* SurvivalStatsClass = nullptr;
+	if (!SurvivalStatsClass)
+	{
+		SurvivalStatsClass = StaticLoadClass(UActorComponent::StaticClass(), nullptr,
+			TEXT("/Script/UWGameplay.UWSurvivalStatsComponent"));
+	}
+
+	if (!SurvivalStatsClass)
+	{
+		return;
+	}
+
+	UActorComponent* SurvivalComp = GetComponentByClass(SurvivalStatsClass);
+	if (!SurvivalComp)
+	{
+		return;
+	}
+
+	if (bIsUnderwater)
+	{
+		// Drain oxygen when underwater using cached rate from water volume
+		static UFunction* DrainFunc = nullptr;
+		if (!DrainFunc)
+		{
+			DrainFunc = SurvivalStatsClass->FindFunctionByName(FName("DrainOxygen"));
+		}
+		if (DrainFunc)
+		{
+			struct { float Amount; } Params;
+			Params.Amount = CachedWaterOxygenDrainRate * DeltaTime;
+			SurvivalComp->ProcessEvent(DrainFunc, &Params);
+		}
+	}
+	else
+	{
+		// Recover oxygen when at the surface (even while swimming)
+		// Read OxygenRecoveryRate property from the component
+		float RecoveryRate = 10.0f;
+		if (FFloatProperty* RecoveryRateProp = CastField<FFloatProperty>(
+			SurvivalStatsClass->FindPropertyByName(FName("OxygenRecoveryRate"))))
+		{
+			RecoveryRate = RecoveryRateProp->GetPropertyValue_InContainer(SurvivalComp);
+		}
+
+		static UFunction* RecoverFunc = nullptr;
+		if (!RecoverFunc)
+		{
+			RecoverFunc = SurvivalStatsClass->FindFunctionByName(FName("RecoverOxygen"));
+		}
+		if (RecoverFunc)
+		{
+			struct { float Amount; } Params;
+			Params.Amount = RecoveryRate * DeltaTime;
+			SurvivalComp->ProcessEvent(RecoverFunc, &Params);
+		}
+	}
+}
+
+bool AUWCharacter::HasOxygenSystem() const
+{
+	static UClass* SurvivalStatsClass = nullptr;
+	if (!SurvivalStatsClass)
+	{
+		SurvivalStatsClass = StaticLoadClass(UActorComponent::StaticClass(), nullptr,
+			TEXT("/Script/UWGameplay.UWSurvivalStatsComponent"));
+	}
+
+	if (SurvivalStatsClass)
+	{
+		return GetComponentByClass(SurvivalStatsClass) != nullptr;
+	}
+	return false;
+}
+
+void AUWCharacter::OnRep_bIsSwimming()
+{
+	// Client-side: swimming state has replicated from server
+	if (bIsSwimming)
+	{
+		UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: OnRep swimming started"), *GetName());
+	}
+	else
+	{
+		UE_LOG(LogUWCharacter, Verbose, TEXT("UWCharacter %s: OnRep swimming ended"), *GetName());
+	}
+}
+
+void AUWCharacter::OnRep_bIsUnderwater()
+{
+	// Client-side: underwater state has replicated from server
+	if (bIsUnderwater)
+	{
+		K2_OnSubmerged();
+	}
+	else
+	{
+		K2_OnSurfaced();
+	}
 }
 
 // ========== VRM Dual-Mode ==========
