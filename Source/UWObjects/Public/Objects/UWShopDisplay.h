@@ -15,7 +15,7 @@ enum class EUWShopDisplayMode : uint8
 };
 
 USTRUCT(BlueprintType)
-struct UWOBJECTS_API FUWShopItem
+struct UWOBJECTS_API FUWDisplayItem
 {
 	GENERATED_BODY()
 
@@ -54,7 +54,7 @@ public:
 	AUWShopDisplay();
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "Shop")
-	TArray<FUWShopItem> Items;
+	TArray<FUWDisplayItem> Items;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop")
 	EUWShopDisplayMode DisplayMode = EUWShopDisplayMode::Pedestal;

@@ -43,7 +43,7 @@ void AUWShopDisplay::ServerPurchaseItem_Implementation(APlayerController* Buyer,
 {
 	if (!Buyer || !Items.IsValidIndex(ItemIndex)) return;
 
-	const FUWShopItem& Item = Items[ItemIndex];
+	const FUWDisplayItem& Item = Items[ItemIndex];
 
 	const UUWEconomySettings* Settings = UUWEconomySettings::Get();
 	if (Settings && Item.Price > Settings->MaxShopItemPrice)
