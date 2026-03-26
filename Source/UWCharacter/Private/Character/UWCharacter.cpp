@@ -1,8 +1,11 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Character/UWCharacter.h"
+#include "Objects/UWWater.h"
 #include "Core/UWReplicationMacros.h"
 #include "Core/UWSubsystem.h"
+#include "Core/UWCoreDelegates.h"
+#include "Types/UWDamageTypes.h"
 #include "Core/UWGameplayTags.h"
 #include "Primitives/UWInteraction.h"
 #include "UWCharacterModule.h"
@@ -983,6 +986,49 @@ float AUWCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 	if (ActualDamage > 0.0f && IsAlive())
 	{
 		ModifyMetric(FName("Health"), -ActualDamage, DamageCauser, true);
+
+		// Compute hit location from damage event
+		FVector HitLocation = GetActorLocation();
+		if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+		{
+			HitLocation = static_cast<const FPointDamageEvent&>(DamageEvent).HitInfo.ImpactPoint;
+		}
+
+		// Choose event tag based on damage severity
+		FGameplayTag EventTag;
+		if (!IsAlive())
+		{
+			EventTag = FGameplayTag::RequestGameplayTag(FName("UW.Event.Kill"), false);
+		}
+		else if (ActualDamage > 50.0f)
+		{
+			EventTag = FGameplayTag::RequestGameplayTag(FName("UW.Event.HeavyHit"), false);
+		}
+		else
+		{
+			EventTag = FGameplayTag::RequestGameplayTag(FName("UW.Event.Hit"), false);
+		}
+
+		// Broadcast game-juice feedback via delegate (UUWFeedbackSubsystem subscribes from UWGameplay)
+		if (EventTag.IsValid())
+		{
+			AActor* InstigatorActor = EventInstigator ? EventInstigator->GetPawn() : DamageCauser;
+			FUWCoreDelegates::OnGameFeedbackRequested.Broadcast(EventTag, InstigatorActor, this, HitLocation);
+		}
+
+		// Broadcast damage visual feedback via delegate (UUWDamageFeedbackComponent subscribes from UWCombat)
+		{
+			FUWDamageContext Context;
+			Context.Instigator = EventInstigator ? EventInstigator->GetPawn() : nullptr;
+			Context.DamageCauser = DamageCauser;
+			Context.BaseDamage = ActualDamage;
+			Context.HitLocation = HitLocation;
+			if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+			{
+				Context.HitBone = static_cast<const FPointDamageEvent&>(DamageEvent).HitInfo.BoneName;
+			}
+			FUWCoreDelegates::OnDamageVisualRequested.Broadcast(this, ActualDamage, Context);
+		}
 	}
 
 	return ActualDamage;

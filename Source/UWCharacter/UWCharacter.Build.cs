@@ -18,13 +18,10 @@ public class UWCharacter : ModuleRules
 			"GameplayTags",
 			"GameplayTasks",
 			"UEWorldsCore",
-			"UWObjects",           // AUWWater referenced in UWCharacter.h (swimming system)
 			"ALS",
 			"ALSXT",               // AAlsxtCharacterAdvanced base class
 			"SignificanceManager"
 		});
-
-		CircularlyReferencedDependentModules.Add("UWObjects");
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
@@ -41,7 +38,13 @@ public class UWCharacter : ModuleRules
 			"HeadMountedDisplay",  // HMD queries for VR detection
 			"IKRig",               // UIKRetargeter (VRMRetargeter property)
 			"NetCore",             // PushModel (MarkPropertyDirty)
-			"CableComponent"       // UCableComponent for grapple hook visual cable
+			"CableComponent",      // UCableComponent for grapple hook visual cable
+			"UWObjects"            // UWWater.h included in UWCharacter.cpp only (private, not public)
 		});
+
+		// Circular dependencies BROKEN (2026-03-26):
+		// - UWGameplay REMOVED: feedback now via FUWCoreDelegates::OnGameFeedbackRequested
+		// - UWCombat REMOVED: damage visuals now via FUWCoreDelegates::OnDamageVisualRequested
+		// - UWObjects moved from PUBLIC to PRIVATE: UWCharacter.h only forward-declares AUWWater
 	}
 }

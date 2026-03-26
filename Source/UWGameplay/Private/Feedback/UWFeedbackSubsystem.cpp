@@ -2,6 +2,7 @@
 
 #include "Feedback/UWFeedbackSubsystem.h"
 #include "Feedback/UWJuiceProfile.h"
+#include "Core/UWCoreDelegates.h"
 #include "UWGameplay.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -89,6 +90,9 @@ void UUWFeedbackSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	bTimeDilationActive = false;
 	BaseTimeDilation = 1.0f;
 
+	// Subscribe to cross-module damage feedback delegate (publisher: AUWCharacter in UWCharacter module)
+	FUWCoreDelegates::OnGameFeedbackRequested.AddUObject(this, &UUWFeedbackSubsystem::HandleGameFeedbackRequested);
+
 	UE_LOG(LogUWGameplay, Log, TEXT("UWFeedbackSubsystem initialized."));
 }
 
@@ -106,6 +110,8 @@ void UUWFeedbackSubsystem::Deinitialize()
 	ActiveFOVPunches.Empty();
 	LastTriggerTimes.Empty();
 	ActiveProfile = nullptr;
+
+	FUWCoreDelegates::OnGameFeedbackRequested.RemoveAll(this);
 
 	UE_LOG(LogUWGameplay, Log, TEXT("UWFeedbackSubsystem deinitialized."));
 	Super::Deinitialize();
@@ -1017,4 +1023,13 @@ void UUWFeedbackSubsystem::RestoreTimeDilation()
 	{
 		World->GetWorldSettings()->SetTimeDilation(BaseTimeDilation);
 	}
+}
+
+// ============================================================================
+// Cross-module delegate handler
+// ============================================================================
+
+void UUWFeedbackSubsystem::HandleGameFeedbackRequested(FGameplayTag EventTag, AActor* Instigator, AActor* Target, FVector Location)
+{
+	TriggerFeedback(EventTag, Instigator, Target, Location);
 }

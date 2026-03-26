@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Components/UWDamageFeedbackComponent.h"
+#include "Core/UWCoreDelegates.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/WidgetComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -9,6 +10,28 @@
 UUWDamageFeedbackComponent::UUWDamageFeedbackComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+}
+
+void UUWDamageFeedbackComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Subscribe to cross-module damage visual delegate (publisher: AUWCharacter in UWCharacter module)
+	FUWCoreDelegates::OnDamageVisualRequested.AddUObject(this, &UUWDamageFeedbackComponent::HandleDamageVisualRequested);
+}
+
+void UUWDamageFeedbackComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	FUWCoreDelegates::OnDamageVisualRequested.RemoveAll(this);
+	Super::EndPlay(EndPlayReason);
+}
+
+void UUWDamageFeedbackComponent::HandleDamageVisualRequested(AActor* Target, float FinalDamage, const FUWDamageContext& Context)
+{
+	if (Target == GetOwner())
+	{
+		ShowDamageReceived(Context, FinalDamage);
+	}
 }
 
 void UUWDamageFeedbackComponent::ShowDamageReceived(const FUWDamageContext& Context, float FinalDamage)

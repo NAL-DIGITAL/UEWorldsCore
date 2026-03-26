@@ -262,4 +262,7 @@ private:
 
 	/** Restore world time dilation to base. */
 	void RestoreTimeDilation();
+
+	/** Handler for FUWCoreDelegates::OnGameFeedbackRequested (cross-module from UWCharacter) */
+	void HandleGameFeedbackRequested(FGameplayTag EventTag, AActor* Instigator, AActor* Target, FVector Location);
 };

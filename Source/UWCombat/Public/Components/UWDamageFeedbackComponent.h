@@ -38,9 +38,16 @@ public:
 	void ShowDamageDealt(const FUWDamageContext& Context, float FinalDamage);
 
 protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	/** Spawn a floating damage number widget at a world location */
 	void SpawnDamageNumber(float Damage, FVector WorldLocation, bool bCritical);
 
 	/** Show a directional hit indicator pointing toward the damage source */
 	void ShowHitDirectionIndicator(FVector DamageSourceLocation);
+
+private:
+	/** Handler for FUWCoreDelegates::OnDamageVisualRequested (cross-module from UWCharacter) */
+	void HandleDamageVisualRequested(AActor* Target, float FinalDamage, const FUWDamageContext& Context);
 };
