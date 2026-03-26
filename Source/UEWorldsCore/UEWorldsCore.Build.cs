@@ -14,13 +14,17 @@ public class UEWorldsCore : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"GameplayTags",
-			"NetCore"
+			"NetCore",
+			"NNE"              // ML/UWOnnxModel.h — shared ONNX inference wrapper
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Slate",
 			"SlateCore",
+			"HTTP",            // UWPaymentClient HTTP requests
+			"Json",            // JSON serialization for payment payloads
+			"JsonUtilities",
 			"LuaMachine"       // Lua scripting via rdeioris/LuaMachine
 		});
 	}

@@ -9,6 +9,7 @@
 #include "Core/UWGameplayTags.h"
 #include "Core/UWGameplayMessageSubsystem.h"
 #include "Mutators/UWMutatorSubsystem.h"
+#include "Network/UWSharedAuthoritySubsystem.h"
 #include "Core/UWMessageTags.h"
 #include "GameMode/ModularExperienceDefinition.h"
 #include "ActorComponent/ModularExperienceComponent.h"
@@ -377,6 +378,19 @@ void AUWGameModeBase::ApplyModeConfig(const UUWGameModeConfig* Config)
 		UWGS->ScoreConfig = Common.ScoreConfig;
 		MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, MatchTimeLimit, UWGS);
 		MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, ScoreLimit, UWGS);
+	}
+
+	// Apply network topology
+	if (Config->NetworkTopology == EUWNetworkTopology::Shared)
+	{
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UUWSharedAuthoritySubsystem* SharedAuth = GI->GetSubsystem<UUWSharedAuthoritySubsystem>())
+			{
+				SharedAuth->ActivateSharedMode();
+				UE_LOG(LogTemp, Log, TEXT("GameMode: Shared mode activated for %s"), *Config->GameModeTag.ToString());
+			}
+		}
 	}
 }
 

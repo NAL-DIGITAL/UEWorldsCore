@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "Creator/UWLevelLink.h"
 #include "UWWorldFormat.generated.h"
 
 /** Variant property value for JSON serialization */
@@ -201,6 +202,10 @@ struct UWCREATOR_API FUWWorldDocument
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	TArray<FUWConnectionRecord> Connections;
+
+	/** Links to other levels for seamless streaming transitions */
+	UPROPERTY()
+	TArray<FUWLevelLink> LinkedLevels;
 
 	/** Find actor record by ID */
 	FUWActorRecord* FindActor(const FString& ActorID);

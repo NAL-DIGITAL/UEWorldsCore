@@ -6,6 +6,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "GameModes/UWScoreTypes.h"
+#include "Network/UWNetworkAuthority.h"
 #include "UWGameModeConfig.generated.h"
 
 // ========== Mode-Specific Config Structs ==========
@@ -351,6 +352,10 @@ public:
 	/** Network optimization preset */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Network")
 	FUWNetworkPreset NetworkPreset;
+
+	/** Network topology — Dedicated (server authority) or Shared (distributed authority) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Network")
+	EUWNetworkTopology NetworkTopology = EUWNetworkTopology::Dedicated;
 
 	// ========== Mode-Specific ==========
 

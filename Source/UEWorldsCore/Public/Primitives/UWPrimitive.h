@@ -7,6 +7,7 @@
 #include "GameplayTagContainer.h"
 #include "GameplayTagAssetInterface.h"
 #include "GameFramework/OnlineReplStructs.h"
+#include "Network/UWOrphanPolicy.h"
 #include "UWPrimitive.generated.h"
 
 class UUWSubsystem;
@@ -95,6 +96,18 @@ public:
 	/** Current state of the primitive */
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentState, BlueprintReadOnly, Category = "UW Primitive|State")
 	EUWPrimitiveState CurrentState;
+
+	/** Player who originally spawned this primitive (immutable after spawn) */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "UW Primitive|Authority")
+	FUniqueNetIdRepl OwningPlayerId;
+
+	/** Player currently controlling this primitive (mutable — can be transferred) */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "UW Primitive|Authority")
+	FUniqueNetIdRepl AuthorityPlayerId;
+
+	/** What happens when authority owner disconnects in Shared mode */
+	UPROPERTY(EditDefaultsOnly, Replicated, BlueprintReadOnly, Category = "UW Primitive|Authority")
+	EUWOrphanPolicy OrphanPolicy = EUWOrphanPolicy::KeepAndMigrate;
 
 	/** Is the primitive active? */
 	UFUNCTION(BlueprintPure, Category = "UW Primitive|State")

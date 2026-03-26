@@ -4,15 +4,17 @@
 #include "Core/UWSubsystem.h"
 #include "Core/UWReplicationMacros.h"
 #include "Core/UWSignalBus.h"
+#include "Core/UWGameplayMessageSubsystem.h"
 #include "Conditions/UWCondition.h"
 #include "UEWorldsCore.h"
 
 // Static trust-check delegate — bound by UWSocial module, consumed here
 FUWTrustCheckDelegate AUWPrimitive::OnTrustCheck;
 
-// Game-thread-only signal cycle detection (not thread_local — UE game thread only)
-static TSet<const AUWPrimitive*> GSignalVisitedSet;
-static int32 GSignalDepth = 0;
+// Signal cycle detection — thread_local for safety if signals ever fire from
+// non-game threads (e.g. MassEntity processors, async tasks).
+static thread_local TSet<const AUWPrimitive*> GSignalVisitedSet;
+static thread_local int32 GSignalDepth = 0;
 
 AUWPrimitive::AUWPrimitive()
 {
@@ -72,6 +74,9 @@ void AUWPrimitive::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	Params.bIsPushBased = true;
 	Params.Condition = COND_None;
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, CurrentState, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, OwningPlayerId, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, AuthorityPlayerId, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, OrphanPolicy, Params);
 }
 
 void AUWPrimitive::Activate()
@@ -149,6 +154,27 @@ void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 		if (AUWPrimitive* ConnectedPrimitive = SoftPrimitive.Get())
 		{
 			ConnectedPrimitive->ReceiveSignal(this, SignalName, Payload);
+		}
+	}
+
+	// Emit a GameplayMessage so progression systems (quests, achievements)
+	// can react to signal events without coupling to UWObjects directly.
+	if (GSignalDepth == 1)  // Only emit for top-level signals, not cascaded ones
+	{
+		if (UUWGameplayMessageSubsystem* MsgSys = UUWGameplayMessageSubsystem::Get(this))
+		{
+			FString ChannelStr = FString::Printf(TEXT("UW.Signal.%s"), *SignalName.ToString());
+			FGameplayTag Channel = FGameplayTag::RequestGameplayTag(FName(*ChannelStr), false);
+			if (Channel.IsValid())
+			{
+				FUWGameplayMessage Msg;
+				Msg.Source = this;
+				Msg.Target = Payload.RelatedActor;
+				Msg.Value = Payload.Value;
+				Msg.bFlag = Payload.bBoolValue;
+				Msg.Location = Payload.Location;
+				MsgSys->BroadcastMessage(Channel, Msg);
+			}
 		}
 	}
 
