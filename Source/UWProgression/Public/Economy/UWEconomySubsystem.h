@@ -309,6 +309,29 @@ protected:
 	UPROPERTY()
 	FDateTime SubscriptionExpires;
 
+	// --- Daily spend tracking ---
+
+	/** Total amount spent today (all currencies, converted to canonical value). */
+	UPROPERTY()
+	float TotalSpentToday = 0.0f;
+
+	/** Date of the last spend-tracking reset. Compared by calendar day. */
+	UPROPERTY()
+	FDateTime LastSpendResetDate;
+
+	/** Maximum number of transactions to keep in history. */
+	static constexpr int32 MaxTransactionHistory = 1000;
+
+	/**
+	 * Check whether spending Amount would exceed the daily limit.
+	 * Resets the counter if a new calendar day has started.
+	 * Returns true if the spend is allowed, false otherwise.
+	 */
+	bool CheckDailySpendLimit(float Amount);
+
+	/** Record the spend after a successful purchase. Call AFTER CheckDailySpendLimit succeeds. */
+	void RecordDailySpend(float Amount);
+
 	// Initialize default currencies
 	void InitializeCurrencies();
 

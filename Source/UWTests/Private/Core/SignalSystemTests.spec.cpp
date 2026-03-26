@@ -28,10 +28,10 @@ BEGIN_DEFINE_SPEC(FUWSignalSystemSpec, "UEWorlds.Core.Signal",
 		return TestWorld->SpawnActor<AUWDoor>(AUWDoor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
 	}
 
-	/** Connect two primitives via soft object pointer */
+	/** Connect two primitives */
 	void Connect(AUWPrimitive* Source, AUWPrimitive* Target)
 	{
-		Source->ConnectedPrimitives.Add(TSoftObjectPtr<AUWPrimitive>(Target));
+		Source->ConnectedPrimitives.Add(Target);
 	}
 
 END_DEFINE_SPEC(FUWSignalSystemSpec)

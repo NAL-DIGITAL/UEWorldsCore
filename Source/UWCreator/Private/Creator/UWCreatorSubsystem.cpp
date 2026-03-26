@@ -299,9 +299,8 @@ FUWWorldDocument UUWCreatorSubsystem::GetWorldDocument() const
 			continue;
 		}
 
-		for (const TSoftObjectPtr<AUWPrimitive>& ConnPtr : SourcePrimitive->ConnectedPrimitives)
+		for (const AUWPrimitive* Target : SourcePrimitive->ConnectedPrimitives)
 		{
-			const AUWPrimitive* Target = ConnPtr.Get();
 			if (Target)
 			{
 				FUWConnectionRecord Conn;
@@ -403,7 +402,7 @@ bool UUWCreatorSubsystem::LoadWorldFromJson(const FString& JsonString)
 
 		if (SourcePrim && TargetPrim)
 		{
-			SourcePrim->ConnectedPrimitives.AddUnique(TSoftObjectPtr<AUWPrimitive>(TargetPrim));
+			SourcePrim->ConnectedPrimitives.AddUnique(TargetPrim);
 		}
 	}
 

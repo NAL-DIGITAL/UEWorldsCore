@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Core/UWScriptingSubsystem.h"
+#include "Core/UWPropertySecurity.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
@@ -297,7 +298,7 @@ bool UUWScriptingSubsystem::SetActorProperty(const FString& ActorID, FName Prope
 
 	// Try the actor class first
 	FProperty* Prop = Actor->GetClass()->FindPropertyByName(PropertyName);
-	void* Container = Actor;
+	UObject* Container = Actor;
 
 	// If not found on actor, search components
 	if (!Prop)
@@ -320,9 +321,20 @@ bool UUWScriptingSubsystem::SetActorProperty(const FString& ActorID, FName Prope
 		return false;
 	}
 
+	// --- Security filter: validate the property is safe to write via scripting ---
+	const bool bHasAuthority = Actor->HasAuthority();
+	FString BlockReason;
+	if (!FUWPropertySecurity::IsPropertyWritable(Prop, Container, bHasAuthority, BlockReason))
+	{
+		UE_LOG(LogUWScripting, Warning,
+			TEXT("SetActorProperty: BLOCKED write to '%s.%s' (actor '%s'): %s"),
+			*Container->GetClass()->GetName(), *PropertyName.ToString(), *ActorID, *BlockReason);
+		return false;
+	}
+
 	// Use UE reflection to set from string
 	void* ValuePtr = Prop->ContainerPtrToValuePtr<void>(Container);
-	if (Prop->ImportText_Direct(*Value, ValuePtr, static_cast<UObject*>(Container), PPF_None))
+	if (Prop->ImportText_Direct(*Value, ValuePtr, Container, PPF_None))
 	{
 		UE_LOG(LogUWScripting, Log, TEXT("SetActorProperty: %s.%s = %s"), *ActorID, *PropertyName.ToString(), *Value);
 		return true;

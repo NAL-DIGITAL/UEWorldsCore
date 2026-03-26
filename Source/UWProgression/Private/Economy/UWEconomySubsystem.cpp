@@ -3,6 +3,7 @@
 #include "Economy/UWEconomySubsystem.h"
 #include "Economy/UWLocalEconomyProvider.h"
 #include "Economy/UWEconomyProvider.h"
+#include "Economy/UWEconomySettings.h"
 #include "Avatar/UWAvatarSubsystem.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
@@ -395,11 +396,55 @@ bool UUWEconomySubsystem::PurchaseItem(const FString& ItemID, FName PreferredCur
 		return false;
 	}
 
-	// Process purchase
-	if (!RemoveCurrency(SelectedPrice->CurrencyID, SelectedPrice->Amount, EUWTransactionType::Purchase))
+	// [H4] Enforce daily spend limit
+	if (!CheckDailySpendLimit(static_cast<float>(SelectedPrice->Amount)))
 	{
-		OnPurchaseFailed.Broadcast(TEXT("Failed to deduct currency"));
+		OnPurchaseFailed.Broadcast(TEXT("Daily spend limit reached"));
 		return false;
+	}
+
+	// [C2] Atomic purchase: delegate to provider's atomic PurchaseItem when available
+	bool bUsedProvider = false;
+	if (EconomyProvider.GetObject())
+	{
+		FGameplayTag CurrencyTag = FGameplayTag::RequestGameplayTag(SelectedPrice->CurrencyID, false);
+		if (CurrencyTag.IsValid())
+		{
+			EUWPurchaseResult Result = IUWEconomyProvider::Execute_PurchaseItem(
+				EconomyProvider.GetObject(), GetLocalPlayerID(), ItemID, CurrencyTag);
+
+			if (Result != EUWPurchaseResult::Success)
+			{
+				OnPurchaseFailed.Broadcast(
+					Result == EUWPurchaseResult::InsufficientFunds ? TEXT("Insufficient funds") : TEXT("Purchase failed"));
+				return false;
+			}
+
+			// Sync local bookkeeping after atomic provider deduction
+			FUWCurrencyBalance* Balance = FindBalance(SelectedPrice->CurrencyID);
+			if (Balance)
+			{
+				int64 NewAmount = IUWEconomyProvider::Execute_GetBalance(
+					EconomyProvider.GetObject(), GetLocalPlayerID(), CurrencyTag);
+				Balance->Amount = NewAmount;
+				Balance->LifetimeSpent += SelectedPrice->Amount;
+				OnCurrencyChanged.Broadcast(SelectedPrice->CurrencyID, NewAmount);
+			}
+
+			RecordDailySpend(static_cast<float>(SelectedPrice->Amount));
+			bUsedProvider = true;
+		}
+	}
+
+	if (!bUsedProvider)
+	{
+		// Local fallback: RemoveCurrency is synchronous and atomic (check+deduct in one call)
+		if (!RemoveCurrency(SelectedPrice->CurrencyID, SelectedPrice->Amount, EUWTransactionType::Purchase))
+		{
+			OnPurchaseFailed.Broadcast(TEXT("Failed to deduct currency"));
+			return false;
+		}
+		RecordDailySpend(static_cast<float>(SelectedPrice->Amount));
 	}
 
 	// Grant item
@@ -434,6 +479,12 @@ bool UUWEconomySubsystem::PurchaseItem(const FString& ItemID, FName PreferredCur
 	Transaction.CurrencyChanges.Add(Change);
 
 	TransactionHistory.Insert(Transaction, 0);
+
+	// [M3] Cap transaction history
+	while (TransactionHistory.Num() > MaxTransactionHistory)
+	{
+		TransactionHistory.RemoveAt(TransactionHistory.Num() - 1);
+	}
 
 	OnPurchaseCompleted.Broadcast(Transaction);
 	SaveData();
@@ -470,12 +521,20 @@ bool UUWEconomySubsystem::PurchaseBundle(const FString& BundleID, FName Preferre
 		return false;
 	}
 
+	// [H4] Enforce daily spend limit
+	if (!CheckDailySpendLimit(static_cast<float>(SelectedPrice->Amount)))
+	{
+		OnPurchaseFailed.Broadcast(TEXT("Daily spend limit reached"));
+		return false;
+	}
+
 	// Process purchase
 	if (!RemoveCurrency(SelectedPrice->CurrencyID, SelectedPrice->Amount, EUWTransactionType::Purchase))
 	{
 		OnPurchaseFailed.Broadcast(TEXT("Failed to deduct currency"));
 		return false;
 	}
+	RecordDailySpend(static_cast<float>(SelectedPrice->Amount));
 
 	// Grant all items in bundle
 	for (const FString& ItemID : Bundle.ItemIDs)
@@ -503,6 +562,12 @@ bool UUWEconomySubsystem::PurchaseBundle(const FString& BundleID, FName Preferre
 	Transaction.CurrencyChanges.Add(Change);
 
 	TransactionHistory.Insert(Transaction, 0);
+
+	// [M3] Cap transaction history
+	while (TransactionHistory.Num() > MaxTransactionHistory)
+	{
+		TransactionHistory.RemoveAt(TransactionHistory.Num() - 1);
+	}
 
 	OnPurchaseCompleted.Broadcast(Transaction);
 	SaveData();
@@ -650,12 +715,61 @@ bool UUWEconomySubsystem::AcceptTradeOffer(const FString& OfferID)
 		}
 	}
 
-	// Execute the trade: deduct receiver's currency, grant sender's offered currency
-	for (const FUWCurrencyBalance& Currency : Offer.ReceiverCurrency)
-	{
-		RemoveCurrency(Currency.CurrencyID, Currency.Amount, EUWTransactionType::Transfer);
-	}
+	// [H5] Re-validate sender can still afford their offered currencies
 	for (const FUWCurrencyBalance& Currency : Offer.SenderCurrency)
+	{
+		if (GetCurrencyBalance(Currency.CurrencyID) < Currency.Amount)
+		{
+			return false;
+		}
+	}
+
+	// [H5] Deduct sender's offered currency BEFORE granting to receiver
+	for (const FUWCurrencyBalance& Currency : Offer.SenderCurrency)
+	{
+		if (!RemoveCurrency(Currency.CurrencyID, Currency.Amount, EUWTransactionType::Transfer))
+		{
+			// Rollback any sender deductions already made
+			for (const FUWCurrencyBalance& RollbackCurrency : Offer.SenderCurrency)
+			{
+				if (&RollbackCurrency == &Currency)
+				{
+					break; // Stop at the one that failed
+				}
+				AddCurrency(RollbackCurrency.CurrencyID, RollbackCurrency.Amount, EUWTransactionType::Transfer);
+			}
+			return false;
+		}
+	}
+
+	// Deduct receiver's currency
+	for (int32 i = 0; i < Offer.ReceiverCurrency.Num(); i++)
+	{
+		const FUWCurrencyBalance& Currency = Offer.ReceiverCurrency[i];
+		if (!RemoveCurrency(Currency.CurrencyID, Currency.Amount, EUWTransactionType::Transfer))
+		{
+			// Rollback receiver deductions
+			for (int32 j = 0; j < i; j++)
+			{
+				AddCurrency(Offer.ReceiverCurrency[j].CurrencyID, Offer.ReceiverCurrency[j].Amount, EUWTransactionType::Transfer);
+			}
+			// Rollback all sender deductions
+			for (const FUWCurrencyBalance& SenderCurrency : Offer.SenderCurrency)
+			{
+				AddCurrency(SenderCurrency.CurrencyID, SenderCurrency.Amount, EUWTransactionType::Transfer);
+			}
+			return false;
+		}
+	}
+
+	// Grant sender's offered currency to receiver
+	for (const FUWCurrencyBalance& Currency : Offer.SenderCurrency)
+	{
+		AddCurrency(Currency.CurrencyID, Currency.Amount, EUWTransactionType::Transfer);
+	}
+
+	// Grant receiver's offered currency to sender
+	for (const FUWCurrencyBalance& Currency : Offer.ReceiverCurrency)
 	{
 		AddCurrency(Currency.CurrencyID, Currency.Amount, EUWTransactionType::Transfer);
 	}
@@ -816,10 +930,18 @@ bool UUWEconomySubsystem::PurchaseGamePass(const FString& PassID, FName Preferre
 				return false;
 			}
 
+			// [H4] Enforce daily spend limit
+			if (!CheckDailySpendLimit(static_cast<float>(SelectedPrice->Amount)))
+			{
+				OnPurchaseFailed.Broadcast(TEXT("Daily spend limit reached"));
+				return false;
+			}
+
 			if (!RemoveCurrency(SelectedPrice->CurrencyID, SelectedPrice->Amount, EUWTransactionType::Purchase))
 			{
 				return false;
 			}
+			RecordDailySpend(static_cast<float>(SelectedPrice->Amount));
 
 			OwnedGamePasses.Add(PassID);
 			SaveData();
@@ -987,11 +1109,38 @@ void UUWEconomySubsystem::RecordTransaction(EUWTransactionType Type, const FStri
 
 	TransactionHistory.Insert(Transaction, 0);
 
-	// Keep history limited
-	while (TransactionHistory.Num() > 1000)
+	// [M3] Keep history limited
+	while (TransactionHistory.Num() > MaxTransactionHistory)
 	{
 		TransactionHistory.RemoveAt(TransactionHistory.Num() - 1);
 	}
+}
+
+bool UUWEconomySubsystem::CheckDailySpendLimit(float Amount)
+{
+	const FDateTime Now = FDateTime::Now();
+
+	// Reset counter if a new calendar day has started
+	if (LastSpendResetDate.GetYear() != Now.GetYear()
+		|| LastSpendResetDate.GetMonth() != Now.GetMonth()
+		|| LastSpendResetDate.GetDay() != Now.GetDay())
+	{
+		TotalSpentToday = 0.0f;
+		LastSpendResetDate = Now;
+	}
+
+	const float MaxDailySpend = UUWEconomySettings::Get()->MaxDailySpend;
+	if (MaxDailySpend > 0.0f && (TotalSpentToday + Amount) > MaxDailySpend)
+	{
+		return false;
+	}
+
+	return true;
+}
+
+void UUWEconomySubsystem::RecordDailySpend(float Amount)
+{
+	TotalSpentToday += Amount;
 }
 
 FUWCurrencyBalance* UUWEconomySubsystem::FindBalance(FName CurrencyID)
@@ -1041,24 +1190,23 @@ void UUWEconomySubsystem::LoadData()
 		return;
 	}
 
-	const FUWSavedEconomy& Data = SaveGame->Economy;
+	FUWSavedEconomy& Data = SaveGame->Economy;
 
-	// Restore currency balances
-	int32 Count = FMath::Min(Data.CurrencyIDs.Num(), Data.CurrencyAmounts.Num());
-	for (int32 i = 0; i < Count; i++)
+	// Migrate legacy parallel arrays if this is an old save that hasn't been migrated
+	if (Data.CurrencyIDs.Num() > 0 && Data.Currencies.Num() == 0)
 	{
-		FUWCurrencyBalance* Balance = FindBalance(Data.CurrencyIDs[i]);
+		Data.MigrateLegacyArrays();
+	}
+
+	// Restore currency balances from structured entries
+	for (const FUWSavedCurrencyEntry& Entry : Data.Currencies)
+	{
+		FUWCurrencyBalance* Balance = FindBalance(Entry.CurrencyID);
 		if (Balance)
 		{
-			Balance->Amount = Data.CurrencyAmounts[i];
-			if (i < Data.CurrencyLifetimeEarned.Num())
-			{
-				Balance->LifetimeEarned = Data.CurrencyLifetimeEarned[i];
-			}
-			if (i < Data.CurrencyLifetimeSpent.Num())
-			{
-				Balance->LifetimeSpent = Data.CurrencyLifetimeSpent[i];
-			}
+			Balance->Amount = Entry.Amount;
+			Balance->LifetimeEarned = Entry.LifetimeEarned;
+			Balance->LifetimeSpent = Entry.LifetimeSpent;
 		}
 	}
 
@@ -1103,18 +1251,24 @@ void UUWEconomySubsystem::SaveData()
 
 	FUWSavedEconomy& Data = SaveGame->Economy;
 
-	// Save currency balances
+	// Save currency balances as structured entries
+	Data.Currencies.Empty();
+	Data.Currencies.Reserve(CurrencyBalances.Num());
+	for (const FUWCurrencyBalance& Balance : CurrencyBalances)
+	{
+		FUWSavedCurrencyEntry Entry;
+		Entry.CurrencyID = Balance.CurrencyID;
+		Entry.Amount = Balance.Amount;
+		Entry.LifetimeEarned = Balance.LifetimeEarned;
+		Entry.LifetimeSpent = Balance.LifetimeSpent;
+		Data.Currencies.Add(Entry);
+	}
+
+	// Clear any legacy data to keep save files clean
 	Data.CurrencyIDs.Empty();
 	Data.CurrencyAmounts.Empty();
 	Data.CurrencyLifetimeEarned.Empty();
 	Data.CurrencyLifetimeSpent.Empty();
-	for (const FUWCurrencyBalance& Balance : CurrencyBalances)
-	{
-		Data.CurrencyIDs.Add(Balance.CurrencyID);
-		Data.CurrencyAmounts.Add(Balance.Amount);
-		Data.CurrencyLifetimeEarned.Add(Balance.LifetimeEarned);
-		Data.CurrencyLifetimeSpent.Add(Balance.LifetimeSpent);
-	}
 
 	// Save owned items
 	Data.OwnedItems = OwnedItems.Array();

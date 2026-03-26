@@ -37,16 +37,43 @@ void UUWCombatAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribu
 {
 	Super::PreAttributeChange(Attribute, NewValue);
 
-	// Clamp percentages
-	if (Attribute == GetCritChanceAttribute() || Attribute == GetBlockChanceAttribute())
+	// Clamp base offensive/defensive attributes to sane ranges
+	if (Attribute == GetBaseDamageAttribute())
+	{
+		// Negative BaseDamage would invert damage into healing; cap at 10000 to prevent overflow
+		NewValue = FMath::Clamp(NewValue, 0.0f, 10000.0f);
+	}
+	else if (Attribute == GetArmorAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, 0.0f, 10000.0f);
+	}
+	else if (Attribute == GetArmorPenetrationAttribute())
+	{
+		// Percentage-based: 0-100
+		NewValue = FMath::Clamp(NewValue, 0.0f, 100.0f);
+	}
+	else if (Attribute == GetToughnessAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, 0.0f, 10000.0f);
+	}
+	// Clamp chance attributes to [0, 1]
+	else if (Attribute == GetCritChanceAttribute())
 	{
 		NewValue = FMath::Clamp(NewValue, 0.0f, 1.0f);
 	}
-	// Ensure multipliers don't go negative
-	if (Attribute == GetMeleeDamageMultiplierAttribute() ||
+	else if (Attribute == GetBlockChanceAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, 0.0f, 1.0f);
+	}
+	// Clamp CritDamage multiplier: minimum 1x (no crit reduction), max 10x
+	else if (Attribute == GetCritDamageAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, 1.0f, 10.0f);
+	}
+	// Ensure other multipliers don't go negative
+	else if (Attribute == GetMeleeDamageMultiplierAttribute() ||
 		Attribute == GetRangedDamageMultiplierAttribute() ||
-		Attribute == GetIncomingDamageMultiplierAttribute() ||
-		Attribute == GetCritDamageAttribute())
+		Attribute == GetIncomingDamageMultiplierAttribute())
 	{
 		NewValue = FMath::Max(NewValue, 0.0f);
 	}

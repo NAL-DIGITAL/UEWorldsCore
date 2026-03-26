@@ -40,10 +40,13 @@ void UUWPaymentClient::Donate(const FString& WorldId, float Amount, const FStrin
 
 void UUWPaymentClient::Purchase(const FString& WorldId, const FString& ActorId, const FString& ItemId, float Price, FOnPaymentComplete Callback)
 {
+	// Price is NOT sent to server — server looks up authoritative price by item_id
+	// to prevent client-side price manipulation. The Price parameter is retained in the
+	// method signature for local UI display and client-side validation only.
+
 	TSharedPtr<FJsonObject> Json = MakeShareable(new FJsonObject);
 	Json->SetStringField(TEXT("world_id"), WorldId);
 	Json->SetStringField(TEXT("actor_id"), ActorId);
-	Json->SetNumberField(TEXT("price"), Price);
 	if (!ItemId.IsEmpty())
 	{
 		Json->SetStringField(TEXT("item_id"), ItemId);

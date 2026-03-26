@@ -44,6 +44,30 @@ void UUWLuaState::LuaStateInit()
 	}
 }
 
+// Registry key for execution deadline (seconds since epoch)
+static const char* UW_DEADLINE_REGISTRY_KEY = "UW_ExecDeadline";
+
+/** Hook function called every N Lua instructions to enforce execution timeout. */
+static void UWLuaTimeoutHook(lua_State* L, lua_Debug* /*ar*/)
+{
+	// Retrieve the deadline from the registry
+	lua_pushstring(L, UW_DEADLINE_REGISTRY_KEY);
+	lua_gettable(L, LUA_REGISTRYINDEX);
+	if (lua_isnumber(L, -1))
+	{
+		const double Deadline = lua_tonumber(L, -1);
+		lua_pop(L, 1);
+		if (FPlatformTime::Seconds() >= Deadline)
+		{
+			luaL_error(L, "Execution timeout exceeded");
+		}
+	}
+	else
+	{
+		lua_pop(L, 1);
+	}
+}
+
 bool UUWLuaState::ExecuteLuaString(const FString& Code, FString& OutError)
 {
 	lua_State* InternalL = GetInternalLuaState();
@@ -54,7 +78,27 @@ bool UUWLuaState::ExecuteLuaString(const FString& Code, FString& OutError)
 		return false;
 	}
 
+	// Install timeout hook: check every 1000 instructions
+	if (MaxExecutionTime > 0.0f)
+	{
+		const double Deadline = FPlatformTime::Seconds() + static_cast<double>(MaxExecutionTime);
+		lua_pushstring(InternalL, UW_DEADLINE_REGISTRY_KEY);
+		lua_pushnumber(InternalL, Deadline);
+		lua_settable(InternalL, LUA_REGISTRYINDEX);
+		lua_sethook(InternalL, UWLuaTimeoutHook, LUA_MASKCOUNT, 1000);
+	}
+
+	// Reset per-execution rate limiters
+	SpawnsThisExecution = 0;
+
 	int Result = luaL_dostring(InternalL, TCHAR_TO_UTF8(*Code));
+
+	// Remove timeout hook
+	if (MaxExecutionTime > 0.0f)
+	{
+		lua_sethook(InternalL, nullptr, 0, 0);
+	}
+
 	if (Result != LUA_OK)
 	{
 		const char* Error = lua_tostring(InternalL, -1);
@@ -145,6 +189,13 @@ UUWLuaState* UUWLuaState::GetUWState(lua_State* L)
 
 int UUWLuaState::Lua_Spawn(lua_State* L)
 {
+	// Rate limit: prevent tight-loop spawning from crashing the server
+	UUWLuaState* Self = GetUWState(L);
+	if (Self && Self->SpawnsThisExecution >= Self->MaxSpawnsPerExecution)
+	{
+		return luaL_error(L, "spawn limit reached (%d actors per execution)", Self->MaxSpawnsPerExecution);
+	}
+
 	const char* ClassPath = luaL_checkstring(L, 1);
 	float X = static_cast<float>(luaL_checknumber(L, 2));
 	float Y = static_cast<float>(luaL_checknumber(L, 3));
@@ -153,9 +204,14 @@ int UUWLuaState::Lua_Spawn(lua_State* L)
 	GET_SCRIPTING(Scripting);
 	AActor* Spawned = Scripting->SpawnPrimitive(FString(ClassPath), FVector(X, Y, Z));
 	if (Spawned)
+	{
+		if (Self) Self->SpawnsThisExecution++;
 		lua_pushstring(L, TCHAR_TO_UTF8(*Spawned->GetName()));
+	}
 	else
+	{
 		lua_pushnil(L);
+	}
 	return 1;
 }
 

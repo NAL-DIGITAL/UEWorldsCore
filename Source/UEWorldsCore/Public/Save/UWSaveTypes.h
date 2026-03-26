@@ -10,6 +10,12 @@ class UUWItem;
 class UUWQuest;
 class UUWPrimitive;
 
+// Legacy: The domain-specific structs below (FUWSavedMetric, FUWSavedItemStack,
+// FUWSavedInventory, FUWSavedQuest, FUWSavedNPC, FUWSavedEconomy, etc.) will be
+// moved to their respective modules in a future refactor. Each module will implement
+// IUWModuleSaveable (see Save/IUWModuleSaveable.h) and own its serialization format.
+// These structs remain as the concrete data format each module serializes.
+
 /**
  * Saved character metric
  */
@@ -372,6 +378,31 @@ struct UEWORLDSCORE_API FUWSavedDirectorState
 };
 
 /**
+ * Saved currency entry — single currency's persisted state
+ */
+USTRUCT(BlueprintType)
+struct UEWORLDSCORE_API FUWSavedCurrencyEntry
+{
+	GENERATED_BODY()
+
+	/** Currency identifier */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FName CurrencyID;
+
+	/** Current balance */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int64 Amount = 0;
+
+	/** Total earned over lifetime */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int64 LifetimeEarned = 0;
+
+	/** Total spent over lifetime */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	int64 LifetimeSpent = 0;
+};
+
+/**
  * Saved economy data — persists currency balances, owned items, daily rewards, game passes
  */
 USTRUCT(BlueprintType)
@@ -379,18 +410,54 @@ struct UEWORLDSCORE_API FUWSavedEconomy
 {
 	GENERATED_BODY()
 
-	/** Currency balances */
+	/** Currency balances (structured entries, replaces legacy parallel arrays) */
 	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FUWSavedCurrencyEntry> Currencies;
+
+	// --- Legacy parallel arrays (kept for backward compatibility with v1 saves) ---
+	// These are only populated when loading old saves via UE property serialization.
+	// IMPORTANT: Property names must match original names for v1 deserialization.
+	// New saves use the Currencies array above; these are cleared after migration.
+
+	UPROPERTY(SaveGame)
 	TArray<FName> CurrencyIDs;
 
-	UPROPERTY(SaveGame, BlueprintReadWrite)
+	UPROPERTY(SaveGame)
 	TArray<int64> CurrencyAmounts;
 
-	UPROPERTY(SaveGame, BlueprintReadWrite)
+	UPROPERTY(SaveGame)
 	TArray<int64> CurrencyLifetimeEarned;
 
-	UPROPERTY(SaveGame, BlueprintReadWrite)
+	UPROPERTY(SaveGame)
 	TArray<int64> CurrencyLifetimeSpent;
+
+	/**
+	 * Migrate legacy parallel arrays into Currencies array.
+	 * Called during save version migration from v1 to v2.
+	 */
+	void MigrateLegacyArrays()
+	{
+		if (CurrencyIDs.Num() > 0 && Currencies.Num() == 0)
+		{
+			const int32 Count = CurrencyIDs.Num();
+			Currencies.Reserve(Count);
+			for (int32 i = 0; i < Count; ++i)
+			{
+				FUWSavedCurrencyEntry Entry;
+				Entry.CurrencyID = CurrencyIDs[i];
+				Entry.Amount = (i < CurrencyAmounts.Num()) ? CurrencyAmounts[i] : 0;
+				Entry.LifetimeEarned = (i < CurrencyLifetimeEarned.Num()) ? CurrencyLifetimeEarned[i] : 0;
+				Entry.LifetimeSpent = (i < CurrencyLifetimeSpent.Num()) ? CurrencyLifetimeSpent[i] : 0;
+				Currencies.Add(Entry);
+			}
+
+			// Clear legacy arrays after migration
+			CurrencyIDs.Empty();
+			CurrencyAmounts.Empty();
+			CurrencyLifetimeEarned.Empty();
+			CurrencyLifetimeSpent.Empty();
+		}
+	}
 
 	/** Owned item IDs */
 	UPROPERTY(SaveGame, BlueprintReadWrite)

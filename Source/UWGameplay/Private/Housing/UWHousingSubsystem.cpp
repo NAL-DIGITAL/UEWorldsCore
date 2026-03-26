@@ -283,7 +283,7 @@ bool UUWHousingSubsystem::LoadHouse(const UObject* WorldContextObject, const FSt
 		AUWPrimitive* TargetPrim = Cast<AUWPrimitive>(*TargetPtr);
 		if (SourcePrim && TargetPrim)
 		{
-			SourcePrim->ConnectedPrimitives.AddUnique(TSoftObjectPtr<AUWPrimitive>(TargetPrim));
+			SourcePrim->ConnectedPrimitives.AddUnique(TargetPrim);
 		}
 	}
 
@@ -366,9 +366,8 @@ bool UUWHousingSubsystem::SaveHouse(const UObject* WorldContextObject, const FSt
 			continue;
 		}
 
-		for (const TSoftObjectPtr<AUWPrimitive>& ConnPtr : SourcePrim->ConnectedPrimitives)
+		for (AUWPrimitive* TargetPrim : SourcePrim->ConnectedPrimitives)
 		{
-			AUWPrimitive* TargetPrim = ConnPtr.Get();
 			if (!TargetPrim || !HouseActorSet.Contains(TargetPrim))
 			{
 				continue;

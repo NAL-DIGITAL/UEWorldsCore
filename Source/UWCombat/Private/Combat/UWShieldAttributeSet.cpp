@@ -3,6 +3,10 @@
 #include "Combat/UWShieldAttributeSet.h"
 #include "Net/UnrealNetwork.h"
 #include "GameplayEffectExtension.h"
+#include "GameplayEffect.h"
+#include "AbilitySystemComponent.h"
+#include "GAS/UWAttributeSet.h"
+#include "ScalableFloat.h"
 
 UUWShieldAttributeSet::UUWShieldAttributeSet()
 {
@@ -82,10 +86,41 @@ void UUWShieldAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCa
 			}
 		}
 
-		// Remaining damage passes through to Health (via IncomingDamage on the main attribute set).
-		// The execution calculation should handle routing overflow to UUWAttributeSet::IncomingDamage.
-		// Here we just track that overflow happened and apply bleeding for massive overkill.
-		// Bleeding is handled externally via gameplay effects triggered by low health events.
+		// Forward overflow damage to health via UUWAttributeSet::IncomingDamage.
+		// We create an instant gameplay effect at runtime so that the health attribute set's
+		// PostGameplayEffectExecute fires and processes the damage through the normal pipeline
+		// (health reduction, metric sync, death checks, etc.).
+		if (DamageAmount > 0.0f)
+		{
+			UAbilitySystemComponent* ASC = GetOwningAbilitySystemComponent();
+			if (ASC && ASC->GetSet<UUWAttributeSet>())
+			{
+				UGameplayEffect* OverflowEffect = NewObject<UGameplayEffect>(GetTransientPackage(), TEXT("ShieldOverflowDamage"));
+				OverflowEffect->DurationPolicy = EGameplayEffectDurationType::Instant;
+
+				FGameplayModifierInfo Modifier;
+				Modifier.Attribute = UUWAttributeSet::GetIncomingDamageAttribute();
+				Modifier.ModifierOp = EGameplayModOp::Additive;
+
+				FScalableFloat MagnitudeValue;
+				MagnitudeValue.Value = DamageAmount;
+
+				FGameplayEffectModifierMagnitude ModMagnitude(MagnitudeValue);
+				Modifier.ModifierMagnitude = ModMagnitude;
+
+				OverflowEffect->Modifiers.Add(Modifier);
+
+				// Carry forward the original effect context so that instigator/causer
+				// information is preserved for kill attribution and hit reactions
+				FGameplayEffectContextHandle ContextHandle = Data.EffectSpec.GetEffectContext();
+				if (!ContextHandle.IsValid())
+				{
+					ContextHandle = ASC->MakeEffectContext();
+				}
+				FGameplayEffectSpec OverflowSpec(OverflowEffect, ContextHandle, 1.0f);
+				ASC->ApplyGameplayEffectSpecToSelf(OverflowSpec);
+			}
+		}
 	}
 }
 

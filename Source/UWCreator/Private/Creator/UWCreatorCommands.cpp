@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Creator/UWCreatorCommands.h"
+#include "Core/UWPropertySecurity.h"
 #include "Primitives/UWPrimitive.h"
 #include "EngineUtils.h"
 
@@ -212,6 +213,16 @@ bool UUWSetPropertyCommand::Execute(UWorld* World)
 		return false;
 	}
 
+	// --- Security filter: validate the property is safe to write via HTTP API ---
+	const bool bHasAuthority = Actor->HasAuthority();
+	FString BlockReason;
+	if (!FUWPropertySecurity::IsPropertyWritable(Property, Actor, bHasAuthority, BlockReason))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWSetPropertyCommand: BLOCKED write to '%s.%s' (actor '%s'): %s"),
+			*Actor->GetClass()->GetName(), *PropertyName, *TargetActorID, *BlockReason);
+		return false;
+	}
+
 	void* PropertyAddr = Property->ContainerPtrToValuePtr<void>(Actor);
 
 	// Save old value
@@ -289,7 +300,7 @@ bool UUWConnectPrimitivesCommand::Execute(UWorld* World)
 		return false;
 	}
 
-	SourcePrimitive->ConnectedPrimitives.AddUnique(TSoftObjectPtr<AUWPrimitive>(TargetPrimitive));
+	SourcePrimitive->ConnectedPrimitives.AddUnique(TargetPrimitive);
 	return true;
 }
 
@@ -315,7 +326,7 @@ bool UUWConnectPrimitivesCommand::Undo(UWorld* World)
 		return false;
 	}
 
-	SourcePrimitive->ConnectedPrimitives.Remove(TSoftObjectPtr<AUWPrimitive>(TargetPrimitive));
+	SourcePrimitive->ConnectedPrimitives.Remove(TargetPrimitive);
 	return true;
 }
 

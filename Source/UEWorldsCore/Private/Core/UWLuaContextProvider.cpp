@@ -244,30 +244,13 @@ FString UUWLuaContextProvider::CollectConnections() const
 	for (TActorIterator<AUWPrimitive> It(World); It; ++It)
 	{
 		AUWPrimitive* Prim = *It;
-		// Access ConnectedPrimitives via reflection since it's a TArray<TSoftObjectPtr>
-		FArrayProperty* ArrayProp = CastField<FArrayProperty>(
-			Prim->GetClass()->FindPropertyByName(TEXT("ConnectedPrimitives")));
-
-		if (!ArrayProp) continue;
-
-		FScriptArrayHelper ArrayHelper(ArrayProp, ArrayProp->ContainerPtrToValuePtr<void>(Prim));
-		if (ArrayHelper.Num() == 0) continue;
-
-		for (int32 i = 0; i < ArrayHelper.Num(); i++)
+		// Access ConnectedPrimitives directly — it's a TArray<TObjectPtr<AUWPrimitive>>
+		for (const AUWPrimitive* Target : Prim->ConnectedPrimitives)
 		{
-			// Get the soft object ptr value
-			FSoftObjectProperty* InnerProp = CastField<FSoftObjectProperty>(ArrayProp->Inner);
-			if (!InnerProp) continue;
-
-			FSoftObjectPtr* SoftPtr = reinterpret_cast<FSoftObjectPtr*>(ArrayHelper.GetRawPtr(i));
-			if (SoftPtr && !SoftPtr->IsNull())
+			if (Target)
 			{
-				UObject* Target = SoftPtr->Get();
-				if (Target)
-				{
-					Result += FString::Printf(TEXT("  %s → %s\n"), *Prim->GetName(), *Target->GetName());
-					ConnectionCount++;
-				}
+				Result += FString::Printf(TEXT("  %s → %s\n"), *Prim->GetName(), *Target->GetName());
+				ConnectionCount++;
 			}
 		}
 	}

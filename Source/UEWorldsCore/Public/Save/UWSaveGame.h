@@ -55,6 +55,15 @@ public:
 	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Save")
 	FString CustomDataJSON;
 
+	/**
+	 * Generic module save data.
+	 * Each key is a module's GetSaveKey() (e.g., "Inventory", "Quest", "Economy").
+	 * Each value is the serialized byte buffer from IUWModuleSaveable::WriteSaveData().
+	 * This allows modules to contribute save data without the core knowing their types.
+	 */
+	UPROPERTY(SaveGame)
+	TMap<FName, TArray<uint8>> ModuleSaveData;
+
 	// Helper functions
 
 	/** Get world data for a specific level (returns false if not found) */
@@ -98,6 +107,16 @@ public:
 	/** Get save version */
 	static int32 GetCurrentSaveVersion() { return CurrentSaveVersion; }
 
+	/**
+	 * Migrate save data from an older version to the current version.
+	 * Applies version-specific fixups sequentially (FromVersion → FromVersion+1 → ... → ToVersion).
+	 *
+	 * @param FromVersion  The version the save was created with
+	 * @param ToVersion    The target version to migrate to
+	 * @return true if migration succeeded, false on error
+	 */
+	bool MigrateSaveData(int32 FromVersion, int32 ToVersion);
+
 protected:
-	static constexpr int32 CurrentSaveVersion = 1;
+	static constexpr int32 CurrentSaveVersion = 2;
 };

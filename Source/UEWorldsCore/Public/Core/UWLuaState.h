@@ -42,14 +42,23 @@ public:
 
 	// --- Security ---
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Lua|Security")
+	/** Allow IO library in Lua (DANGEROUS — only for trusted internal scripts). Read-only after construction. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security")
 	bool bAllowIO = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Lua|Security")
+	/** Allow OS library in Lua (DANGEROUS — only for trusted internal scripts). Read-only after construction. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security")
 	bool bAllowOS = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Lua|Security", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "0"))
 	float MaxExecutionTime = 5.0f;
+
+	/** Maximum actors a single Lua execution can spawn (prevents server crash from tight loops) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "1"))
+	int32 MaxSpawnsPerExecution = 100;
+
+	/** Tracks spawns during current execution for rate limiting */
+	int32 SpawnsThisExecution = 0;
 
 	// --- Execution ---
 

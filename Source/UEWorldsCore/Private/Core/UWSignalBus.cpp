@@ -1,7 +1,9 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Core/UWSignalBus.h"
+#include "Core/UWSignalDepth.h"
 #include "Primitives/UWPrimitive.h"
+#include "UEWorldsCore.h"
 
 void UUWSignalBus::Subscribe(AUWPrimitive* Listener, FGameplayTag ChannelTag)
 {
@@ -10,7 +12,8 @@ void UUWSignalBus::Subscribe(AUWPrimitive* Listener, FGameplayTag ChannelTag)
 		return;
 	}
 
-	Subscriptions.Add(ChannelTag, Listener);
+	TArray<TWeakObjectPtr<AUWPrimitive>>& Listeners = Subscriptions.FindOrAdd(ChannelTag);
+	Listeners.AddUnique(Listener);
 }
 
 void UUWSignalBus::Unsubscribe(AUWPrimitive* Listener, FGameplayTag ChannelTag)
@@ -20,7 +23,14 @@ void UUWSignalBus::Unsubscribe(AUWPrimitive* Listener, FGameplayTag ChannelTag)
 		return;
 	}
 
-	Subscriptions.RemoveSingle(ChannelTag, Listener);
+	if (TArray<TWeakObjectPtr<AUWPrimitive>>* Listeners = Subscriptions.Find(ChannelTag))
+	{
+		Listeners->Remove(Listener);
+		if (Listeners->IsEmpty())
+		{
+			Subscriptions.Remove(ChannelTag);
+		}
+	}
 }
 
 void UUWSignalBus::UnsubscribeAll(AUWPrimitive* Listener)
@@ -30,10 +40,11 @@ void UUWSignalBus::UnsubscribeAll(AUWPrimitive* Listener)
 		return;
 	}
 
-	// Remove all entries where this listener is the value
+	// Iterate all channels and remove this listener from each
 	for (auto It = Subscriptions.CreateIterator(); It; ++It)
 	{
-		if (It->Value == Listener)
+		It->Value.Remove(Listener);
+		if (It->Value.IsEmpty())
 		{
 			It.RemoveCurrent();
 		}
@@ -47,39 +58,92 @@ void UUWSignalBus::Broadcast(FGameplayTag ChannelTag, const FUWSignalPayload& Pa
 		return;
 	}
 
-	// Collect matching subscribers: any subscription whose tag matches the broadcast channel
-	// (hierarchical — subscriber on parent tag receives child broadcasts)
+	// --- Cycle detection (shared with UWPrimitive::SendSignal) ---
+	if (UWSignal::GDepth >= UWSignal::MaxDepth)
+	{
+		UE_LOG(LogUEWorldsCore, Warning,
+			TEXT("SignalBus::Broadcast depth limit reached (%d) on channel [%s]. Breaking loop."),
+			UWSignal::GDepth, *ChannelTag.ToString());
+		return;
+	}
+
+	// Track whether we're the outermost frame so we can clean up GVisitedSet
+	const bool bIsOutermostFrame = (UWSignal::GDepth == 0);
+	UWSignal::GDepth++;
+
+	// --- Collect matching subscribers via hierarchical tag walk ---
+	// Strategy: iterate only subscription keys, check if the broadcast channel
+	// matches each key (ChannelTag.MatchesTag(SubscriptionKey) means ChannelTag
+	// equals or is a child of SubscriptionKey).  Because we now store
+	// TMap<Tag, Array>, the inner loop per channel is O(1) lookup + array scan.
+	// The outer loop is over unique subscription tags, not individual subscribers.
 	TArray<TWeakObjectPtr<AUWPrimitive>> Targets;
 
 	for (auto& Pair : Subscriptions)
 	{
-		// A subscriber on "UW.Signal.Zone" should receive "UW.Signal.Zone.RoomA"
-		// ChannelTag.MatchesTag checks if ChannelTag has SubscriptionTag as parent
+		// ChannelTag.MatchesTag(Pair.Key) is true when Pair.Key is an ancestor
+		// or exact match of ChannelTag.
+		// Example: broadcast "UW.Signal.Zone.RoomA", subscriber on "UW.Signal.Zone" matches.
 		if (ChannelTag.MatchesTag(Pair.Key))
 		{
-			if (Pair.Value.IsValid())
+			for (const TWeakObjectPtr<AUWPrimitive>& Weak : Pair.Value)
 			{
-				Targets.AddUnique(Pair.Value);
+				if (Weak.IsValid())
+				{
+					Targets.AddUnique(Weak);
+				}
 			}
 		}
 	}
 
-	// Deliver signal to all matched listeners
+	// --- Deliver signal to matched listeners ---
 	for (const TWeakObjectPtr<AUWPrimitive>& WeakTarget : Targets)
 	{
-		if (AUWPrimitive* Target = WeakTarget.Get())
+		AUWPrimitive* Target = WeakTarget.Get();
+		if (!Target)
 		{
-			Target->ReceiveSignal(nullptr, Payload.SignalName, Payload);
+			continue;
 		}
+
+		// Per-actor visited check: prevent the same actor from receiving the
+		// same signal chain more than once (mirrors UWPrimitive::SendSignal logic)
+		if (UWSignal::GVisitedSet.Contains(Target))
+		{
+			continue;
+		}
+
+		// Re-check depth in case a ReceiveSignal cascaded and consumed budget
+		if (UWSignal::GDepth >= UWSignal::MaxDepth)
+		{
+			UE_LOG(LogUEWorldsCore, Warning,
+				TEXT("SignalBus::Broadcast depth limit reached mid-delivery (%d) on channel [%s]. Stopping."),
+				UWSignal::GDepth, *ChannelTag.ToString());
+			break;
+		}
+
+		Target->ReceiveSignal(nullptr, Payload.SignalName, Payload);
+	}
+
+	// --- Unwind ---
+	UWSignal::GDepth--;
+	if (bIsOutermostFrame && UWSignal::GDepth == 0)
+	{
+		UWSignal::GVisitedSet.Reset();
 	}
 }
 
 int32 UUWSignalBus::GetSubscriberCount(FGameplayTag ChannelTag) const
 {
-	int32 Count = 0;
-	for (auto It = Subscriptions.CreateConstKeyIterator(ChannelTag); It; ++It)
+	const TArray<TWeakObjectPtr<AUWPrimitive>>* Listeners = Subscriptions.Find(ChannelTag);
+	if (!Listeners)
 	{
-		if (It->Value.IsValid())
+		return 0;
+	}
+
+	int32 Count = 0;
+	for (const TWeakObjectPtr<AUWPrimitive>& Weak : *Listeners)
+	{
+		if (Weak.IsValid())
 		{
 			++Count;
 		}

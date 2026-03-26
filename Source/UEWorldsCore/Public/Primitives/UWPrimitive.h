@@ -72,8 +72,10 @@ public:
 
 	// ========== Identity ==========
 
-	/** Unique identifier for this primitive */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Primitive|Identity")
+	/** Unique identifier for this primitive.
+	 *  Replicated with COND_InitialOnly — set once at spawn, immutable thereafter.
+	 *  Auto-generated in BeginPlay if left as NAME_None. */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "UW Primitive|Identity")
 	FName PrimitiveID;
 
 	/** Display name for UI */
@@ -147,14 +149,18 @@ public:
 
 	// ========== Connections ==========
 
-	/** Connected primitives that receive signals from this one */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW Primitive|Connections")
-	TArray<TSoftObjectPtr<AUWPrimitive>> ConnectedPrimitives;
+	/** Connected primitives that receive signals from this one.
+	 *  Replicated with COND_InitialOnly — connections are established during level
+	 *  load and rarely change at runtime. Uses raw object pointers (not TSoftObjectPtr)
+	 *  because TSoftObjectPtr does not replicate. Signal routing is server-authoritative. */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "UW Primitive|Connections")
+	TArray<TObjectPtr<AUWPrimitive>> ConnectedPrimitives;
 
 	/** Signal channels this primitive listens to (tag-based, via UUWSignalBus).
 	 *  Auto-subscribes on BeginPlay, auto-unsubscribes on EndPlay.
-	 *  Hierarchical: subscribing to UW.Signal.Zone receives UW.Signal.Zone.RoomA. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Primitive|Signals")
+	 *  Hierarchical: subscribing to UW.Signal.Zone receives UW.Signal.Zone.RoomA.
+	 *  Replicated with COND_InitialOnly — channels are configured at level load. */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadWrite, Category = "UW Primitive|Signals")
 	FGameplayTagContainer SignalChannels;
 
 	/** Send a signal to all connected primitives */
@@ -224,9 +230,6 @@ protected:
 	void K2_OnSignalReceived(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload);
 
 private:
-	/** Max signal propagation depth before breaking loop */
-	static constexpr int32 MaxSignalDepth = 64;
-
 	/** Cached reference to UWSubsystem */
 	UPROPERTY()
 	TObjectPtr<UUWSubsystem> CachedSubsystem;

@@ -4,17 +4,13 @@
 #include "Core/UWSubsystem.h"
 #include "Core/UWReplicationMacros.h"
 #include "Core/UWSignalBus.h"
+#include "Core/UWSignalDepth.h"
 #include "Core/UWGameplayMessageSubsystem.h"
 #include "Conditions/UWCondition.h"
 #include "UEWorldsCore.h"
 
 // Static trust-check delegate — bound by UWSocial module, consumed here
 FUWTrustCheckDelegate AUWPrimitive::OnTrustCheck;
-
-// Signal cycle detection — thread_local for safety if signals ever fire from
-// non-game threads (e.g. MassEntity processors, async tasks).
-static thread_local TSet<const AUWPrimitive*> GSignalVisitedSet;
-static thread_local int32 GSignalDepth = 0;
 
 AUWPrimitive::AUWPrimitive()
 {
@@ -26,6 +22,15 @@ AUWPrimitive::AUWPrimitive()
 void AUWPrimitive::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Auto-generate PrimitiveID on server if not set by the designer
+	if (HasAuthority() && PrimitiveID.IsNone())
+	{
+		static int32 PrimitiveAutoCounter = 0;
+		PrimitiveID = FName(*FString::Printf(TEXT("%s_%s_%d"),
+			*GetClass()->GetName(), *GetName(), PrimitiveAutoCounter++));
+		MARK_PROPERTY_DIRTY_FROM_NAME(AUWPrimitive, PrimitiveID, this);
+	}
 
 	// Register with subsystem
 	if (UUWSubsystem* Subsystem = GetSubsystem())
@@ -77,6 +82,14 @@ void AUWPrimitive::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, OwningPlayerId, Params);
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, AuthorityPlayerId, Params);
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, OrphanPolicy, Params);
+
+	// Connections and identity — set at level load, rarely change at runtime
+	FDoRepLifetimeParams InitialOnlyParams;
+	InitialOnlyParams.bIsPushBased = true;
+	InitialOnlyParams.Condition = COND_InitialOnly;
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, PrimitiveID, InitialOnlyParams);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, ConnectedPrimitives, InitialOnlyParams);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, SignalChannels, InitialOnlyParams);
 }
 
 void AUWPrimitive::Activate()
@@ -137,21 +150,21 @@ void AUWPrimitive::Disable()
 
 void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 {
-	if (GSignalVisitedSet.Contains(this) || GSignalDepth >= MaxSignalDepth)
+	if (UWSignal::GVisitedSet.Contains(this) || UWSignal::GDepth >= UWSignal::MaxDepth)
 	{
 		UE_LOG(LogUEWorldsCore, Warning, TEXT("Signal cycle detected on %s (depth %d). Breaking loop."),
-			*PrimitiveID.ToString(), GSignalDepth);
+			*PrimitiveID.ToString(), UWSignal::GDepth);
 		return;
 	}
 
-	GSignalVisitedSet.Add(this);
-	GSignalDepth++;
+	UWSignal::GVisitedSet.Add(this);
+	UWSignal::GDepth++;
 
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive %s sending signal: %s"), *PrimitiveID.ToString(), *SignalName.ToString());
 
-	for (const TSoftObjectPtr<AUWPrimitive>& SoftPrimitive : ConnectedPrimitives)
+	for (AUWPrimitive* ConnectedPrimitive : ConnectedPrimitives)
 	{
-		if (AUWPrimitive* ConnectedPrimitive = SoftPrimitive.Get())
+		if (ConnectedPrimitive)
 		{
 			ConnectedPrimitive->ReceiveSignal(this, SignalName, Payload);
 		}
@@ -159,7 +172,7 @@ void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 
 	// Emit a GameplayMessage so progression systems (quests, achievements)
 	// can react to signal events without coupling to UWObjects directly.
-	if (GSignalDepth == 1)  // Only emit for top-level signals, not cascaded ones
+	if (UWSignal::GDepth == 1)  // Only emit for top-level signals, not cascaded ones
 	{
 		if (UUWGameplayMessageSubsystem* MsgSys = UUWGameplayMessageSubsystem::Get(this))
 		{
@@ -178,10 +191,10 @@ void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 		}
 	}
 
-	GSignalDepth--;
-	if (GSignalDepth == 0)
+	UWSignal::GDepth--;
+	if (UWSignal::GDepth == 0)
 	{
-		GSignalVisitedSet.Reset();
+		UWSignal::GVisitedSet.Reset();
 	}
 }
 

@@ -25,19 +25,9 @@ void AUWLogicGate::BeginPlay()
 		if (InputPrim)
 		{
 			// Check if already connected to avoid duplicates
-			bool bAlreadyConnected = false;
-			for (const TSoftObjectPtr<AUWPrimitive>& Existing : InputPrim->ConnectedPrimitives)
+			if (!InputPrim->ConnectedPrimitives.Contains(this))
 			{
-				if (Existing.Get() == this)
-				{
-					bAlreadyConnected = true;
-					break;
-				}
-			}
-
-			if (!bAlreadyConnected)
-			{
-				InputPrim->ConnectedPrimitives.Add(TSoftObjectPtr<AUWPrimitive>(this));
+				InputPrim->ConnectedPrimitives.Add(this);
 			}
 		}
 		else

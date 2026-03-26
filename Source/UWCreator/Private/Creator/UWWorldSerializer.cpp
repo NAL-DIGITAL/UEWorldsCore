@@ -662,9 +662,9 @@ FUWWorldDocument UUWWorldSerializer::WorldToDocument(const UObject* WorldContext
 	for (TActorIterator<AUWPrimitive> It(World); It; ++It)
 	{
 		const AUWPrimitive* Source = *It;
-		for (const TSoftObjectPtr<AUWPrimitive>& ConnPtr : Source->ConnectedPrimitives)
+		for (const AUWPrimitive* Target : Source->ConnectedPrimitives)
 		{
-			if (const AUWPrimitive* Target = ConnPtr.Get())
+			if (Target)
 			{
 				FUWConnectionRecord Conn;
 				Conn.SourceActorID = Source->PrimitiveID.ToString();
