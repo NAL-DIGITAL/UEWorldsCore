@@ -9,6 +9,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Save/UWSaveGame.h"
 #include "Progression/UWLevelingComponent.h"
+#include "UWProgression.h"
 
 void UUWEconomySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -19,6 +20,18 @@ void UUWEconomySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	InitializeDailyRewards();
 	InitializeSubscriptions();
 	LoadData();
+
+	// [C3] Daily spend limit is persisted to save game to prevent restart bypass.
+	// However, a determined attacker could edit the local save file. For real-money
+	// credits, server-side enforcement via the worlds-service /api/v1/economy/purchase
+	// endpoint is required. See EconomyConfig.max_daily_spend in settings.yml.
+	if (EconomyMode == EUWEconomyMode::Local)
+	{
+		UE_LOG(LogUWProgression, Warning,
+			TEXT("[C3] Daily spend limit (%.0f) is enforced client-side with save persistence. "
+				 "Server-side enforcement required for real-money production deployments."),
+			UUWEconomySettings::Get()->MaxDailySpend);
+	}
 
 	// Create default local provider
 	DefaultLocalProvider = NewObject<UUWLocalEconomyProvider>(this);
@@ -391,30 +404,102 @@ bool UUWEconomySubsystem::PurchaseItem(const FString& ItemID, FName PreferredCur
 		}
 	}
 
-	// Find affordable price
-	const FUWPrice* SelectedPrice = nullptr;
+	// [C2] Atomic price selection + deduction: build candidate price list ordered by preference,
+	// then attempt atomic deduction for each until one succeeds. This eliminates the TOCTOU
+	// race between CanAffordPrice() and RemoveCurrency() that existed in the previous version.
+	TArray<const FUWPrice*> CandidatePrices;
+
+	// First pass: preferred currency matches
 	for (const FUWPrice& Price : Item.Prices)
 	{
-		if (PreferredCurrency.IsNone() || Price.CurrencyID == PreferredCurrency)
+		if (!PreferredCurrency.IsNone() && Price.CurrencyID == PreferredCurrency)
 		{
-			if (CanAffordPrice(Price))
+			CandidatePrices.Add(&Price);
+		}
+	}
+
+	// Second pass: all prices (if no preferred, or preferred wasn't affordable)
+	if (PreferredCurrency.IsNone())
+	{
+		for (const FUWPrice& Price : Item.Prices)
+		{
+			CandidatePrices.Add(&Price);
+		}
+	}
+	else
+	{
+		// Add non-preferred as fallback
+		for (const FUWPrice& Price : Item.Prices)
+		{
+			if (Price.CurrencyID != PreferredCurrency)
 			{
-				SelectedPrice = &Price;
-				break;
+				CandidatePrices.Add(&Price);
 			}
 		}
 	}
 
-	if (!SelectedPrice && PreferredCurrency.IsNone())
+	if (CandidatePrices.Num() == 0)
 	{
-		// Try any currency
-		for (const FUWPrice& Price : Item.Prices)
+		OnPurchaseFailed.Broadcast(TEXT("Item has no prices"));
+		return false;
+	}
+
+	// Attempt atomic deduction for each candidate price
+	const FUWPrice* SelectedPrice = nullptr;
+	for (const FUWPrice* CandidatePrice : CandidatePrices)
+	{
+		// [H4] Enforce daily spend limit before attempting deduction
+		if (!CheckDailySpendLimit(static_cast<float>(CandidatePrice->Amount)))
 		{
-			if (CanAffordPrice(Price))
+			continue; // Try next price option
+		}
+
+		bool bDeducted = false;
+
+		// Try provider's atomic PurchaseItem first
+		if (EconomyProvider.GetObject())
+		{
+			FGameplayTag CurrencyTag = FGameplayTag::RequestGameplayTag(CandidatePrice->CurrencyID, false);
+			if (CurrencyTag.IsValid())
 			{
-				SelectedPrice = &Price;
-				break;
+				EUWPurchaseResult Result = IUWEconomyProvider::Execute_PurchaseItem(
+					EconomyProvider.GetObject(), GetLocalPlayerID(), ItemID, CurrencyTag);
+
+				if (Result == EUWPurchaseResult::Success)
+				{
+					// Sync local bookkeeping after atomic provider deduction
+					FUWCurrencyBalance* Balance = FindBalance(CandidatePrice->CurrencyID);
+					if (Balance)
+					{
+						int64 NewAmount = IUWEconomyProvider::Execute_GetBalance(
+							EconomyProvider.GetObject(), GetLocalPlayerID(), CurrencyTag);
+						Balance->Amount = NewAmount;
+						Balance->LifetimeSpent += CandidatePrice->Amount;
+						OnCurrencyChanged.Broadcast(CandidatePrice->CurrencyID, NewAmount);
+					}
+					bDeducted = true;
+				}
+				else if (Result != EUWPurchaseResult::InsufficientFunds)
+				{
+					// Non-recoverable error from provider — fail immediately
+					OnPurchaseFailed.Broadcast(TEXT("Purchase failed (provider error)"));
+					return false;
+				}
+				// InsufficientFunds: fall through to try next candidate
 			}
+		}
+
+		// Local fallback: RemoveCurrency atomically checks and deducts
+		if (!bDeducted && !EconomyProvider.GetObject())
+		{
+			bDeducted = RemoveCurrency(CandidatePrice->CurrencyID, CandidatePrice->Amount, EUWTransactionType::Purchase);
+		}
+
+		if (bDeducted)
+		{
+			RecordDailySpend(static_cast<float>(CandidatePrice->Amount));
+			SelectedPrice = CandidatePrice;
+			break;
 		}
 	}
 
@@ -422,57 +507,6 @@ bool UUWEconomySubsystem::PurchaseItem(const FString& ItemID, FName PreferredCur
 	{
 		OnPurchaseFailed.Broadcast(TEXT("Insufficient funds"));
 		return false;
-	}
-
-	// [H4] Enforce daily spend limit
-	if (!CheckDailySpendLimit(static_cast<float>(SelectedPrice->Amount)))
-	{
-		OnPurchaseFailed.Broadcast(TEXT("Daily spend limit reached"));
-		return false;
-	}
-
-	// [C2] Atomic purchase: delegate to provider's atomic PurchaseItem when available
-	bool bUsedProvider = false;
-	if (EconomyProvider.GetObject())
-	{
-		FGameplayTag CurrencyTag = FGameplayTag::RequestGameplayTag(SelectedPrice->CurrencyID, false);
-		if (CurrencyTag.IsValid())
-		{
-			EUWPurchaseResult Result = IUWEconomyProvider::Execute_PurchaseItem(
-				EconomyProvider.GetObject(), GetLocalPlayerID(), ItemID, CurrencyTag);
-
-			if (Result != EUWPurchaseResult::Success)
-			{
-				OnPurchaseFailed.Broadcast(
-					Result == EUWPurchaseResult::InsufficientFunds ? TEXT("Insufficient funds") : TEXT("Purchase failed"));
-				return false;
-			}
-
-			// Sync local bookkeeping after atomic provider deduction
-			FUWCurrencyBalance* Balance = FindBalance(SelectedPrice->CurrencyID);
-			if (Balance)
-			{
-				int64 NewAmount = IUWEconomyProvider::Execute_GetBalance(
-					EconomyProvider.GetObject(), GetLocalPlayerID(), CurrencyTag);
-				Balance->Amount = NewAmount;
-				Balance->LifetimeSpent += SelectedPrice->Amount;
-				OnCurrencyChanged.Broadcast(SelectedPrice->CurrencyID, NewAmount);
-			}
-
-			RecordDailySpend(static_cast<float>(SelectedPrice->Amount));
-			bUsedProvider = true;
-		}
-	}
-
-	if (!bUsedProvider)
-	{
-		// Local fallback: RemoveCurrency is synchronous and atomic (check+deduct in one call)
-		if (!RemoveCurrency(SelectedPrice->CurrencyID, SelectedPrice->Amount, EUWTransactionType::Purchase))
-		{
-			OnPurchaseFailed.Broadcast(TEXT("Failed to deduct currency"));
-			return false;
-		}
-		RecordDailySpend(static_cast<float>(SelectedPrice->Amount));
 	}
 
 	// Grant item
@@ -529,17 +563,36 @@ bool UUWEconomySubsystem::PurchaseBundle(const FString& BundleID, FName Preferre
 		return false;
 	}
 
-	// Find affordable price
-	const FUWPrice* SelectedPrice = nullptr;
+	// [C2] Atomic price selection + deduction: try each candidate price atomically
+	// via RemoveCurrency (which checks and deducts in one step), eliminating TOCTOU.
+	TArray<const FUWPrice*> CandidatePrices;
 	for (const FUWPrice& Price : Bundle.Prices)
 	{
-		if (PreferredCurrency.IsNone() || Price.CurrencyID == PreferredCurrency)
+		if (!PreferredCurrency.IsNone() && Price.CurrencyID == PreferredCurrency)
 		{
-			if (CanAffordPrice(Price))
-			{
-				SelectedPrice = &Price;
-				break;
-			}
+			CandidatePrices.Insert(&Price, 0); // Preferred currency first
+		}
+		else
+		{
+			CandidatePrices.Add(&Price);
+		}
+	}
+
+	const FUWPrice* SelectedPrice = nullptr;
+	for (const FUWPrice* CandidatePrice : CandidatePrices)
+	{
+		// [H4] Enforce daily spend limit
+		if (!CheckDailySpendLimit(static_cast<float>(CandidatePrice->Amount)))
+		{
+			continue;
+		}
+
+		// Atomic check-and-deduct
+		if (RemoveCurrency(CandidatePrice->CurrencyID, CandidatePrice->Amount, EUWTransactionType::Purchase))
+		{
+			RecordDailySpend(static_cast<float>(CandidatePrice->Amount));
+			SelectedPrice = CandidatePrice;
+			break;
 		}
 	}
 
@@ -548,21 +601,6 @@ bool UUWEconomySubsystem::PurchaseBundle(const FString& BundleID, FName Preferre
 		OnPurchaseFailed.Broadcast(TEXT("Insufficient funds"));
 		return false;
 	}
-
-	// [H4] Enforce daily spend limit
-	if (!CheckDailySpendLimit(static_cast<float>(SelectedPrice->Amount)))
-	{
-		OnPurchaseFailed.Broadcast(TEXT("Daily spend limit reached"));
-		return false;
-	}
-
-	// Process purchase
-	if (!RemoveCurrency(SelectedPrice->CurrencyID, SelectedPrice->Amount, EUWTransactionType::Purchase))
-	{
-		OnPurchaseFailed.Broadcast(TEXT("Failed to deduct currency"));
-		return false;
-	}
-	RecordDailySpend(static_cast<float>(SelectedPrice->Amount));
 
 	// Grant all items in bundle
 	for (const FString& ItemID : Bundle.ItemIDs)
@@ -734,25 +772,10 @@ bool UUWEconomySubsystem::AcceptTradeOffer(const FString& OfferID)
 		return false;
 	}
 
-	// Verify the accepting player can pay their side (receiver currency)
-	for (const FUWCurrencyBalance& Currency : Offer.ReceiverCurrency)
-	{
-		if (GetCurrencyBalance(Currency.CurrencyID) < Currency.Amount)
-		{
-			return false;
-		}
-	}
+	// [C2/H5] Skip pre-validation with GetCurrencyBalance — it creates a TOCTOU window.
+	// RemoveCurrency atomically checks and deducts, so we rely on it directly.
 
-	// [H5] Re-validate sender can still afford their offered currencies
-	for (const FUWCurrencyBalance& Currency : Offer.SenderCurrency)
-	{
-		if (GetCurrencyBalance(Currency.CurrencyID) < Currency.Amount)
-		{
-			return false;
-		}
-	}
-
-	// [H5] Deduct sender's offered currency BEFORE granting to receiver
+	// Deduct sender's offered currency BEFORE granting to receiver
 	for (const FUWCurrencyBalance& Currency : Offer.SenderCurrency)
 	{
 		if (!RemoveCurrency(Currency.CurrencyID, Currency.Amount, EUWTransactionType::Transfer))
@@ -885,10 +908,11 @@ bool UUWEconomySubsystem::ClaimDailyReward()
 		DailyStreak = 0;
 	}
 
+	// Get the reward BEFORE incrementing streak, so Day 1 (streak=0 → day 1) is awarded correctly
+	FUWDailyReward Reward = GetCurrentDailyReward();
+
 	DailyStreak++;
 	LastDailyClaim = Now;
-
-	FUWDailyReward Reward = GetCurrentDailyReward();
 
 	// Grant rewards
 	for (const FUWCurrencyBalance& CurrencyReward : Reward.CurrencyRewards)
@@ -942,12 +966,21 @@ bool UUWEconomySubsystem::PurchaseGamePass(const FString& PassID, FName Preferre
 	{
 		if (Pass.PassID == PassID)
 		{
-			// Find affordable price
+			// [C2] Atomic price selection + deduction: try each price atomically
+			// via RemoveCurrency, eliminating TOCTOU race between check and deduct.
 			const FUWPrice* SelectedPrice = nullptr;
 			for (const FUWPrice& Price : Pass.Prices)
 			{
-				if (CanAffordPrice(Price))
+				// [H4] Enforce daily spend limit
+				if (!CheckDailySpendLimit(static_cast<float>(Price.Amount)))
 				{
+					continue;
+				}
+
+				// Atomic check-and-deduct
+				if (RemoveCurrency(Price.CurrencyID, Price.Amount, EUWTransactionType::Purchase))
+				{
+					RecordDailySpend(static_cast<float>(Price.Amount));
 					SelectedPrice = &Price;
 					break;
 				}
@@ -955,21 +988,9 @@ bool UUWEconomySubsystem::PurchaseGamePass(const FString& PassID, FName Preferre
 
 			if (!SelectedPrice)
 			{
+				OnPurchaseFailed.Broadcast(TEXT("Insufficient funds"));
 				return false;
 			}
-
-			// [H4] Enforce daily spend limit
-			if (!CheckDailySpendLimit(static_cast<float>(SelectedPrice->Amount)))
-			{
-				OnPurchaseFailed.Broadcast(TEXT("Daily spend limit reached"));
-				return false;
-			}
-
-			if (!RemoveCurrency(SelectedPrice->CurrencyID, SelectedPrice->Amount, EUWTransactionType::Purchase))
-			{
-				return false;
-			}
-			RecordDailySpend(static_cast<float>(SelectedPrice->Amount));
 
 			OwnedGamePasses.Add(PassID);
 			SaveData();
@@ -1169,6 +1190,9 @@ bool UUWEconomySubsystem::CheckDailySpendLimit(float Amount)
 void UUWEconomySubsystem::RecordDailySpend(float Amount)
 {
 	TotalSpentToday += Amount;
+
+	// Persist immediately so a process kill cannot reset the counter
+	SaveData();
 }
 
 FUWCurrencyBalance* UUWEconomySubsystem::FindBalance(FName CurrencyID)
@@ -1256,6 +1280,20 @@ void UUWEconomySubsystem::LoadData()
 	CurrentSubscription = Data.CurrentSubscription;
 	SubscriptionExpires = Data.SubscriptionExpires;
 
+	// Restore daily spend tracking
+	TotalSpentToday = Data.TotalSpentToday;
+	LastSpendResetDate = Data.CurrentSpendDate;
+
+	// If the saved date is a different calendar day, reset the counter now
+	const FDateTime Now = FDateTime::Now();
+	if (LastSpendResetDate.GetYear() != Now.GetYear()
+		|| LastSpendResetDate.GetMonth() != Now.GetMonth()
+		|| LastSpendResetDate.GetDay() != Now.GetDay())
+	{
+		TotalSpentToday = 0.0f;
+		LastSpendResetDate = Now;
+	}
+
 	// Check subscription expiration
 	if (!CurrentSubscription.IsNone() && FDateTime::Now() > SubscriptionExpires)
 	{
@@ -1311,6 +1349,10 @@ void UUWEconomySubsystem::SaveData()
 	// Save subscription
 	Data.CurrentSubscription = CurrentSubscription;
 	Data.SubscriptionExpires = SubscriptionExpires;
+
+	// Save daily spend tracking (prevents restart bypass of daily limits)
+	Data.TotalSpentToday = TotalSpentToday;
+	Data.CurrentSpendDate = LastSpendResetDate;
 
 	UGameplayStatics::SaveGameToSlot(SaveGame, SlotName, 0);
 }
@@ -1430,4 +1472,102 @@ FString UUWEconomySubsystem::GetLocalPlayerID() const
 	}
 
 	return TEXT("LocalPlayer_0");
+}
+
+// ---------------------------------------------------------------------------
+// IUWModuleSaveable — central save pipeline integration
+// ---------------------------------------------------------------------------
+
+void UUWEconomySubsystem::WriteSaveData(FMemoryWriter& Ar)
+{
+	// Serialize currency balances
+	int32 BalanceCount = CurrencyBalances.Num();
+	Ar << BalanceCount;
+	for (const FUWCurrencyBalance& Balance : CurrencyBalances)
+	{
+		FName ID = Balance.CurrencyID;
+		int64 Amount = Balance.Amount;
+		int64 Earned = Balance.LifetimeEarned;
+		int64 Spent = Balance.LifetimeSpent;
+		Ar << ID << Amount << Earned << Spent;
+	}
+
+	// Serialize owned items
+	TArray<FString> OwnedItemsArray = OwnedItems.Array();
+	Ar << OwnedItemsArray;
+
+	// Serialize daily streak
+	Ar << DailyStreak;
+	Ar << LastDailyClaim;
+
+	// Serialize game passes
+	Ar << OwnedGamePasses;
+
+	// Serialize subscription
+	Ar << CurrentSubscription;
+	Ar << SubscriptionExpires;
+
+	// Serialize daily spend tracking (prevents restart bypass of daily limits)
+	Ar << TotalSpentToday;
+	Ar << LastSpendResetDate;
+}
+
+void UUWEconomySubsystem::ReadSaveData(FMemoryReader& Ar)
+{
+	// Deserialize currency balances
+	int32 BalanceCount = 0;
+	Ar << BalanceCount;
+	for (int32 i = 0; i < BalanceCount; ++i)
+	{
+		FName ID;
+		int64 Amount = 0;
+		int64 Earned = 0;
+		int64 Spent = 0;
+		Ar << ID << Amount << Earned << Spent;
+
+		FUWCurrencyBalance* Balance = FindBalance(ID);
+		if (Balance)
+		{
+			Balance->Amount = Amount;
+			Balance->LifetimeEarned = Earned;
+			Balance->LifetimeSpent = Spent;
+		}
+	}
+
+	// Deserialize owned items
+	TArray<FString> OwnedItemsArray;
+	Ar << OwnedItemsArray;
+	OwnedItems.Empty();
+	for (const FString& Item : OwnedItemsArray)
+	{
+		OwnedItems.Add(Item);
+	}
+
+	// Deserialize daily streak
+	Ar << DailyStreak;
+	Ar << LastDailyClaim;
+
+	// Deserialize game passes
+	Ar << OwnedGamePasses;
+
+	// Deserialize subscription
+	Ar << CurrentSubscription;
+	Ar << SubscriptionExpires;
+
+	// Deserialize daily spend tracking
+	if (!Ar.AtEnd())
+	{
+		Ar << TotalSpentToday;
+		Ar << LastSpendResetDate;
+
+		// If the saved date is a different calendar day, reset the counter
+		const FDateTime Now = FDateTime::Now();
+		if (LastSpendResetDate.GetYear() != Now.GetYear()
+			|| LastSpendResetDate.GetMonth() != Now.GetMonth()
+			|| LastSpendResetDate.GetDay() != Now.GetDay())
+		{
+			TotalSpentToday = 0.0f;
+			LastSpendResetDate = Now;
+		}
+	}
 }

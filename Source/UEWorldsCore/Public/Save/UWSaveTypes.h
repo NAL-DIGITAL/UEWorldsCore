@@ -491,6 +491,14 @@ struct UEWORLDSCORE_API FUWSavedEconomy
 	/** Subscription expiration */
 	UPROPERTY(SaveGame, BlueprintReadWrite)
 	FDateTime SubscriptionExpires;
+
+	/** Total amount spent on the current calendar day (all currencies, canonical value) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	float TotalSpentToday = 0.0f;
+
+	/** The date when TotalSpentToday was last reset (compared by calendar day) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	FDateTime CurrentSpendDate;
 };
 
 /**

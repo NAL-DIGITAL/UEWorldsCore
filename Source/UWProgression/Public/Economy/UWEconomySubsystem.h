@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Save/IUWModuleSaveable.h"
 #include "UWEconomyTypes.h"
 #include "Economy/UWEconomyProvider.h"
 #include "UWEconomySubsystem.generated.h"
@@ -22,13 +23,18 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnShopRefreshed);
  * Economy subsystem - manages currencies, shop, and transactions
  */
 UCLASS()
-class UWPROGRESSION_API UUWEconomySubsystem : public UGameInstanceSubsystem
+class UWPROGRESSION_API UUWEconomySubsystem : public UGameInstanceSubsystem, public IUWModuleSaveable
 {
 	GENERATED_BODY()
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
+
+	// IUWModuleSaveable interface — enables participation in central UWSaveSubsystem pipeline
+	virtual FName GetSaveKey() const override { return FName("Economy"); }
+	virtual void WriteSaveData(FMemoryWriter& Ar) override;
+	virtual void ReadSaveData(FMemoryReader& Ar) override;
 
 	// --- Currency ---
 

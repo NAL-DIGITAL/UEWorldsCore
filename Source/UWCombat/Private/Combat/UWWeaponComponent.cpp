@@ -57,8 +57,14 @@ void UUWWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
 void UUWWeaponComponent::StartFire()
 {
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+
 	// Client sends RPC, server performs fire
-	if (!GetOwner()->HasAuthority())
+	if (!Owner->HasAuthority())
 	{
 		ServerStartFire();
 		return;
@@ -107,7 +113,13 @@ void UUWWeaponComponent::StartFire()
 
 void UUWWeaponComponent::StopFire()
 {
-	if (!GetOwner()->HasAuthority())
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+
+	if (!Owner->HasAuthority())
 	{
 		ServerStopFire();
 		return;
@@ -121,7 +133,13 @@ void UUWWeaponComponent::StopFire()
 
 void UUWWeaponComponent::Reload()
 {
-	if (!GetOwner()->HasAuthority())
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+
+	if (!Owner->HasAuthority())
 	{
 		ServerReload();
 		return;
@@ -164,7 +182,13 @@ void UUWWeaponComponent::Reload()
 
 void UUWWeaponComponent::SwitchWeapon(EUWWeaponSlot Slot)
 {
-	if (!GetOwner()->HasAuthority())
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+
+	if (!Owner->HasAuthority())
 	{
 		ServerSwitchWeapon(Slot);
 		return;
@@ -439,10 +463,18 @@ void UUWWeaponComponent::PerformHitscan()
 	{
 		float DamageAmount = WeaponData->Stats.Damage;
 
-		// Check for headshot by bone name
-		if (HitResult.BoneName == FName("head") || HitResult.BoneName == FName("Head"))
+		// Check for headshot by bone name (case-insensitive against configurable list)
+		if (HitResult.BoneName != NAME_None)
 		{
-			DamageAmount *= WeaponData->Stats.HeadshotMultiplier;
+			const FString HitBoneStr = HitResult.BoneName.ToString();
+			for (const FName& HeadBone : HeadBoneNames)
+			{
+				if (HitBoneStr.Equals(HeadBone.ToString(), ESearchCase::IgnoreCase))
+				{
+					DamageAmount *= WeaponData->Stats.HeadshotMultiplier;
+					break;
+				}
+			}
 		}
 
 		FGameplayTag DmgType = WeaponData->Stats.DamageType.IsValid()
@@ -566,9 +598,17 @@ void UUWWeaponComponent::PerformMelee()
 			AlreadyHit.Add(HitActor);
 
 			float DamageAmount = WeaponData->Stats.Damage;
-			if (Hit.BoneName == FName("head") || Hit.BoneName == FName("Head"))
+			if (Hit.BoneName != NAME_None)
 			{
-				DamageAmount *= WeaponData->Stats.HeadshotMultiplier;
+				const FString HitBoneStr = Hit.BoneName.ToString();
+				for (const FName& HeadBone : HeadBoneNames)
+				{
+					if (HitBoneStr.Equals(HeadBone.ToString(), ESearchCase::IgnoreCase))
+					{
+						DamageAmount *= WeaponData->Stats.HeadshotMultiplier;
+						break;
+					}
+				}
 			}
 
 			ApplyDamageToHitActor(HitActor, DamageAmount, Hit, DmgType);
@@ -657,7 +697,7 @@ FVector UUWWeaponComponent::ApplySpread(const FVector& Direction, float SpreadAn
 	return FMath::VRandCone(Direction, HalfAngleRad);
 }
 
-void UUWWeaponComponent::ApplyDamageToHitActor(AActor* HitActor, float DamageAmount, const FHitResult& HitResult, const FGameplayTag& DmgType) const
+void UUWWeaponComponent::ApplyDamageToHitActor(AActor* HitActor, float DamageAmount, const FHitResult& HitResult, const FGameplayTag& DmgType)
 {
 	if (!HitActor)
 	{
@@ -695,7 +735,7 @@ void UUWWeaponComponent::ApplyDamageToHitActor(AActor* HitActor, float DamageAmo
 	}
 
 	// Broadcast damage-dealt event for AI, scoring, and other systems
-	const_cast<UUWWeaponComponent*>(this)->OnDamageDealt.Broadcast(HitActor, DamageAmount, DmgType, GetOwner());
+	OnDamageDealt.Broadcast(HitActor, DamageAmount, DmgType, GetOwner());
 }
 
 void UUWWeaponComponent::InitializeWeaponState(UUWWeaponData* WeaponData)
@@ -713,11 +753,10 @@ void UUWWeaponComponent::InitializeWeaponState(UUWWeaponData* WeaponData)
 	CurrentWeaponState.LastFireTime = 0.0f;
 	CurrentWeaponState.ReloadStartTime = 0.0f;
 
-	// Assign a default damage type if the data asset doesn't specify one
-	if (!WeaponData->Stats.DamageType.IsValid())
-	{
-		WeaponData->Stats.DamageType = UWTags::Damage_Physical.GetTag();
-	}
+	// NOTE: Do NOT write to WeaponData->Stats.DamageType here — the data asset is shared
+	// across all weapon instances. Effective damage type is computed at use-time in
+	// PerformHitscan(), SpawnProjectile(), and PerformMelee() with a fallback to
+	// UWTags::Damage_Physical when the data asset doesn't specify one.
 
 	OnAmmoChanged.Broadcast(CurrentWeaponState.CurrentAmmo, CurrentWeaponState.ReserveAmmo);
 }

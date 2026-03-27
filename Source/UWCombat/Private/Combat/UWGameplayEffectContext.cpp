@@ -25,6 +25,15 @@ bool FUWGameplayEffectContext::NetSerialize(FArchive& Ar, UPackageMap* Map, bool
 
 	if (Ar.IsLoading())
 	{
+		// Zero out ALL conditional fields first to prevent stale data from previous
+		// uses persisting when their flag is absent in this deserialization.
+		KnockbackImpulse = FVector::ZeroVector;
+		DeathImpulse = FVector::ZeroVector;
+		bIsRadialDamage = false;
+		RadialDamageOrigin = FVector::ZeroVector;
+		RadialDamageRadius = 0.0f;
+		DamageTypeTag = FGameplayTag();
+
 		bIsCriticalHit = (Flags & (1 << 0)) != 0;
 		bIsBlockedHit = (Flags & (1 << 1)) != 0;
 		bIsMeleeDamage = (Flags & (1 << 2)) != 0;

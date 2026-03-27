@@ -35,8 +35,10 @@ struct UEWORLDSCORE_API FUWSignalPayload
 	UPROPERTY(BlueprintReadWrite)
 	FVector Location = FVector::ZeroVector;
 
+	/** Related actor. May be null if the actor was destroyed between signal creation
+	 *  and delivery. Always check IsValid(RelatedActor) before dereferencing. */
 	UPROPERTY(BlueprintReadWrite)
-	AActor* RelatedActor = nullptr;
+	TObjectPtr<AActor> RelatedActor = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bBoolValue = false;
@@ -150,12 +152,46 @@ public:
 	// ========== Connections ==========
 
 	/** Connected primitives that receive signals from this one.
-	 *  Replicated with COND_None — connections can change at runtime via Lua uw.connect()
-	 *  or HTTP API, so late-joining clients must receive the current state.
+	 *  Replicated with push-based dirty marking — only replicates when actually modified.
+	 *  Connections can change at runtime via Lua uw.connect() or HTTP API,
+	 *  so late-joining clients must receive the current state.
 	 *  Uses raw object pointers (not TSoftObjectPtr) because TSoftObjectPtr does not
-	 *  replicate. Signal routing is server-authoritative. */
+	 *  replicate. Signal routing is server-authoritative.
+	 *
+	 *  IMPORTANT: Use AddConnection / RemoveConnection / ClearConnections to modify this
+	 *  array — they handle push-model dirty marking for efficient replication.
+	 *  Direct writes bypass dirty marking and cause unnecessary bandwidth usage. */
 	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "UW Primitive|Connections")
 	TArray<TObjectPtr<AUWPrimitive>> ConnectedPrimitives;
+
+	/** Add a connection to another primitive. Marks replication dirty.
+	 *  @return true if the connection was added (false if already exists or Target is null). */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Connections")
+	bool AddConnection(AUWPrimitive* Target);
+
+	/** Remove a connection to another primitive. Marks replication dirty.
+	 *  @return true if the connection was found and removed. */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Connections")
+	bool RemoveConnection(AUWPrimitive* Target);
+
+	/** Check if a connection to the given primitive exists. */
+	UFUNCTION(BlueprintPure, Category = "UW Primitive|Connections")
+	bool HasConnection(AUWPrimitive* Target) const;
+
+	/** Remove all connections. Marks replication dirty. */
+	UFUNCTION(BlueprintCallable, Category = "UW Primitive|Connections")
+	void ClearConnections();
+
+	/** Maximum number of connections per primitive. 0 = unlimited. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Primitive|Connections", meta = (ClampMin = "0"))
+	int32 MaxConnections = 64;
+
+	/** Get the number of connections. */
+	UFUNCTION(BlueprintPure, Category = "UW Primitive|Connections")
+	int32 GetConnectionCount() const { return ConnectedPrimitives.Num(); }
+
+	/** Get read-only access to the connected primitives array. */
+	const TArray<TObjectPtr<AUWPrimitive>>& GetConnectedPrimitives() const { return ConnectedPrimitives; }
 
 	/** Signal channels this primitive listens to (tag-based, via UUWSignalBus).
 	 *  Auto-subscribes on BeginPlay, auto-unsubscribes on EndPlay.
@@ -229,6 +265,39 @@ protected:
 	/** Blueprint event for signal received */
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Primitive|Events", meta = (DisplayName = "On Signal Received"))
 	void K2_OnSignalReceived(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload);
+
+	// ========== Server RPCs for multiplayer authority ==========
+	// Clients call the public API (Activate, SendSignal, etc.) which auto-routes
+	// to the server via these RPCs when HasAuthority() is false.
+
+	/** Validate that the calling client has authority to modify this primitive.
+	 *  Checks OwningPlayerId / AuthorityPlayerId against the RPC caller.
+	 *  If neither is set, allows all operations (backward compatible). */
+	bool ValidateCallerAuthority() const;
+
+	UFUNCTION(Server, Reliable)
+	void ServerActivate();
+
+	UFUNCTION(Server, Reliable)
+	void ServerDeactivate();
+
+	UFUNCTION(Server, Reliable)
+	void ServerReset();
+
+	UFUNCTION(Server, Reliable)
+	void ServerDisable();
+
+	UFUNCTION(Server, Reliable)
+	void ServerSendSignal(FName SignalName, float Value, bool bBoolValue, FVector Location,
+		AActor* RelatedActor, FGameplayTagContainer SignalTags,
+		const TArray<FName>& CustomFloatKeys, const TArray<float>& CustomFloatValues,
+		const TArray<FName>& CustomStringKeys, const TArray<FString>& CustomStringValues);
+
+	UFUNCTION(Server, Reliable)
+	void ServerAddConnection(AUWPrimitive* Target);
+
+	UFUNCTION(Server, Reliable)
+	void ServerRemoveConnection(AUWPrimitive* Target);
 
 private:
 	/** Cached reference to UWSubsystem */

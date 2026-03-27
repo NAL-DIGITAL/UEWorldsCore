@@ -7,6 +7,8 @@
 #include "Core/UWSignalDepth.h"
 #include "Core/UWGameplayMessageSubsystem.h"
 #include "Conditions/UWCondition.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "UEWorldsCore.h"
 
 // Static trust-check delegate — bound by UWSocial module, consumed here
@@ -17,6 +19,64 @@ AUWPrimitive::AUWPrimitive()
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
 	CurrentState = EUWPrimitiveState::Inactive;
+}
+
+bool AUWPrimitive::ValidateCallerAuthority() const
+{
+	// If no authority restriction is set, allow all operations (backward compatible).
+	// Primitives placed in levels without explicit ownership are freely controllable.
+	if (!AuthorityPlayerId.IsValid() && !OwningPlayerId.IsValid())
+	{
+		return true;
+	}
+
+	// On the server, resolve the calling client's UniqueNetId from the owning connection.
+	// Server RPCs are always executed on the server, and GetOwner() on a replicated actor
+	// returns the PlayerController that owns the connection that sent the RPC.
+	const AActor* OwnerActor = GetOwner();
+	const APlayerController* CallerPC = Cast<APlayerController>(OwnerActor);
+	if (!CallerPC)
+	{
+		// If there's no owning player controller, this is a server-initiated call or
+		// the primitive has no owning connection. Allow server-side calls.
+		if (GetWorld() && (GetWorld()->GetNetMode() == NM_DedicatedServer || GetWorld()->GetNetMode() == NM_ListenServer))
+		{
+			// No controller = server-side call (e.g., from Lua, HTTP API, or game logic).
+			// These are trusted.
+			return true;
+		}
+		return false;
+	}
+
+	const APlayerState* CallerPS = CallerPC->GetPlayerState<APlayerState>();
+	if (!CallerPS)
+	{
+		return false;
+	}
+
+	const FUniqueNetIdRepl& CallerNetId = CallerPS->GetUniqueId();
+	if (!CallerNetId.IsValid())
+	{
+		return false;
+	}
+
+	// AuthorityPlayerId takes precedence (it can be transferred).
+	// If it's set, the caller must match it. Otherwise, fall back to OwningPlayerId.
+	if (AuthorityPlayerId.IsValid())
+	{
+		return CallerNetId == AuthorityPlayerId;
+	}
+
+	return CallerNetId == OwningPlayerId;
+}
+
+void AUWPrimitive::ClearConnections()
+{
+	if (ConnectedPrimitives.Num() > 0)
+	{
+		ConnectedPrimitives.Empty();
+		MARK_PROPERTY_DIRTY_FROM_NAME(AUWPrimitive, ConnectedPrimitives, this);
+	}
 }
 
 void AUWPrimitive::BeginPlay()
@@ -119,6 +179,12 @@ void AUWPrimitive::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 void AUWPrimitive::Activate()
 {
+	if (!HasAuthority())
+	{
+		ServerActivate();
+		return;
+	}
+
 	if (CurrentState == EUWPrimitiveState::Disabled)
 	{
 		UE_LOG(LogUEWorldsCore, Warning, TEXT("Cannot activate disabled primitive: %s"), *GetName());
@@ -137,8 +203,24 @@ void AUWPrimitive::Activate()
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive activated: %s"), *PrimitiveID.ToString());
 }
 
+void AUWPrimitive::ServerActivate_Implementation()
+{
+	if (!ValidateCallerAuthority())
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Unauthorized ServerActivate attempt on %s"), *GetName());
+		return;
+	}
+	Activate();
+}
+
 void AUWPrimitive::Deactivate()
 {
+	if (!HasAuthority())
+	{
+		ServerDeactivate();
+		return;
+	}
+
 	if (CurrentState == EUWPrimitiveState::Disabled)
 	{
 		return;
@@ -156,8 +238,24 @@ void AUWPrimitive::Deactivate()
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive deactivated: %s"), *PrimitiveID.ToString());
 }
 
+void AUWPrimitive::ServerDeactivate_Implementation()
+{
+	if (!ValidateCallerAuthority())
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Unauthorized ServerDeactivate attempt on %s"), *GetName());
+		return;
+	}
+	Deactivate();
+}
+
 void AUWPrimitive::Reset()
 {
+	if (!HasAuthority())
+	{
+		ServerReset();
+		return;
+	}
+
 	UW_SET_REPLICATED(AUWPrimitive, this, CurrentState, EUWPrimitiveState::Inactive);
 	OnStateChanged.Broadcast(this, CurrentState);
 	K2_OnPrimitiveReset();
@@ -165,25 +263,159 @@ void AUWPrimitive::Reset()
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive reset: %s"), *PrimitiveID.ToString());
 }
 
+void AUWPrimitive::ServerReset_Implementation()
+{
+	if (!ValidateCallerAuthority())
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Unauthorized ServerReset attempt on %s"), *GetName());
+		return;
+	}
+	Reset();
+}
+
 void AUWPrimitive::Disable()
 {
+	if (!HasAuthority())
+	{
+		ServerDisable();
+		return;
+	}
+
 	UW_SET_REPLICATED(AUWPrimitive, this, CurrentState, EUWPrimitiveState::Disabled);
 	OnStateChanged.Broadcast(this, CurrentState);
 
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive disabled: %s"), *PrimitiveID.ToString());
 }
 
+void AUWPrimitive::ServerDisable_Implementation()
+{
+	if (!ValidateCallerAuthority())
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Unauthorized ServerDisable attempt on %s"), *GetName());
+		return;
+	}
+	Disable();
+}
+
+bool AUWPrimitive::AddConnection(AUWPrimitive* Target)
+{
+	if (!Target || Target == this)
+	{
+		return false;
+	}
+
+	if (!HasAuthority())
+	{
+		ServerAddConnection(Target);
+		return true; // Optimistic — server will validate
+	}
+
+	if (ConnectedPrimitives.Contains(Target))
+	{
+		return false;
+	}
+
+	if (MaxConnections > 0 && ConnectedPrimitives.Num() >= MaxConnections)
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("%s: Cannot add connection — max connections (%d) reached"), *GetName(), MaxConnections);
+		return false;
+	}
+
+	ConnectedPrimitives.Add(Target);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AUWPrimitive, ConnectedPrimitives, this);
+	return true;
+}
+
+void AUWPrimitive::ServerAddConnection_Implementation(AUWPrimitive* Target)
+{
+	if (!ValidateCallerAuthority())
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Unauthorized ServerAddConnection attempt on %s"), *GetName());
+		return;
+	}
+	if (MaxConnections > 0 && ConnectedPrimitives.Num() >= MaxConnections)
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("%s: ServerAddConnection rejected — max connections (%d) reached"), *GetName(), MaxConnections);
+		return;
+	}
+	AddConnection(Target);
+}
+
+bool AUWPrimitive::RemoveConnection(AUWPrimitive* Target)
+{
+	if (!Target)
+	{
+		return false;
+	}
+
+	if (!HasAuthority())
+	{
+		ServerRemoveConnection(Target);
+		return true; // Optimistic
+	}
+
+	const int32 Removed = ConnectedPrimitives.Remove(Target);
+	if (Removed > 0)
+	{
+		MARK_PROPERTY_DIRTY_FROM_NAME(AUWPrimitive, ConnectedPrimitives, this);
+		return true;
+	}
+	return false;
+}
+
+void AUWPrimitive::ServerRemoveConnection_Implementation(AUWPrimitive* Target)
+{
+	if (!ValidateCallerAuthority())
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Unauthorized ServerRemoveConnection attempt on %s"), *GetName());
+		return;
+	}
+	RemoveConnection(Target);
+}
+
+bool AUWPrimitive::HasConnection(AUWPrimitive* Target) const
+{
+	return Target && ConnectedPrimitives.Contains(Target);
+}
+
 void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 {
-	if (UWSignal::GVisitedSet.Contains(this) || UWSignal::GDepth >= UWSignal::MaxDepth)
+	// Signals must only fire on the authority (server/standalone).
+	// Clients request signal dispatch via Server RPC including all payload fields.
+	if (!HasAuthority())
 	{
-		UE_LOG(LogUEWorldsCore, Warning, TEXT("Signal cycle detected on %s (depth %d). Breaking loop."),
-			*PrimitiveID.ToString(), UWSignal::GDepth);
+		// Convert TMap to parallel arrays for RPC (UHT does not support TMap in RPCs)
+		TArray<FName> FloatKeys;
+		TArray<float> FloatValues;
+		for (const auto& Pair : Payload.CustomFloats)
+		{
+			FloatKeys.Add(Pair.Key);
+			FloatValues.Add(Pair.Value);
+		}
+		TArray<FName> StringKeys;
+		TArray<FString> StringValues;
+		for (const auto& Pair : Payload.CustomStrings)
+		{
+			StringKeys.Add(Pair.Key);
+			StringValues.Add(Pair.Value);
+		}
+		ServerSendSignal(SignalName, Payload.Value, Payload.bBoolValue, Payload.Location,
+			Payload.RelatedActor, Payload.Tags, FloatKeys, FloatValues, StringKeys, StringValues);
 		return;
 	}
 
-	UWSignal::GVisitedSet.Add(this);
-	UWSignal::GDepth++;
+	if (UWSignal::GetVisitedSet().Contains(this) || UWSignal::GetDepth() >= UWSignal::MaxDepth)
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Signal cycle detected on %s (depth %d). Breaking loop."),
+			*PrimitiveID.ToString(), UWSignal::GetDepth());
+		return;
+	}
+
+	UWSignal::GetVisitedSet().Add(this);
+
+	// RAII guard: increments depth, decrements + clears visited set on destruction.
+	// Exception-safe — if any ReceiveSignal handler crashes, depth is always restored.
+	UWSignal::FDepthGuard DepthGuard;
 
 	UE_LOG(LogUEWorldsCore, Verbose, TEXT("Primitive %s sending signal: %s"), *PrimitiveID.ToString(), *SignalName.ToString());
 
@@ -197,7 +429,7 @@ void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 
 	// Emit a GameplayMessage so progression systems (quests, achievements)
 	// can react to signal events without coupling to UWObjects directly.
-	if (UWSignal::GDepth == 1)  // Only emit for top-level signals, not cascaded ones
+	if (UWSignal::GetDepth() == 1)  // Only emit for top-level signals, not cascaded ones
 	{
 		if (UUWGameplayMessageSubsystem* MsgSys = UUWGameplayMessageSubsystem::Get(this))
 		{
@@ -214,12 +446,6 @@ void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 				MsgSys->BroadcastMessage(Channel, Msg);
 			}
 		}
-	}
-
-	UWSignal::GDepth--;
-	if (UWSignal::GDepth == 0)
-	{
-		UWSignal::GVisitedSet.Reset();
 	}
 }
 
@@ -240,6 +466,37 @@ void AUWPrimitive::BroadcastOnChannel(FGameplayTag Channel, const FUWSignalPaylo
 	{
 		Bus->Broadcast(Channel, Payload);
 	}
+}
+
+void AUWPrimitive::ServerSendSignal_Implementation(FName SignalName, float Value, bool bBoolValue, FVector Location,
+	AActor* RelatedActor, FGameplayTagContainer SignalTags,
+	const TArray<FName>& CustomFloatKeys, const TArray<float>& CustomFloatValues,
+	const TArray<FName>& CustomStringKeys, const TArray<FString>& CustomStringValues)
+{
+	if (!ValidateCallerAuthority())
+	{
+		UE_LOG(LogUEWorldsCore, Warning, TEXT("Unauthorized ServerSendSignal attempt on %s"), *GetName());
+		return;
+	}
+	FUWSignalPayload Payload;
+	Payload.SignalName = SignalName;
+	Payload.Value = Value;
+	Payload.bBoolValue = bBoolValue;
+	Payload.Location = Location;
+	Payload.RelatedActor = RelatedActor;
+	Payload.Tags = SignalTags;
+	// Reconstruct TMaps from parallel arrays
+	const int32 NumFloats = FMath::Min(CustomFloatKeys.Num(), CustomFloatValues.Num());
+	for (int32 i = 0; i < NumFloats; ++i)
+	{
+		Payload.CustomFloats.Add(CustomFloatKeys[i], CustomFloatValues[i]);
+	}
+	const int32 NumStrings = FMath::Min(CustomStringKeys.Num(), CustomStringValues.Num());
+	for (int32 i = 0; i < NumStrings; ++i)
+	{
+		Payload.CustomStrings.Add(CustomStringKeys[i], CustomStringValues[i]);
+	}
+	SendSignal(SignalName, Payload);
 }
 
 void AUWPrimitive::ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload)
@@ -313,8 +570,9 @@ bool AUWPrimitive::CanPlayerSpawnPrimitive(const UWorld* World, const FUniqueNet
 		return OnTrustCheck.Execute(PlayerID, CDO->MinTrustRank);
 	}
 
-	// If no trust system is bound, log a warning and allow by default
-	UE_LOG(LogUEWorldsCore, Warning, TEXT("Trust check requested for %s (MinTrustRank=%d) but no trust delegate is bound. Allowing by default."),
+	// If no trust system is bound, fail-closed (DENY) to prevent privilege escalation.
+	// UWSocial module must be loaded and must bind OnTrustCheck for trust-gated spawns to work.
+	UE_LOG(LogUEWorldsCore, Warning, TEXT("Trust check requested for %s (MinTrustRank=%d) but no trust delegate is bound. Denying by default (fail-closed)."),
 		*PrimitiveClass->GetName(), CDO->MinTrustRank);
-	return true;
+	return false;
 }

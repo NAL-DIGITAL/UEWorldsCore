@@ -1,5 +1,8 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 #include "Core/UWObjectPoolSubsystem.h"
+#include "Core/UWSubsystem.h"
+#include "Core/UWSignalBus.h"
+#include "Primitives/UWPrimitive.h"
 
 static TAutoConsoleVariable<bool> CVarObjectPooling(
 	TEXT("uw.ObjectPooling"),
@@ -68,6 +71,41 @@ void UUWObjectPoolSubsystem::ReturnToPool(AActor* Actor)
 	{
 		Actor->Destroy();
 		return;
+	}
+
+	// Clear all timers — prevents pooled actors from firing stale timer callbacks
+	// (e.g. UWSpawner respawn timers, UWGameTimer countdowns)
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearAllTimersForObject(Actor);
+	}
+
+	// Clear primitive-specific state to prevent identity leaking between pool lifetimes
+	if (AUWPrimitive* Primitive = Cast<AUWPrimitive>(Actor))
+	{
+		// Clear connections via accessor that handles push-model dirty marking
+		Primitive->ClearConnections();
+
+		// Unregister from subsystem before resetting PrimitiveID (BUG-010)
+		if (UUWSubsystem* Subsystem = UUWSubsystem::Get(this))
+		{
+			Subsystem->UnregisterPrimitive(Primitive);
+		}
+
+		// Reset identity so recycled actors don't retain previous-life IDs
+		Primitive->PrimitiveID = NAME_None;
+
+		// Clear authority (will be re-assigned on next acquire/spawn)
+		Primitive->AuthorityPlayerId = FUniqueNetIdRepl();
+
+		// Unsubscribe from signal bus channels
+		if (UWorld* World = GetWorld())
+		{
+			if (UUWSignalBus* Bus = World->GetSubsystem<UUWSignalBus>())
+			{
+				Bus->UnsubscribeAll(Primitive);
+			}
+		}
 	}
 
 	// Notify via IUWPoolable interface

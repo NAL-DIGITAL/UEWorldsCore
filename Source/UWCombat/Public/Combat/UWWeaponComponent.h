@@ -47,6 +47,10 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "UW Combat|State", ReplicatedUsing = OnRep_WeaponState)
 	FUWWeaponState CurrentWeaponState;
 
+	/** Bone names recognized as headshots (case-insensitive matching) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Combat|Weapons")
+	TArray<FName> HeadBoneNames = { FName("head"), FName("Head"), FName("head_jnt"), FName("Head_jnt"), FName("Bip01_Head"), FName("head_bone") };
+
 	// ========== Public Functions ==========
 
 	/** Begin firing the current weapon. Handles auto/single/burst modes. */
@@ -179,7 +183,7 @@ protected:
 	FVector ApplySpread(const FVector& Direction, float SpreadAngle) const;
 
 	/** Apply damage to a hit actor via IUWDamageable or fallback. */
-	void ApplyDamageToHitActor(AActor* HitActor, float DamageAmount, const FHitResult& HitResult, const FGameplayTag& DamageType) const;
+	void ApplyDamageToHitActor(AActor* HitActor, float DamageAmount, const FHitResult& HitResult, const FGameplayTag& DamageType);
 
 private:
 	/** True while the fire input is held down */

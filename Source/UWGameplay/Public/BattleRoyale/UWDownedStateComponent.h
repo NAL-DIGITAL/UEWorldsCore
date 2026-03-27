@@ -192,6 +192,9 @@ private:
 	/** Cached original walk speed to restore after revive */
 	float CachedOriginalWalkSpeed = 0.0f;
 
+	/** Previous life state for accurate client-side OnRep notifications */
+	EUWPlayerLifeState PreviousLifeState = EUWPlayerLifeState::Alive;
+
 	/** Set life state and broadcast change delegate */
 	void SetLifeState(EUWPlayerLifeState InNewState);
 

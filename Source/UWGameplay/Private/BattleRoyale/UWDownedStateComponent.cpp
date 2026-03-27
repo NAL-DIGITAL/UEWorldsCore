@@ -10,6 +10,9 @@
 #include "GameFramework/SpectatorPawn.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "GAS/UWAttributeSet.h"
 
 DEFINE_LOG_CATEGORY(LogUWBRDowned);
 
@@ -245,19 +248,29 @@ void UUWDownedStateComponent::CompleteRevive()
 	Revivor = nullptr;
 	DownedHealthCurrent = 0.0f;
 
-	// Restore health to ReviveHealthPercent of the character's max health
-	// We look for a Health metric on the owning character
-	ACharacter* OwnerCharacter = Cast<ACharacter>(OwnerActor);
-	if (OwnerCharacter)
+	// Restore health to ReviveHealthPercent of the character's max health via GAS attributes.
+	// UWGameplay depends on UWCharacter, so we can use UUWAttributeSet directly.
+	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor))
 	{
-		// Use the UW Character health system if available via ModifyMetric
-		// Otherwise fall back to a generic approach
-		static const FName HealthName(TEXT("Health"));
+		const float MaxHealth = ASC->GetNumericAttribute(UUWAttributeSet::GetMaxHealthAttribute());
+		if (MaxHealth > 0.0f)
+		{
+			const float NewHealth = MaxHealth * ReviveHealthPercent;
+			ASC->SetNumericAttributeBase(UUWAttributeSet::GetHealthAttribute(), NewHealth);
 
-		// Try to call ModifyMetric via reflection since we can't directly depend on UWCharacter module at link time
-		// UWGameplay already has UWCharacter as a public dependency, so we can include the header
-		// But to keep this component generic/reusable, we set health via the character's property
-		// The game mode or a BP subclass should handle specific health restoration
+			UE_LOG(LogUWBRDowned, Verbose, TEXT("UWDownedState [%s]: Health set to %.0f / %.0f (%.0f%% of max)."),
+				*OwnerActor->GetName(), NewHealth, MaxHealth, ReviveHealthPercent * 100.0f);
+		}
+		else
+		{
+			UE_LOG(LogUWBRDowned, Warning, TEXT("UWDownedState [%s]: MaxHealth is 0 — cannot restore health after revive."),
+				*OwnerActor->GetName());
+		}
+	}
+	else
+	{
+		UE_LOG(LogUWBRDowned, Warning, TEXT("UWDownedState [%s]: No AbilitySystemComponent found — health not restored after revive."),
+			*OwnerActor->GetName());
 	}
 
 	// Restore movement
@@ -454,6 +467,7 @@ void UUWDownedStateComponent::SetLifeState(EUWPlayerLifeState InNewState)
 		return;
 	}
 	LifeState = InNewState;
+	PreviousLifeState = OldState;
 	OnLifeStateChanged.Broadcast(InNewState, OldState);
 }
 
@@ -513,9 +527,11 @@ void UUWDownedStateComponent::RestoreNormalMovement()
 
 void UUWDownedStateComponent::OnRep_LifeState()
 {
-	// Client-side reaction to life state changes — useful for UI/animation
-	// The delegate is broadcast on both server and client since SetLifeState only runs on server.
-	// On clients, we fire the delegate here from the OnRep.
-	// Note: we don't know the old state on the client side, so we pass the current state for both.
-	// Game-specific logic should use the delegate on the server and the OnRep for cosmetic updates.
+	// Client-side reaction to life state changes — fire the delegate so UI/animation can respond.
+	// PreviousLifeState tracks the last known state on the client to provide accurate old/new values.
+	if (PreviousLifeState != LifeState)
+	{
+		OnLifeStateChanged.Broadcast(LifeState, PreviousLifeState);
+		PreviousLifeState = LifeState;
+	}
 }

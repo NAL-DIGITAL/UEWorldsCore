@@ -7,6 +7,7 @@
 #include "AbilitySystemComponent.h"
 #include "GAS/UWAttributeSet.h"
 #include "ScalableFloat.h"
+#include "Core/UWGameplayTags.h"
 
 UUWShieldAttributeSet::UUWShieldAttributeSet()
 {
@@ -37,7 +38,10 @@ void UUWShieldAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribu
 
 	if (Attribute == GetShieldAttribute())
 	{
-		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxShield());
+		// Only sanity-clamp to non-negative here. Full clamping to MaxShield is done
+		// in PostGameplayEffectExecute where both values are committed. Using GetMaxShield()
+		// here would read the OLD committed value, not the pending one (classic GAS antipattern).
+		NewValue = FMath::Max(NewValue, 0.0f);
 	}
 	else if (Attribute == GetMaxShieldAttribute())
 	{
@@ -97,24 +101,26 @@ void UUWShieldAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCa
 				UGameplayEffect* Effect = GetOrCreateOverflowEffect();
 				if (Effect && Effect->Modifiers.Num() > 0)
 				{
-					// Update the magnitude on the existing modifier to match current overflow
-					FScalableFloat MagnitudeValue;
-					MagnitudeValue.Value = DamageAmount;
-					Effect->Modifiers[0].ModifierMagnitude = FGameplayEffectModifierMagnitude(MagnitudeValue);
-
-					// Carry forward the original effect context so that instigator/causer
-					// information is preserved for kill attribution and hit reactions
 					FGameplayEffectContextHandle ContextHandle = Data.EffectSpec.GetEffectContext();
 					if (!ContextHandle.IsValid())
 					{
 						ContextHandle = ASC->MakeEffectContext();
 					}
 					FGameplayEffectSpec OverflowSpec(Effect, ContextHandle, 1.0f);
+
+					// Set magnitude on the spec, not the shared effect template
+					OverflowSpec.SetSetByCallerMagnitude(UWTags::Damage_Overflow.GetTag(), DamageAmount);
+
 					ASC->ApplyGameplayEffectSpecToSelf(OverflowSpec);
 				}
 			}
 		}
 	}
+
+	// Clamp Shield to [0, MaxShield] after all modifications are committed.
+	// This is the correct place (not PreAttributeChange) because both Shield and
+	// MaxShield have their final committed values here.
+	SetShield(FMath::Clamp(GetShield(), 0.0f, GetMaxShield()));
 }
 
 UGameplayEffect* UUWShieldAttributeSet::GetOrCreateOverflowEffect()
@@ -128,9 +134,9 @@ UGameplayEffect* UUWShieldAttributeSet::GetOrCreateOverflowEffect()
 		Modifier.Attribute = UUWAttributeSet::GetIncomingDamageAttribute();
 		Modifier.ModifierOp = EGameplayModOp::Additive;
 
-		FScalableFloat MagnitudeValue;
-		MagnitudeValue.Value = 0.0f; // Will be updated before each use
-		Modifier.ModifierMagnitude = FGameplayEffectModifierMagnitude(MagnitudeValue);
+		FSetByCallerFloat SetByCallerMagnitude;
+		SetByCallerMagnitude.DataTag = UWTags::Damage_Overflow.GetTag();
+		Modifier.ModifierMagnitude = FGameplayEffectModifierMagnitude(SetByCallerMagnitude);
 
 		OverflowDamageEffect->Modifiers.Add(Modifier);
 	}
