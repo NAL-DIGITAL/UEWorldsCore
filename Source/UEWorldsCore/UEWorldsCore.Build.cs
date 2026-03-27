@@ -22,10 +22,13 @@ public class UEWorldsCore : ModuleRules
 		{
 			"Slate",
 			"SlateCore",
+			"DeveloperSettings", // UUWEconomySettings extends UDeveloperSettings
 			"HTTP",            // UWPaymentClient HTTP requests
 			"Json",            // JSON serialization for payment payloads
 			"JsonUtilities",
-			"LuaMachine"       // Lua scripting via rdeioris/LuaMachine
+			"LuaMachine",       // Lua scripting via rdeioris/LuaMachine
+			"NavigationSystem", // Agent commands: NavMesh movement
+			"UMG"              // Agent testing: CreateWidget, AddToViewport
 		});
 	}
 }
