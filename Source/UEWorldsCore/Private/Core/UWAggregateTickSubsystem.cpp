@@ -4,30 +4,42 @@
 
 DECLARE_CYCLE_STAT(TEXT("UWAggregateTick"), STAT_UWAggregateTick, STATGROUP_Game);
 
-void UUWAggregateTickSubsystem::RegisterTickable(IUWAggregateTick* Tickable)
+void UUWAggregateTickSubsystem::RegisterTickable(UObject* Tickable)
 {
 	if (!Tickable) return;
 
-	if (bIsTicking)
+	// Verify the object implements IUWAggregateTick
+	if (!Cast<IUWAggregateTick>(Tickable))
 	{
-		PendingAdds.AddUnique(Tickable);
+		UE_LOG(LogTemp, Warning, TEXT("UWAggregateTickSubsystem::RegisterTickable — Object %s does not implement IUWAggregateTick"),
+			*Tickable->GetName());
 		return;
 	}
 
-	Tickables.AddUnique(Tickable);
+	TWeakObjectPtr<UObject> WeakTickable(Tickable);
+
+	if (bIsTicking)
+	{
+		PendingAdds.AddUnique(WeakTickable);
+		return;
+	}
+
+	Tickables.AddUnique(WeakTickable);
 }
 
-void UUWAggregateTickSubsystem::UnregisterTickable(IUWAggregateTick* Tickable)
+void UUWAggregateTickSubsystem::UnregisterTickable(UObject* Tickable)
 {
 	if (!Tickable) return;
 
+	TWeakObjectPtr<UObject> WeakTickable(Tickable);
+
 	if (bIsTicking)
 	{
-		PendingRemoves.AddUnique(Tickable);
+		PendingRemoves.AddUnique(WeakTickable);
 		return;
 	}
 
-	Tickables.Remove(Tickable);
+	Tickables.Remove(WeakTickable);
 }
 
 void UUWAggregateTickSubsystem::Tick(float DeltaTime)
@@ -36,24 +48,35 @@ void UUWAggregateTickSubsystem::Tick(float DeltaTime)
 
 	bIsTicking = true;
 
-	for (IUWAggregateTick* Tickable : Tickables)
+	for (int32 i = Tickables.Num() - 1; i >= 0; --i)
 	{
-		if (Tickable)
+		if (Tickables[i].IsValid())
 		{
-			Tickable->AggregateTick(DeltaTime);
+			if (IUWAggregateTick* TickInterface = Cast<IUWAggregateTick>(Tickables[i].Get()))
+			{
+				TickInterface->AggregateTick(DeltaTime);
+			}
+		}
+		else
+		{
+			// Object was destroyed without unregistering — remove stale entry
+			Tickables.RemoveAtSwap(i, EAllowShrinking::No);
 		}
 	}
 
 	bIsTicking = false;
 
 	// Process deferred adds/removes
-	for (IUWAggregateTick* Add : PendingAdds)
+	for (const TWeakObjectPtr<UObject>& Add : PendingAdds)
 	{
-		Tickables.AddUnique(Add);
+		if (Add.IsValid())
+		{
+			Tickables.AddUnique(Add);
+		}
 	}
 	PendingAdds.Empty();
 
-	for (IUWAggregateTick* Remove : PendingRemoves)
+	for (const TWeakObjectPtr<UObject>& Remove : PendingRemoves)
 	{
 		Tickables.Remove(Remove);
 	}

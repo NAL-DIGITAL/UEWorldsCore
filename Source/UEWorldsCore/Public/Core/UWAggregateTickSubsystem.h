@@ -48,13 +48,14 @@ class UEWORLDSCORE_API UUWAggregateTickSubsystem : public UTickableWorldSubsyste
 	GENERATED_BODY()
 
 public:
-	/** Register a component for aggregate ticking. */
-	void RegisterTickable(IUWAggregateTick* Tickable);
+	/** Register a UObject-based component for aggregate ticking.
+	 *  The object must implement IUWAggregateTick. Uses weak references to prevent dangling pointers. */
+	void RegisterTickable(UObject* Tickable);
 
 	/** Unregister a component from aggregate ticking. */
-	void UnregisterTickable(IUWAggregateTick* Tickable);
+	void UnregisterTickable(UObject* Tickable);
 
-	/** Get count of registered tickables. */
+	/** Get count of registered tickables (including potentially stale entries awaiting cleanup). */
 	UFUNCTION(BlueprintPure, Category = "UW|Performance")
 	int32 GetRegisteredCount() const { return Tickables.Num(); }
 
@@ -64,8 +65,9 @@ public:
 	virtual bool IsTickableInEditor() const override { return false; }
 
 private:
-	TArray<IUWAggregateTick*> Tickables;
+	/** Weak references to tickable UObjects. Cast to IUWAggregateTick* on each tick. */
+	TArray<TWeakObjectPtr<UObject>> Tickables;
 	bool bIsTicking = false;
-	TArray<IUWAggregateTick*> PendingAdds;
-	TArray<IUWAggregateTick*> PendingRemoves;
+	TArray<TWeakObjectPtr<UObject>> PendingAdds;
+	TArray<TWeakObjectPtr<UObject>> PendingRemoves;
 };

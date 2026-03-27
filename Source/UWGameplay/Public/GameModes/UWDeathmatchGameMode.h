@@ -80,7 +80,13 @@ protected:
 	/** Check for streak announcements */
 	void CheckStreakAnnouncement(AUWPlayerState* Killer, AUWPlayerState* Victim);
 
+	/** Remove stale (disconnected) entries from MultiKillTracker */
+	void CleanupStaleMultiKillEntries();
+
+	virtual void Logout(AController* Exiting) override;
+	virtual void EndMatch() override;
+
 private:
 	/** Multi-kill tracking: Player -> (Last kill time, Kill count) */
-	TMap<AController*, TPair<float, int32>> MultiKillTracker;
+	TMap<TWeakObjectPtr<AController>, TPair<float, int32>> MultiKillTracker;
 };

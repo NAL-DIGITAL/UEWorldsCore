@@ -25,14 +25,15 @@ AActor* UUWObjectPoolSubsystem::AcquireFromPool(TSubclassOf<AActor> ActorClass, 
 		return GetWorld()->SpawnActor<AActor>(ActorClass, Transform, Params);
 	}
 
-	TArray<AActor*>& Pool = PooledActors.FindOrAdd(ActorClass);
+	TArray<TWeakObjectPtr<AActor>>& Pool = PooledActors.FindOrAdd(ActorClass);
 
 	AActor* Actor = nullptr;
 	while (Pool.Num() > 0)
 	{
-		Actor = Pool.Pop();
-		if (IsValid(Actor))
+		TWeakObjectPtr<AActor> WeakActor = Pool.Pop();
+		if (WeakActor.IsValid())
 		{
+			Actor = WeakActor.Get();
 			Actor->SetActorTransform(Transform);
 			Actor->SetActorHiddenInGame(false);
 			Actor->SetActorEnableCollision(true);
@@ -47,7 +48,7 @@ AActor* UUWObjectPoolSubsystem::AcquireFromPool(TSubclassOf<AActor> ActorClass, 
 			TotalAcquires++;
 			return Actor;
 		}
-		Actor = nullptr;
+		// WeakActor was stale (GC'd or level transition), skip it
 	}
 
 	// Pool empty — spawn new
@@ -79,7 +80,7 @@ void UUWObjectPoolSubsystem::ReturnToPool(AActor* Actor)
 	Actor->SetActorEnableCollision(false);
 	Actor->SetActorTickEnabled(false);
 
-	PooledActors.FindOrAdd(Actor->GetClass()).Add(Actor);
+	PooledActors.FindOrAdd(Actor->GetClass()).Add(TWeakObjectPtr<AActor>(Actor));
 	TotalReturns++;
 }
 
@@ -87,7 +88,7 @@ void UUWObjectPoolSubsystem::PrewarmPool(TSubclassOf<AActor> ActorClass, int32 C
 {
 	if (!ActorClass || !GetWorld() || !IsPoolingEnabled()) return;
 
-	TArray<AActor*>& Pool = PooledActors.FindOrAdd(ActorClass);
+	TArray<TWeakObjectPtr<AActor>>& Pool = PooledActors.FindOrAdd(ActorClass);
 
 	for (int32 i = 0; i < Count; i++)
 	{
@@ -105,14 +106,14 @@ void UUWObjectPoolSubsystem::PrewarmPool(TSubclassOf<AActor> ActorClass, int32 C
 				IUWPoolable::Execute_OnPoolPrewarm(Actor);
 			}
 
-			Pool.Add(Actor);
+			Pool.Add(TWeakObjectPtr<AActor>(Actor));
 		}
 	}
 }
 
 int32 UUWObjectPoolSubsystem::GetPoolSize(TSubclassOf<AActor> ActorClass) const
 {
-	if (const TArray<AActor*>* Pool = PooledActors.Find(ActorClass))
+	if (const TArray<TWeakObjectPtr<AActor>>* Pool = PooledActors.Find(ActorClass))
 	{
 		return Pool->Num();
 	}
@@ -175,11 +176,11 @@ void UUWObjectPoolSubsystem::Deinitialize()
 {
 	for (auto& Pair : PooledActors)
 	{
-		for (AActor* Actor : Pair.Value)
+		for (const TWeakObjectPtr<AActor>& WeakActor : Pair.Value)
 		{
-			if (IsValid(Actor))
+			if (WeakActor.IsValid())
 			{
-				Actor->Destroy();
+				WeakActor->Destroy();
 			}
 		}
 	}

@@ -16,6 +16,7 @@ class AUWScoreHUD;
 class UUWGameplayMessageSubsystem;
 class UUWMutatorSubsystem;
 class UModularExperienceDefinition;
+class UUWInventoryComponent;
 
 /**
  * UWGameModeBase - Base game mode with team and scoring support.
@@ -105,6 +106,21 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
 	bool bAutoStartMatch = true;
 
+	// ========== Extraction Shooter ==========
+
+	/** If true, players drop all inventory items on death as a loot container.
+	 *  Core mechanic for extraction shooter game modes (Tarkov-style). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Extraction")
+	bool bDropInventoryOnDeath = false;
+
+	/** Actor class to spawn as the dropped loot container.
+	 *  Must have a UUWInventoryComponent to receive the dead player's items.
+	 *  Defaults to a basic actor with inventory if not set — but for proper visuals,
+	 *  assign a UWChest or custom Blueprint. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Extraction",
+		meta = (EditCondition = "bDropInventoryOnDeath"))
+	TSubclassOf<AActor> DroppedLootContainerClass;
+
 	/** Data-driven mode configuration. If assigned, overrides the properties above at BeginPlay.
 	 *  Create UUWGameModeConfig assets to configure game modes without Blueprint subclassing. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UW|Config")
@@ -142,6 +158,10 @@ protected:
 
 	/** Handle respawn timer */
 	void HandleRespawn(AController* Player);
+
+	/** Drop a player's inventory at their death location as a loot container.
+	 *  Called from OnPlayerDeath when bDropInventoryOnDeath is true. */
+	void DropPlayerInventory(AController* Player, const FVector& DeathLocation);
 
 	/** Apply common config from a UUWGameModeConfig. Called in BeginPlay if ModeConfig is set. */
 	virtual void ApplyModeConfig(const UUWGameModeConfig* Config);

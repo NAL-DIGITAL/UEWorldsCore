@@ -2,6 +2,7 @@
 
 #include "Core/UWScriptingSubsystem.h"
 #include "Core/UWPropertySecurity.h"
+#include "Primitives/UWPrimitive.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
@@ -86,6 +87,9 @@ AActor* UUWScriptingSubsystem::SpawnPrimitive(const FString& ClassPath, FVector 
 	if (Spawned)
 	{
 		Spawned->SetActorLocationAndRotation(Location, Rotation);
+
+		// Add to actor ID cache immediately so subsequent Lua calls can find it without a full scan
+		ActorIDCache.Add(Spawned->GetFName(), Spawned);
 	}
 	return Spawned;
 }
@@ -95,6 +99,8 @@ bool UUWScriptingSubsystem::DestroyActorByID(const FString& ActorID)
 	AActor* Actor = FindActorByID(ActorID);
 	if (Actor)
 	{
+		// Remove from cache before destroying
+		ActorIDCache.Remove(FName(*ActorID));
 		Actor->Destroy();
 		return true;
 	}
@@ -121,21 +127,147 @@ FVector UUWScriptingSubsystem::GetActorLocation(const FString& ActorID) const
 
 bool UUWScriptingSubsystem::ConnectPrimitives(const FString& SourceID, const FString& TargetID)
 {
-	// Delegate to Creator Subsystem or Signal Bus when available
-	UE_LOG(LogUWScripting, Log, TEXT("ConnectPrimitives: %s -> %s"), *SourceID, *TargetID);
-	return false; // Requires UWCreatorSubsystem integration
+	AActor* SourceActor = FindActorByID(SourceID);
+	if (!SourceActor)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("ConnectPrimitives: source actor not found: %s"), *SourceID);
+		return false;
+	}
+
+	AActor* TargetActor = FindActorByID(TargetID);
+	if (!TargetActor)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("ConnectPrimitives: target actor not found: %s"), *TargetID);
+		return false;
+	}
+
+	AUWPrimitive* SourcePrimitive = Cast<AUWPrimitive>(SourceActor);
+	if (!SourcePrimitive)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("ConnectPrimitives: source '%s' is not a UWPrimitive (class: %s)"),
+			*SourceID, *SourceActor->GetClass()->GetName());
+		return false;
+	}
+
+	AUWPrimitive* TargetPrimitive = Cast<AUWPrimitive>(TargetActor);
+	if (!TargetPrimitive)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("ConnectPrimitives: target '%s' is not a UWPrimitive (class: %s)"),
+			*TargetID, *TargetActor->GetClass()->GetName());
+		return false;
+	}
+
+	// Multiplayer safety: only the server should modify connections
+	if (!SourcePrimitive->HasAuthority())
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("ConnectPrimitives: no authority on source '%s' — connection must be made on server"),
+			*SourceID);
+		return false;
+	}
+
+	// Avoid duplicate connections
+	if (SourcePrimitive->ConnectedPrimitives.Contains(TargetPrimitive))
+	{
+		UE_LOG(LogUWScripting, Log, TEXT("ConnectPrimitives: '%s' -> '%s' already connected"), *SourceID, *TargetID);
+		return true;
+	}
+
+	SourcePrimitive->ConnectedPrimitives.Add(TargetPrimitive);
+	UE_LOG(LogUWScripting, Log, TEXT("ConnectPrimitives: connected '%s' -> '%s'"), *SourceID, *TargetID);
+	return true;
 }
 
 bool UUWScriptingSubsystem::DisconnectPrimitives(const FString& SourceID, const FString& TargetID)
 {
-	UE_LOG(LogUWScripting, Log, TEXT("DisconnectPrimitives: %s -> %s"), *SourceID, *TargetID);
+	AActor* SourceActor = FindActorByID(SourceID);
+	if (!SourceActor)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("DisconnectPrimitives: source actor not found: %s"), *SourceID);
+		return false;
+	}
+
+	AActor* TargetActor = FindActorByID(TargetID);
+	if (!TargetActor)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("DisconnectPrimitives: target actor not found: %s"), *TargetID);
+		return false;
+	}
+
+	AUWPrimitive* SourcePrimitive = Cast<AUWPrimitive>(SourceActor);
+	if (!SourcePrimitive)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("DisconnectPrimitives: source '%s' is not a UWPrimitive (class: %s)"),
+			*SourceID, *SourceActor->GetClass()->GetName());
+		return false;
+	}
+
+	AUWPrimitive* TargetPrimitive = Cast<AUWPrimitive>(TargetActor);
+	if (!TargetPrimitive)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("DisconnectPrimitives: target '%s' is not a UWPrimitive (class: %s)"),
+			*TargetID, *TargetActor->GetClass()->GetName());
+		return false;
+	}
+
+	// Multiplayer safety: only the server should modify connections
+	if (!SourcePrimitive->HasAuthority())
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("DisconnectPrimitives: no authority on source '%s' — disconnection must be made on server"),
+			*SourceID);
+		return false;
+	}
+
+	int32 Removed = SourcePrimitive->ConnectedPrimitives.Remove(TargetPrimitive);
+	if (Removed > 0)
+	{
+		UE_LOG(LogUWScripting, Log, TEXT("DisconnectPrimitives: disconnected '%s' -> '%s'"), *SourceID, *TargetID);
+		return true;
+	}
+
+	UE_LOG(LogUWScripting, Warning, TEXT("DisconnectPrimitives: '%s' was not connected to '%s'"), *SourceID, *TargetID);
 	return false;
 }
 
 bool UUWScriptingSubsystem::SendSignal(const FString& TargetID, FName SignalName, float Value)
 {
-	UE_LOG(LogUWScripting, Log, TEXT("SendSignal: %s.%s = %f"), *TargetID, *SignalName.ToString(), Value);
-	return false; // Requires Signal Bus integration
+	AActor* TargetActor = FindActorByID(TargetID);
+	if (!TargetActor)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("SendSignal: actor not found: %s"), *TargetID);
+		return false;
+	}
+
+	AUWPrimitive* TargetPrimitive = Cast<AUWPrimitive>(TargetActor);
+	if (!TargetPrimitive)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("SendSignal: actor '%s' is not a UWPrimitive (class: %s)"),
+			*TargetID, *TargetActor->GetClass()->GetName());
+		return false;
+	}
+
+	// Multiplayer safety: signals should originate from the server
+	if (!TargetPrimitive->HasAuthority())
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("SendSignal: no authority on '%s' — signal must be sent on server"),
+			*TargetID);
+		return false;
+	}
+
+	// Build the signal payload
+	FUWSignalPayload Payload;
+	Payload.SignalName = SignalName;
+	Payload.Value = Value;
+	Payload.bBoolValue = (Value != 0.0f);
+	Payload.RelatedActor = nullptr; // Script-originated, no specific sender actor
+
+	// Use SendSignal to propagate to all connected primitives (matches the signal system's
+	// cycle detection and depth limiting), rather than ReceiveSignal which would only affect
+	// this single primitive without propagation.
+	TargetPrimitive->SendSignal(SignalName, Payload);
+
+	UE_LOG(LogUWScripting, Log, TEXT("SendSignal: sent '%s' to '%s' (value=%.2f)"),
+		*SignalName.ToString(), *TargetID, Value);
+	return true;
 }
 
 // ========== Game State ==========
@@ -611,8 +743,7 @@ FRotator UUWScriptingSubsystem::GetCameraRotation() const
 
 bool UUWScriptingSubsystem::SetGameMode(const FString& GameModeClass)
 {
-	// Runtime game mode switching is complex (requires map reload or seamless travel).
-	// Log the intent; the AI Editor or Creator subsystem handles the actual transition.
+	// Validate the class exists and is a GameModeBase subclass
 	UClass* ModeClass = LoadClass<AGameModeBase>(nullptr, *GameModeClass);
 	if (!ModeClass)
 	{
@@ -620,8 +751,14 @@ bool UUWScriptingSubsystem::SetGameMode(const FString& GameModeClass)
 		return false;
 	}
 
-	UE_LOG(LogUWScripting, Log, TEXT("SetGameMode: queued '%s' for next map load"), *GameModeClass);
-	// Store for next level transition — the Creator or GameInstance reads this on travel.
+	// Store for next level transition. The GameInstance or Creator subsystem reads
+	// PendingGameModeClass during ServerTravel/OpenLevel and appends it as a URL option:
+	//   ?Game=/Script/UWGameplay.UWDeathmatchGameMode
+	// After consumption, ClearPendingGameMode() should be called.
+	PendingGameModeClass = GameModeClass;
+
+	UE_LOG(LogUWScripting, Log, TEXT("SetGameMode: stored '%s' for next map load (use GetPendingGameModeClass() to consume)"),
+		*GameModeClass);
 	return true;
 }
 
@@ -637,9 +774,14 @@ void UUWScriptingSubsystem::ReportProgress(const FString& Message)
 
 TArray<FString> UUWScriptingSubsystem::GetSpawnableClasses() const
 {
-	TArray<FString> Result;
+	if (bSpawnableCacheValid)
+	{
+		return CachedSpawnableClasses;
+	}
 
-	// Collect all UWPrimitive subclasses
+	CachedSpawnableClasses.Reset();
+
+	// Collect all UW* actor subclasses (lazy, one-time scan)
 	for (TObjectIterator<UClass> It; It; ++It)
 	{
 		UClass* Class = *It;
@@ -652,19 +794,22 @@ TArray<FString> UUWScriptingSubsystem::GetSpawnableClasses() const
 		FString ClassName = Class->GetName();
 		if (ClassName.StartsWith(TEXT("UW")) && Class->IsChildOf(AActor::StaticClass()))
 		{
-			Result.Add(Class->GetPathName());
+			CachedSpawnableClasses.Add(Class->GetPathName());
 		}
 	}
 
 	// Also include common engine actor types
-	Result.Add(TEXT("/Script/Engine.AStaticMeshActor"));
-	Result.Add(TEXT("/Script/Engine.APointLight"));
-	Result.Add(TEXT("/Script/Engine.ASpotLight"));
-	Result.Add(TEXT("/Script/Engine.ADirectionalLight"));
-	Result.Add(TEXT("/Script/Engine.ACameraActor"));
-	Result.Add(TEXT("/Script/Engine.APlayerStart"));
+	CachedSpawnableClasses.Add(TEXT("/Script/Engine.AStaticMeshActor"));
+	CachedSpawnableClasses.Add(TEXT("/Script/Engine.APointLight"));
+	CachedSpawnableClasses.Add(TEXT("/Script/Engine.ASpotLight"));
+	CachedSpawnableClasses.Add(TEXT("/Script/Engine.ADirectionalLight"));
+	CachedSpawnableClasses.Add(TEXT("/Script/Engine.ACameraActor"));
+	CachedSpawnableClasses.Add(TEXT("/Script/Engine.APlayerStart"));
 
-	return Result;
+	bSpawnableCacheValid = true;
+	UE_LOG(LogUWScripting, Log, TEXT("GetSpawnableClasses: cached %d classes"), CachedSpawnableClasses.Num());
+
+	return CachedSpawnableClasses;
 }
 
 TMap<FString, FString> UUWScriptingSubsystem::GetClassProperties(const FString& ClassPath) const
@@ -758,12 +903,40 @@ AActor* UUWScriptingSubsystem::FindActorByID(const FString& ActorID) const
 	if (!World) return nullptr;
 
 	FName SearchName(*ActorID);
+
+	// Check cache first — O(1) lookup
+	if (const TWeakObjectPtr<AActor>* CachedPtr = ActorIDCache.Find(SearchName))
+	{
+		if (CachedPtr->IsValid())
+		{
+			return CachedPtr->Get();
+		}
+		// Stale entry — remove it and fall through to scan
+		ActorIDCache.Remove(SearchName);
+	}
+
+	// Cache miss — do the full TActorIterator scan and update cache
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
 		if (It->GetFName() == SearchName)
 		{
-			return *It;
+			AActor* Found = *It;
+			ActorIDCache.Add(SearchName, Found);
+			return Found;
 		}
 	}
 	return nullptr;
+}
+
+void UUWScriptingSubsystem::ClearActorCache()
+{
+	ActorIDCache.Empty();
+	UE_LOG(LogUWScripting, Log, TEXT("ClearActorCache: actor ID cache cleared"));
+}
+
+void UUWScriptingSubsystem::InvalidateSpawnableCache()
+{
+	bSpawnableCacheValid = false;
+	CachedSpawnableClasses.Empty();
+	UE_LOG(LogUWScripting, Log, TEXT("InvalidateSpawnableCache: spawnable class cache invalidated"));
 }

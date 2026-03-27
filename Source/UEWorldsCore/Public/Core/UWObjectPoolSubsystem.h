@@ -93,7 +93,7 @@ public:
 	virtual void Deinitialize() override;
 
 protected:
-	TMap<UClass*, TArray<AActor*>> PooledActors;
+	TMap<TObjectPtr<UClass>, TArray<TWeakObjectPtr<AActor>>> PooledActors;
 
 	/** Track total acquires/returns for stats */
 	int32 TotalAcquires = 0;

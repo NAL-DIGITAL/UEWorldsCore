@@ -294,3 +294,64 @@ FUWClassificationResult UUWMeshClassifier::MergeResults(
 
 	return Result;
 }
+
+// ============================================================================
+// ClassifyFromLabel — bridges vision model labels to taxonomy tags
+// ============================================================================
+
+FUWClassificationResult UUWMeshClassifier::ClassifyFromLabel(const FString& Label, UDataTable* MappingTable)
+{
+	FUWClassificationResult Result;
+
+	if (Label.IsEmpty() || !MappingTable)
+	{
+		return Result;
+	}
+
+	const FString NormalizedLabel = Label.ToLower().TrimStartAndEnd();
+
+	// Find best matching row: highest priority among matching labels
+	const FUWLabelTaxonomyMapping* BestMatch = nullptr;
+
+	MappingTable->ForeachRow<FUWLabelTaxonomyMapping>(
+		TEXT("ClassifyFromLabel"),
+		[&](const FName& RowName, const FUWLabelTaxonomyMapping& Row)
+		{
+			const FString NormalizedRowLabel = Row.Label.ToLower().TrimStartAndEnd();
+
+			// Substring match (bidirectional): "wooden chair" matches "chair" and vice versa
+			if (NormalizedLabel.Contains(NormalizedRowLabel) || NormalizedRowLabel.Contains(NormalizedLabel))
+			{
+				if (!BestMatch || Row.Priority > BestMatch->Priority)
+				{
+					BestMatch = &Row;
+				}
+			}
+		});
+
+	if (BestMatch)
+	{
+		Result.Tags = BestMatch->AssignedTags;
+		Result.PrimaryCategory = BestMatch->PrimaryCategory;
+		Result.Confidence = 0.8f; // Vision-model labels are high confidence
+		Result.MatchedPatterns.Add(FString::Printf(TEXT("Label: %s → %s"), *Label, *BestMatch->Label));
+	}
+	else
+	{
+		// Fallback: try to construct a tag from the label directly
+		// "wooden chair" → "UW.Taxonomy.Furniture.Chair" (if it exists)
+		const FString TagCandidate = FString::Printf(TEXT("UW.Taxonomy.%s"),
+			*NormalizedLabel.Replace(TEXT(" "), TEXT(".")));
+		FGameplayTag CandidateTag = FGameplayTag::RequestGameplayTag(FName(*TagCandidate), false);
+
+		if (CandidateTag.IsValid())
+		{
+			Result.Tags.AddTag(CandidateTag);
+			Result.PrimaryCategory = CandidateTag;
+			Result.Confidence = 0.3f; // Low confidence for auto-constructed tag
+			Result.MatchedPatterns.Add(FString::Printf(TEXT("Auto: %s → %s"), *Label, *TagCandidate));
+		}
+	}
+
+	return Result;
+}

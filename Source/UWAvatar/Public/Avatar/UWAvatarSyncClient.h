@@ -43,6 +43,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Avatar|Sync")
 	void DownloadVRM(const FString& SourceHash, const FString& DestPath);
 
+	/** Get profiles that were downloaded from the server during the last reconcile. */
+	UFUNCTION(BlueprintCallable, Category = "Avatar|Sync")
+	TArray<FUWAvatarProfile> GetDownloadedProfiles() const { return DownloadedProfiles; }
+
 	UPROPERTY(BlueprintAssignable, Category = "Avatar|Sync")
 	FOnSyncComplete OnSyncComplete;
 
@@ -74,8 +78,17 @@ private:
 	/** Deserialize profile from JSON object. */
 	bool JsonObjectToProfile(const TSharedPtr<FJsonObject>& JsonObject, FUWAvatarProfile& OutProfile) const;
 
+	/** Download a profile from the server by ID and notify via OnProfileDownloaded. */
+	void DownloadProfile(const FString& ProfileID);
+
+	/** Handler for profile download response */
+	void OnDownloadProfileResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bSuccess);
+
 	/** Profiles waiting for reconcile */
 	TArray<FUWAvatarProfile> PendingLocalProfiles;
+
+	/** Profiles downloaded from server during reconcile */
+	TArray<FUWAvatarProfile> DownloadedProfiles;
 
 	/** Track outstanding reconcile operations */
 	int32 PendingReconcileOps = 0;

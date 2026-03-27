@@ -157,8 +157,13 @@ private:
 		TWeakObjectPtr<const UObject> BoundObject; // For cleanup
 	};
 
-	/** All registered listeners */
-	TArray<FListenerEntry> Listeners;
+	/** Listeners grouped by channel tag for O(1) channel lookup.
+	 *  Key = listener's channel tag. Value = array of listeners on that exact channel.
+	 *  During broadcast, we look up the broadcast channel and its parent tags. */
+	TMap<FGameplayTag, TArray<FListenerEntry>> ChannelListeners;
+
+	/** Flat index: listener ID → channel tag, for efficient removal by handle */
+	TMap<int32, FGameplayTag> ListenerIdToChannel;
 
 	/** Next unique listener ID */
 	int32 NextListenerId = 0;
@@ -168,4 +173,7 @@ private:
 
 	/** Listeners queued for removal during broadcast */
 	TArray<int32> PendingRemovals;
+
+	/** Process deferred removals after broadcast completes */
+	void ProcessPendingRemovals();
 };

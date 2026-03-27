@@ -2,6 +2,7 @@
 #include "Widgets/UWDonateWidget.h"
 #include "Economy/UWEconomySettings.h"
 #include "Economy/UWPaymentClient.h"
+#include "Core/UWGameplayMessageSubsystem.h"
 
 void UUWDonateWidget::SetDonationTarget(const FText& InOwnerDisplayName, const FString& InOwnerUsername)
 {
@@ -33,16 +34,44 @@ void UUWDonateWidget::ProcessDonation(float Amount)
 	{
 		if (UUWPaymentClient* PaymentClient = GI->GetSubsystem<UUWPaymentClient>())
 		{
+			// Capture widget state for the async callback
+			TWeakObjectPtr<UUWDonateWidget> WeakThis(this);
+			const FString CapturedOwnerUsername = OwnerUsername;
+			const FText CapturedOwnerDisplayName = OwnerDisplayName;
+
 			PaymentClient->Donate(
 				TEXT(""), // WorldId — resolved from session
 				Amount,
 				TEXT(""), // Optional message
-				FOnPaymentComplete::CreateLambda([](bool bSuccess, const FString& TransactionId)
+				FOnPaymentComplete::CreateLambda(
+					[WeakThis, CapturedOwnerUsername, CapturedOwnerDisplayName, Amount]
+					(bool bSuccess, const FString& TransactionId)
 				{
 					if (bSuccess)
 					{
 						UE_LOG(LogTemp, Log, TEXT("UWDonate: Donation successful, tx=%s"), *TransactionId);
-						// TODO: broadcast UW.Social.Donation via GameplayMessageRouter
+
+						// Broadcast UW.Social.Donation via GameplayMessageRouter
+						if (WeakThis.IsValid())
+						{
+							if (UUWGameplayMessageSubsystem* MsgSys = UUWGameplayMessageSubsystem::Get(WeakThis.Get()))
+							{
+								FGameplayTag DonationChannel = FGameplayTag::RequestGameplayTag(
+									FName("UW.Social.Donation"), false);
+
+								if (DonationChannel.IsValid())
+								{
+									FUWGameplayMessage Msg;
+									Msg.Channel = DonationChannel;
+									Msg.Value = Amount;
+									Msg.Metadata.Add(FName("TransactionId"), TransactionId);
+									Msg.Metadata.Add(FName("RecipientUsername"), CapturedOwnerUsername);
+									Msg.Metadata.Add(FName("RecipientDisplayName"), CapturedOwnerDisplayName.ToString());
+
+									MsgSys->BroadcastMessage(DonationChannel, Msg);
+								}
+							}
+						}
 					}
 					else
 					{

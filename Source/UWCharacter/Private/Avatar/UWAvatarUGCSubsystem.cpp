@@ -12,6 +12,16 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Dom/JsonObject.h"
+#include "HttpModule.h"
+#include "Interfaces/IHttpResponse.h"
+#include "JsonObjectConverter.h"
+
+static TAutoConsoleVariable<FString> CVarAvatarServiceUrl(
+	TEXT("uw.AvatarServiceUrl"),
+	TEXT(""),
+	TEXT("Base URL for the avatar upload service (e.g., http://localhost:8000). "
+	     "When empty, uploads are simulated locally for development."),
+	ECVF_Default);
 
 void UUWAvatarUGCSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -398,14 +408,72 @@ bool UUWAvatarUGCSubsystem::BeginAvatarBlueprintUpload(TSubclassOf<AActor> Avata
 		return false;
 	}
 
-	// Blueprint upload would be more complex - placeholder for now
 	CurrentUploadProgress.Status = EUWAvatarUploadStatus::Preparing;
 	CurrentUploadProgress.StatusMessage = NSLOCTEXT("AvatarUGC", "PreparingBP", "Preparing avatar blueprint...");
 	OnAvatarUploadProgress.Broadcast(CurrentUploadProgress);
 
-	// In a real implementation, would package the blueprint and its dependencies
-	// For now, simulate success after delay
-	OnUploadCompleted(true, FGuid::NewGuid().ToString(), FText::GetEmpty());
+	const FString ServiceUrl = CVarAvatarServiceUrl.GetValueOnGameThread();
+	if (ServiceUrl.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWAvatarUGCSubsystem::BeginAvatarBlueprintUpload - uw.AvatarServiceUrl is not configured. "
+			"Simulating upload success for development. Set the CVar to enable real uploads."));
+		OnUploadCompleted(true, FGuid::NewGuid().ToString(), FText::GetEmpty());
+	}
+	else
+	{
+		// Package the blueprint metadata and POST to the avatar service
+		TSharedPtr<FJsonObject> PayloadJson = MakeShareable(new FJsonObject);
+		PayloadJson->SetStringField(TEXT("class_name"), AvatarClass->GetName());
+		PayloadJson->SetStringField(TEXT("class_path"), AvatarClass->GetPathName());
+
+		FString PayloadStr;
+		TSharedRef<TJsonWriter<>> JsonWriter = TJsonWriterFactory<>::Create(&PayloadStr);
+		FJsonSerializer::Serialize(PayloadJson.ToSharedRef(), JsonWriter);
+
+		TSharedRef<IHttpRequest> Request = FHttpModule::Get().CreateRequest();
+		Request->SetVerb(TEXT("POST"));
+		Request->SetURL(ServiceUrl / TEXT("api/v1/avatars/blueprints"));
+		Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+		Request->SetContentAsString(PayloadStr);
+
+		Request->OnProcessRequestComplete().BindLambda(
+			[this](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bConnSuccess)
+			{
+				if (!bConnSuccess || !Resp.IsValid())
+				{
+					UE_LOG(LogTemp, Error, TEXT("UWAvatarUGCSubsystem: Blueprint upload request failed (no response)"));
+					OnUploadCompleted(false, TEXT(""), NSLOCTEXT("AvatarUGC", "UploadNoResponse", "Upload failed: no response from server."));
+					return;
+				}
+
+				const int32 Code = Resp->GetResponseCode();
+				if (Code >= 200 && Code < 300)
+				{
+					// Parse avatar ID from response
+					TSharedPtr<FJsonObject> RespJson;
+					TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Resp->GetContentAsString());
+					FString AvatarID;
+					if (FJsonSerializer::Deserialize(Reader, RespJson) && RespJson.IsValid())
+					{
+						RespJson->TryGetStringField(TEXT("avatar_id"), AvatarID);
+					}
+					if (AvatarID.IsEmpty())
+					{
+						AvatarID = FGuid::NewGuid().ToString();
+					}
+					OnUploadCompleted(true, AvatarID, FText::GetEmpty());
+				}
+				else
+				{
+					UE_LOG(LogTemp, Error, TEXT("UWAvatarUGCSubsystem: Blueprint upload failed HTTP %d — %s"),
+						Code, *Resp->GetContentAsString());
+					OnUploadCompleted(false, TEXT(""),
+						FText::Format(NSLOCTEXT("AvatarUGC", "UploadHTTPError", "Upload failed: HTTP {0}"), FText::AsNumber(Code)));
+				}
+			});
+
+		Request->ProcessRequest();
+	}
 
 	return true;
 }
@@ -826,16 +894,75 @@ UTexture2D* UUWAvatarUGCSubsystem::GenerateThumbnail(USkeletalMesh* Mesh)
 
 void UUWAvatarUGCSubsystem::UploadPackageToServer(const FString& PackagePath, const FUWUGCAvatarMetadata& Metadata)
 {
-	// In production, would use HTTP to upload to server
-	// For now, simulate successful upload
-
 	CurrentUploadProgress.ProgressPercent = 80.0f;
-	CurrentUploadProgress.StatusMessage = NSLOCTEXT("AvatarUGC", "Processing", "Processing on server...");
+	CurrentUploadProgress.StatusMessage = NSLOCTEXT("AvatarUGC", "Uploading", "Uploading to server...");
 	CurrentUploadProgress.Status = EUWAvatarUploadStatus::Processing;
 	OnAvatarUploadProgress.Broadcast(CurrentUploadProgress);
 
-	// Simulate completion
-	OnUploadCompleted(true, Metadata.AvatarID, FText::GetEmpty());
+	const FString ServiceUrl = CVarAvatarServiceUrl.GetValueOnGameThread();
+	if (ServiceUrl.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWAvatarUGCSubsystem::UploadPackageToServer - uw.AvatarServiceUrl is not configured. "
+			"Simulating upload success for development. Set the CVar to enable real uploads."));
+		OnUploadCompleted(true, Metadata.AvatarID, FText::GetEmpty());
+		return;
+	}
+
+	// Read the metadata.json from the package
+	FString MetadataPath = PackagePath / TEXT("metadata.json");
+	FString MetadataStr;
+	if (!FFileHelper::LoadFileToString(MetadataStr, *MetadataPath))
+	{
+		UE_LOG(LogTemp, Error, TEXT("UWAvatarUGCSubsystem: Failed to read metadata from %s"), *MetadataPath);
+		OnUploadCompleted(false, TEXT(""),
+			NSLOCTEXT("AvatarUGC", "MetadataReadFail", "Failed to read avatar package metadata."));
+		return;
+	}
+
+	// POST the metadata to the avatar service
+	TSharedRef<IHttpRequest> Request = FHttpModule::Get().CreateRequest();
+	Request->SetVerb(TEXT("POST"));
+	Request->SetURL(ServiceUrl / TEXT("api/v1/avatars/packages"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetContentAsString(MetadataStr);
+
+	// Capture Metadata.AvatarID for the callback
+	const FString AvatarID = Metadata.AvatarID;
+
+	Request->OnProcessRequestComplete().BindLambda(
+		[this, AvatarID](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bConnSuccess)
+		{
+			if (!bConnSuccess || !Resp.IsValid())
+			{
+				UE_LOG(LogTemp, Error, TEXT("UWAvatarUGCSubsystem: Package upload request failed (no response)"));
+				OnUploadCompleted(false, TEXT(""),
+					NSLOCTEXT("AvatarUGC", "PkgUploadNoResponse", "Package upload failed: no response from server."));
+				return;
+			}
+
+			const int32 Code = Resp->GetResponseCode();
+			if (Code >= 200 && Code < 300)
+			{
+				// Try to get server-assigned avatar ID, fall back to local
+				FString ServerAvatarID;
+				TSharedPtr<FJsonObject> RespJson;
+				TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Resp->GetContentAsString());
+				if (FJsonSerializer::Deserialize(Reader, RespJson) && RespJson.IsValid())
+				{
+					RespJson->TryGetStringField(TEXT("avatar_id"), ServerAvatarID);
+				}
+				OnUploadCompleted(true, ServerAvatarID.IsEmpty() ? AvatarID : ServerAvatarID, FText::GetEmpty());
+			}
+			else
+			{
+				UE_LOG(LogTemp, Error, TEXT("UWAvatarUGCSubsystem: Package upload failed HTTP %d — %s"),
+					Code, *Resp->GetContentAsString());
+				OnUploadCompleted(false, TEXT(""),
+					FText::Format(NSLOCTEXT("AvatarUGC", "PkgUploadHTTPError", "Package upload failed: HTTP {0}"), FText::AsNumber(Code)));
+			}
+		});
+
+	Request->ProcessRequest();
 }
 
 void UUWAvatarUGCSubsystem::OnUploadCompleted(bool bSuccess, const FString& AvatarID, const FText& ErrorMessage)

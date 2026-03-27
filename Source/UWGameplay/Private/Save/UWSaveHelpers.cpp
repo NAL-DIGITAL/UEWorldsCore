@@ -247,13 +247,16 @@ FUWSavedQuestData UUWSaveHelpers::SaveQuestData(UUWQuestComponent* QuestComponen
 		SavedData.ActiveQuests.Add(SavedQuest);
 	}
 
-	// Save completed quests
-	for (UUWQuest* CompletedQuest : QuestComponent->GetCompletedQuests())
+	// Save completed quest IDs directly (FName is trivially serializable)
+	for (const FName& QuestID : QuestComponent->GetCompletedQuestIDs())
 	{
-		if (CompletedQuest)
-		{
-			SavedData.CompletedQuests.Add(FSoftObjectPath(CompletedQuest));
-		}
+		SavedData.CompletedQuestIDs.Add(QuestID);
+	}
+
+	// Save failed quest IDs
+	for (const FName& QuestID : QuestComponent->GetFailedQuestIDs())
+	{
+		SavedData.FailedQuestIDs.Add(QuestID);
 	}
 
 	return SavedData;
@@ -265,6 +268,10 @@ bool UUWSaveHelpers::LoadQuestData(UUWQuestComponent* QuestComponent, const FUWS
 	{
 		return false;
 	}
+
+	// Restore completed quest IDs first (so CanAcceptQuest works for non-repeatable quests)
+	QuestComponent->RestoreCompletedQuestIDs(SavedData.CompletedQuestIDs);
+	QuestComponent->RestoreFailedQuestIDs(SavedData.FailedQuestIDs);
 
 	// Restore active quests
 	for (const FUWSavedQuest& SavedQuest : SavedData.ActiveQuests)

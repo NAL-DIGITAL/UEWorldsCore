@@ -71,13 +71,14 @@ void AUWRaceGameMode::OnPlayerDeath(AController* Player, AActor* Killer)
 	FUWPlayerRaceData* Data = PlayerRaceDataMap.Find(WeakPlayer);
 	if (Data && !Data->bFinished)
 	{
-		// Short delay then respawn at checkpoint
+		// Short delay then respawn at checkpoint — weak pointer guards against disconnect
 		FTimerHandle TempTimer;
-		GetWorldTimerManager().SetTimer(TempTimer, [this, Player]()
+		TWeakObjectPtr<AController> WeakPlayerForRespawn(Player);
+		GetWorldTimerManager().SetTimer(TempTimer, [this, WeakPlayerForRespawn]()
 		{
-			if (Player)
+			if (AController* P = WeakPlayerForRespawn.Get())
 			{
-				RespawnAtLastCheckpoint(Player);
+				RespawnAtLastCheckpoint(P);
 			}
 		}, 1.0f, false);
 	}

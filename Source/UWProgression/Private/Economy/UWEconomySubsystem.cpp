@@ -87,8 +87,13 @@ int64 UUWEconomySubsystem::GetCurrencyBalance(FName CurrencyID) const
 	return 0;
 }
 
-bool UUWEconomySubsystem::CanAfford(const TArray<FUWPrice>& Prices) const
+bool UUWEconomySubsystem::CanAffordAny(const TArray<FUWPrice>& Prices) const
 {
+	if (Prices.Num() == 0)
+	{
+		return true; // Free item
+	}
+
 	for (const FUWPrice& Price : Prices)
 	{
 		if (GetCurrencyBalance(Price.CurrencyID) >= Price.Amount)
@@ -96,7 +101,30 @@ bool UUWEconomySubsystem::CanAfford(const TArray<FUWPrice>& Prices) const
 			return true;
 		}
 	}
-	return Prices.Num() == 0;
+	return false;
+}
+
+bool UUWEconomySubsystem::CanAffordAll(const TArray<FUWPrice>& Prices) const
+{
+	if (Prices.Num() == 0)
+	{
+		return true; // Free item
+	}
+
+	for (const FUWPrice& Price : Prices)
+	{
+		if (GetCurrencyBalance(Price.CurrencyID) < Price.Amount)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool UUWEconomySubsystem::CanAfford(const TArray<FUWPrice>& Prices) const
+{
+	UE_LOG(LogTemp, Warning, TEXT("UUWEconomySubsystem::CanAfford is deprecated. Use CanAffordAny() for OR logic or CanAffordAll() for AND logic."));
+	return CanAffordAny(Prices);
 }
 
 bool UUWEconomySubsystem::CanAffordPrice(const FUWPrice& Price) const

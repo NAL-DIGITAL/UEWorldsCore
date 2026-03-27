@@ -131,6 +131,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UW Quest|State")
 	int32 GetActiveQuestCount() const { return ActiveQuests.Num(); }
 
+	/** Get completed quest IDs (FName array, trivially serializable for saves) */
+	UFUNCTION(BlueprintPure, Category = "UW Quest|State")
+	const TArray<FName>& GetCompletedQuestIDs() const { return CompletedQuestIDs; }
+
+	/** Get failed quest IDs */
+	UFUNCTION(BlueprintPure, Category = "UW Quest|State")
+	const TArray<FName>& GetFailedQuestIDs() const { return FailedQuestIDs; }
+
+	/** Restore completed quest IDs from saved data (used during load) */
+	void RestoreCompletedQuestIDs(const TArray<FName>& InCompletedIDs) { CompletedQuestIDs = InCompletedIDs; }
+
+	/** Restore failed quest IDs from saved data (used during load) */
+	void RestoreFailedQuestIDs(const TArray<FName>& InFailedIDs) { FailedQuestIDs = InFailedIDs; }
+
 	// ========== Tracking ==========
 
 	/** Set tracked quest */

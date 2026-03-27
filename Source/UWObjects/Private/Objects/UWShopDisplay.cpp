@@ -2,6 +2,8 @@
 #include "Objects/UWShopDisplay.h"
 #include "Economy/UWEconomySettings.h"
 #include "Economy/UWPaymentClient.h"
+#include "Inventory/UWInventoryComponent.h"
+#include "Inventory/UWItem.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -59,20 +61,60 @@ void AUWShopDisplay::ServerPurchaseItem_Implementation(APlayerController* Buyer,
 		{
 			TWeakObjectPtr<AUWShopDisplay> WeakThis(this);
 			int32 CapturedIndex = ItemIndex;
+			TWeakObjectPtr<APlayerController> WeakBuyer(Buyer);
 
 			PaymentClient->Purchase(
 				TEXT(""), // WorldId
 				GetName(), // ActorId
 				FString(Item.ItemId.ToString()), // ItemId
 				Item.Price,
-				FOnPaymentComplete::CreateLambda([WeakThis, CapturedIndex](bool bSuccess, const FString& TransactionId)
+				FOnPaymentComplete::CreateLambda([WeakThis, CapturedIndex, WeakBuyer](bool bSuccess, const FString& TransactionId)
 				{
 					if (AUWShopDisplay* Shop = WeakThis.Get())
 					{
 						if (bSuccess)
 						{
+							// Grant item to buyer's inventory
+							if (APlayerController* BuyerPC = WeakBuyer.Get())
+							{
+								if (APawn* BuyerPawn = BuyerPC->GetPawn())
+								{
+									if (UUWInventoryComponent* InventoryComp = BuyerPawn->FindComponentByClass<UUWInventoryComponent>())
+									{
+										if (Shop->Items.IsValidIndex(CapturedIndex))
+										{
+											const FUWDisplayItem& PurchasedDisplayItem = Shop->Items[CapturedIndex];
+											UUWItem* ItemToGrant = PurchasedDisplayItem.ItemAsset.Get();
+
+											// Lazy-load the soft pointer if not yet resolved
+											if (!ItemToGrant)
+											{
+												ItemToGrant = PurchasedDisplayItem.ItemAsset.LoadSynchronous();
+											}
+
+											if (ItemToGrant)
+											{
+												InventoryComp->AddItem(ItemToGrant, 1);
+												UE_LOG(LogTemp, Log, TEXT("ShopDisplay: Granted item '%s' to %s"),
+													*ItemToGrant->DisplayName.ToString(), *BuyerPawn->GetName());
+											}
+											else
+											{
+												UE_LOG(LogTemp, Warning, TEXT("ShopDisplay: ItemAsset not set for display item at index %d (ItemId: %s). "
+													"Set the ItemAsset field on FUWDisplayItem to grant items on purchase."),
+													CapturedIndex, *PurchasedDisplayItem.ItemId.ToString());
+											}
+										}
+									}
+									else
+									{
+										UE_LOG(LogTemp, Warning, TEXT("ShopDisplay: Buyer pawn %s has no UWInventoryComponent — cannot grant item"),
+											*BuyerPawn->GetName());
+									}
+								}
+							}
+
 							Shop->ClientPurchaseResult(CapturedIndex, true, FText::FromString(TEXT("Purchase successful")));
-							// TODO: grant item to buyer's inventory via UWInventoryComponent
 						}
 						else
 						{

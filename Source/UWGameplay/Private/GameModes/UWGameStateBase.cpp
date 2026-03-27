@@ -4,6 +4,7 @@
 #include "GameModes/UWPlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "Net/Core/PushModel/PushModel.h"
+#include "TimerManager.h"
 
 AUWGameStateBase::AUWGameStateBase()
 {
@@ -32,8 +33,11 @@ void AUWGameStateBase::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (HasAuthority() && MatchState == EUWMatchState::InProgress)
+	// Win condition checks are now event-driven via RequestWinConditionCheck().
+	// Only process the debounced pending flag here — no per-tick scanning.
+	if (HasAuthority() && MatchState == EUWMatchState::InProgress && bWinCheckPending)
 	{
+		bWinCheckPending = false;
 		CheckWinConditions();
 	}
 }
@@ -49,9 +53,43 @@ void AUWGameStateBase::SetMatchState(EUWMatchState NewState)
 		{
 			MatchStartTime = GetServerWorldTimeSeconds();
 			MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, MatchStartTime, this);
+
+			// Set up a one-shot timer for time-limit expiry instead of checking every tick
+			if (MatchTimeLimit > 0.0f)
+			{
+				GetWorldTimerManager().SetTimer(
+					TimeLimitTimerHandle,
+					this,
+					&AUWGameStateBase::OnTimeLimitExpired,
+					MatchTimeLimit,
+					false // not looping
+				);
+			}
+		}
+		else
+		{
+			// Clear the timer when leaving InProgress
+			GetWorldTimerManager().ClearTimer(TimeLimitTimerHandle);
 		}
 
 		OnMatchStateChanged.Broadcast(NewState);
+	}
+}
+
+void AUWGameStateBase::OnTimeLimitExpired()
+{
+	if (HasAuthority() && MatchState == EUWMatchState::InProgress)
+	{
+		SetMatchState(EUWMatchState::PostMatch);
+	}
+}
+
+void AUWGameStateBase::RequestWinConditionCheck()
+{
+	if (HasAuthority() && MatchState == EUWMatchState::InProgress)
+	{
+		// Set the flag — will be processed once in Tick, coalescing multiple requests per frame
+		bWinCheckPending = true;
 	}
 }
 
@@ -117,6 +155,9 @@ void AUWGameStateBase::AddTeamScore(int32 TeamId, int32 Amount)
 			Team.Score += Amount;
 			MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, TeamStats, this);
 			OnTeamScoreChanged.Broadcast(TeamId, Team.Score, Amount);
+
+			// Score changed — request a debounced win condition check
+			RequestWinConditionCheck();
 			return;
 		}
 	}
@@ -243,7 +284,7 @@ void AUWGameStateBase::ProcessKill(AUWPlayerState* Killer, AUWPlayerState* Victi
 
 		Killer->AddScore(Points);
 
-		// Update team score
+		// Update team score (AddTeamScore already calls RequestWinConditionCheck)
 		if (bTeamGame && !bTeamkill)
 		{
 			AddTeamScore(Killer->GetTeamId(), 1);
@@ -266,6 +307,13 @@ void AUWGameStateBase::ProcessKill(AUWPlayerState* Killer, AUWPlayerState* Victi
 
 	// Broadcast kill event
 	OnKill.Broadcast(Killer, Victim, bHeadshot);
+
+	// Player score changed — request win condition check for non-team modes
+	// (team modes already trigger via AddTeamScore above)
+	if (!bTeamGame)
+	{
+		RequestWinConditionCheck();
+	}
 }
 
 void AUWGameStateBase::NotifyFirstBlood(AUWPlayerState* Killer)
@@ -283,12 +331,7 @@ void AUWGameStateBase::NotifyFirstBlood(AUWPlayerState* Killer)
 
 void AUWGameStateBase::CheckWinConditions()
 {
-	// Check time limit
-	if (MatchTimeLimit > 0.0f && GetRemainingMatchTime() <= 0.0f)
-	{
-		SetMatchState(EUWMatchState::PostMatch);
-		return;
-	}
+	// Time limit is now handled by OnTimeLimitExpired() timer — no need to check here.
 
 	// Check score limit
 	if (ScoreLimit > 0)

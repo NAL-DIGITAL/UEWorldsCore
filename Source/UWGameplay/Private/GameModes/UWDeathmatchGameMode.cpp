@@ -77,9 +77,13 @@ void AUWDeathmatchGameMode::TrackMultiKill(AController* Killer)
 		return;
 	}
 
-	float CurrentTime = GetWorld()->GetTimeSeconds();
+	// Periodically clean up stale entries
+	CleanupStaleMultiKillEntries();
 
-	TPair<float, int32>* TrackedKills = MultiKillTracker.Find(Killer);
+	float CurrentTime = GetWorld()->GetTimeSeconds();
+	TWeakObjectPtr<AController> WeakKiller(Killer);
+
+	TPair<float, int32>* TrackedKills = MultiKillTracker.Find(WeakKiller);
 	if (TrackedKills)
 	{
 		// Check if within time window
@@ -111,8 +115,34 @@ void AUWDeathmatchGameMode::TrackMultiKill(AController* Killer)
 	else
 	{
 		// First kill tracked
-		MultiKillTracker.Add(Killer, TPair<float, int32>(CurrentTime, 1));
+		MultiKillTracker.Add(WeakKiller, TPair<float, int32>(CurrentTime, 1));
 	}
+}
+
+void AUWDeathmatchGameMode::CleanupStaleMultiKillEntries()
+{
+	for (auto It = MultiKillTracker.CreateIterator(); It; ++It)
+	{
+		if (!It->Key.IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
+void AUWDeathmatchGameMode::Logout(AController* Exiting)
+{
+	if (Exiting)
+	{
+		MultiKillTracker.Remove(TWeakObjectPtr<AController>(Exiting));
+	}
+	Super::Logout(Exiting);
+}
+
+void AUWDeathmatchGameMode::EndMatch()
+{
+	MultiKillTracker.Empty();
+	Super::EndMatch();
 }
 
 void AUWDeathmatchGameMode::CheckStreakAnnouncement(AUWPlayerState* Killer, AUWPlayerState* Victim)

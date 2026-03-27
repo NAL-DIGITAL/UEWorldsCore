@@ -23,12 +23,31 @@ void AUWPrimitive::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Auto-generate PrimitiveID on server if not set by the designer
+	// Auto-generate PrimitiveID on server if not set by the designer.
+	// Two strategies ensure stability and uniqueness:
+	//   1. Level-placed actors → deterministic ID from actor label (stable across loads/saves)
+	//   2. Runtime-spawned actors → GUID-based ID (unique across PIE, MP, restarts)
+	// Only the authority generates IDs; clients receive them via COND_InitialOnly replication.
 	if (HasAuthority() && PrimitiveID.IsNone())
 	{
-		static int32 PrimitiveAutoCounter = 0;
-		PrimitiveID = FName(*FString::Printf(TEXT("%s_%s_%d"),
-			*GetClass()->GetName(), *GetName(), PrimitiveAutoCounter++));
+		if (bNetStartup)
+		{
+			// Level-placed actor: deterministic ID from actor FName (stable within a map).
+			// bNetStartup is true for actors that existed when the level loaded — exactly
+			// the set placed in the editor. Their FName (e.g. "UWDoor_42") is unique
+			// per level and stable across loads, PIE restarts, and server reboots.
+			PrimitiveID = FName(*FString::Printf(TEXT("UWP_%s_%s"),
+				*GetClass()->GetName(), *GetFName().ToString()));
+		}
+		else
+		{
+			// Runtime-spawned: full 32-char hex GUID for guaranteed uniqueness across
+			// PIE sessions, dedicated servers, and multiplayer.
+			const FString GuidStr = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+			PrimitiveID = FName(*FString::Printf(TEXT("UWP_%s_%s"),
+				*GetClass()->GetName(), *GuidStr));
+		}
+
 		MARK_PROPERTY_DIRTY_FROM_NAME(AUWPrimitive, PrimitiveID, this);
 	}
 
@@ -41,11 +60,14 @@ void AUWPrimitive::BeginPlay()
 	// Auto-subscribe to signal channels via SignalBus
 	if (!SignalChannels.IsEmpty())
 	{
-		if (UUWSignalBus* Bus = GetWorld()->GetSubsystem<UUWSignalBus>())
+		if (UWorld* World = GetWorld())
 		{
-			for (const FGameplayTag& Tag : SignalChannels)
+			if (UUWSignalBus* Bus = World->GetSubsystem<UUWSignalBus>())
 			{
-				Bus->Subscribe(this, Tag);
+				for (const FGameplayTag& Tag : SignalChannels)
+				{
+					Bus->Subscribe(this, Tag);
+				}
 			}
 		}
 	}
@@ -83,13 +105,16 @@ void AUWPrimitive::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, AuthorityPlayerId, Params);
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, OrphanPolicy, Params);
 
-	// Connections and identity — set at level load, rarely change at runtime
+	// Identity and signal channels — set at level load, truly immutable at runtime
 	FDoRepLifetimeParams InitialOnlyParams;
 	InitialOnlyParams.bIsPushBased = true;
 	InitialOnlyParams.Condition = COND_InitialOnly;
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, PrimitiveID, InitialOnlyParams);
-	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, ConnectedPrimitives, InitialOnlyParams);
 	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, SignalChannels, InitialOnlyParams);
+
+	// Connections can change at runtime (via Lua uw.connect / HTTP API),
+	// so they must always replicate to late-joining clients.
+	DOREPLIFETIME_WITH_PARAMS_FAST(AUWPrimitive, ConnectedPrimitives, Params);
 }
 
 void AUWPrimitive::Activate()
@@ -205,7 +230,13 @@ void AUWPrimitive::BroadcastOnChannel(FGameplayTag Channel, const FUWSignalPaylo
 		return;
 	}
 
-	if (UUWSignalBus* Bus = GetWorld()->GetSubsystem<UUWSignalBus>())
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	if (UUWSignalBus* Bus = World->GetSubsystem<UUWSignalBus>())
 	{
 		Bus->Broadcast(Channel, Payload);
 	}

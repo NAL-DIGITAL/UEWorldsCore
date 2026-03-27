@@ -94,4 +94,12 @@ protected:
 
 	/** Whether shield was above zero before last damage application */
 	bool bShieldWasActive = false;
+
+	/** Pre-created template for forwarding overflow damage to health.
+	 *  Reused on every shield-break hit instead of creating a new UGameplayEffect per hit. */
+	UPROPERTY()
+	TObjectPtr<UGameplayEffect> OverflowDamageEffect = nullptr;
+
+	/** Lazily initialize the overflow damage effect template. */
+	UGameplayEffect* GetOrCreateOverflowEffect();
 };

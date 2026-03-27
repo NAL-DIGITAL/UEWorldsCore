@@ -19,25 +19,20 @@ public class UWCreator : ModuleRules
 			"JsonUtilities",
 			"HTTPServer",
 			"UEWorldsCore",
-			"UWTaxonomy",
-			"UWCharacter",
-			"UWGameplay",
-			"UWProgression",
-			"UWInventory",
 			"PCG"                  // Public: UWPCGTaxonomySource.h inherits UPCGSettings
 		});
 
-		CircularlyReferencedDependentModules.Add("UWGameplay");
+		// UWTaxonomy, UWCharacter, UWGameplay, UWProgression, UWInventory, NavigationSystem,
+		// AIModule removed — route handlers moved to per-module IUWHttpRouteProvider implementations:
+		//   UWGameplay/Routes/UWGameStateRouteProvider (game state, player, observer, quest routes)
+		//   UWTaxonomy/Routes/UWTaxonomyRouteProvider  (taxonomy, vision routes)
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Slate",
 			"SlateCore",
-			"Sockets",
-			"Networking",
-			"NavigationSystem",
-			"AIModule",
-			"OUURuntime"
+			"OUURuntime",
+			"Sockets"
 		});
 	}
 }

@@ -8,6 +8,7 @@
 #include "UWTransitionZone.generated.h"
 
 class USphereComponent;
+class ULevelStreamingDynamic;
 
 UENUM(BlueprintType)
 enum class EUWTransitionState : uint8
@@ -83,4 +84,19 @@ private:
 	FTimerHandle UnloadTimerHandle;
 	bool bTargetMounted = false;
 	bool bTargetStreamed = false;
+
+	/** Optional level name for local UE level streaming (derived from TargetWorldId) */
+	UPROPERTY()
+	FString ResolvedLevelName;
+
+	/** Streaming level instance (when using UE level streaming) */
+	UPROPERTY()
+	TObjectPtr<ULevelStreamingDynamic> StreamingLevel;
+
+	/** Callback bound to streaming level OnLoaded */
+	UFUNCTION()
+	void OnLevelLoaded();
+
+	/** Try to resolve TargetWorldId to a local UE level name. Returns true if resolved. */
+	bool TryResolveLevelName();
 };

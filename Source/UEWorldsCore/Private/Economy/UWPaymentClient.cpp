@@ -59,6 +59,11 @@ void UUWPaymentClient::Purchase(const FString& WorldId, const FString& ActorId, 
 	SendPaymentRequest(TEXT("/api/v1/payments/purchase"), Body, Callback);
 }
 
+void UUWPaymentClient::SetAuthToken(const FString& Token)
+{
+	AuthToken = Token;
+}
+
 void UUWPaymentClient::GetSpendLimits(TFunction<void(float, float, float)> Callback)
 {
 	const FString Url = WorldsServiceUrl + TEXT("/api/v1/payments/limits");
@@ -67,6 +72,15 @@ void UUWPaymentClient::GetSpendLimits(TFunction<void(float, float, float)> Callb
 	Request->SetURL(Url);
 	Request->SetVerb(TEXT("GET"));
 	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+
+	if (AuthToken.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWPaymentClient: AuthToken is empty — sending request without Authorization header (dev/testing mode)"));
+	}
+	else
+	{
+		Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *AuthToken));
+	}
 
 	Request->OnProcessRequestComplete().BindLambda(
 		[Callback](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bSuccess)
@@ -104,6 +118,15 @@ void UUWPaymentClient::SendPaymentRequest(const FString& Endpoint, const FString
 	Request->SetVerb(TEXT("POST"));
 	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Request->SetContentAsString(JsonBody);
+
+	if (AuthToken.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWPaymentClient: AuthToken is empty — sending request without Authorization header (dev/testing mode)"));
+	}
+	else
+	{
+		Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *AuthToken));
+	}
 
 	Request->OnProcessRequestComplete().BindLambda(
 		[Callback](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bSuccess)

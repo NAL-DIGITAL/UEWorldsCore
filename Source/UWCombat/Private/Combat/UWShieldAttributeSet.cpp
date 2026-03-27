@@ -87,41 +87,54 @@ void UUWShieldAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCa
 		}
 
 		// Forward overflow damage to health via UUWAttributeSet::IncomingDamage.
-		// We create an instant gameplay effect at runtime so that the health attribute set's
-		// PostGameplayEffectExecute fires and processes the damage through the normal pipeline
-		// (health reduction, metric sync, death checks, etc.).
+		// We reuse a single pre-created UGameplayEffect template to avoid allocating
+		// a new UObject per hit, which caused GC pressure in sustained combat.
 		if (DamageAmount > 0.0f)
 		{
 			UAbilitySystemComponent* ASC = GetOwningAbilitySystemComponent();
 			if (ASC && ASC->GetSet<UUWAttributeSet>())
 			{
-				UGameplayEffect* OverflowEffect = NewObject<UGameplayEffect>(GetTransientPackage(), TEXT("ShieldOverflowDamage"));
-				OverflowEffect->DurationPolicy = EGameplayEffectDurationType::Instant;
-
-				FGameplayModifierInfo Modifier;
-				Modifier.Attribute = UUWAttributeSet::GetIncomingDamageAttribute();
-				Modifier.ModifierOp = EGameplayModOp::Additive;
-
-				FScalableFloat MagnitudeValue;
-				MagnitudeValue.Value = DamageAmount;
-
-				FGameplayEffectModifierMagnitude ModMagnitude(MagnitudeValue);
-				Modifier.ModifierMagnitude = ModMagnitude;
-
-				OverflowEffect->Modifiers.Add(Modifier);
-
-				// Carry forward the original effect context so that instigator/causer
-				// information is preserved for kill attribution and hit reactions
-				FGameplayEffectContextHandle ContextHandle = Data.EffectSpec.GetEffectContext();
-				if (!ContextHandle.IsValid())
+				UGameplayEffect* Effect = GetOrCreateOverflowEffect();
+				if (Effect && Effect->Modifiers.Num() > 0)
 				{
-					ContextHandle = ASC->MakeEffectContext();
+					// Update the magnitude on the existing modifier to match current overflow
+					FScalableFloat MagnitudeValue;
+					MagnitudeValue.Value = DamageAmount;
+					Effect->Modifiers[0].ModifierMagnitude = FGameplayEffectModifierMagnitude(MagnitudeValue);
+
+					// Carry forward the original effect context so that instigator/causer
+					// information is preserved for kill attribution and hit reactions
+					FGameplayEffectContextHandle ContextHandle = Data.EffectSpec.GetEffectContext();
+					if (!ContextHandle.IsValid())
+					{
+						ContextHandle = ASC->MakeEffectContext();
+					}
+					FGameplayEffectSpec OverflowSpec(Effect, ContextHandle, 1.0f);
+					ASC->ApplyGameplayEffectSpecToSelf(OverflowSpec);
 				}
-				FGameplayEffectSpec OverflowSpec(OverflowEffect, ContextHandle, 1.0f);
-				ASC->ApplyGameplayEffectSpecToSelf(OverflowSpec);
 			}
 		}
 	}
+}
+
+UGameplayEffect* UUWShieldAttributeSet::GetOrCreateOverflowEffect()
+{
+	if (!OverflowDamageEffect)
+	{
+		OverflowDamageEffect = NewObject<UGameplayEffect>(this, TEXT("ShieldOverflowDamage"));
+		OverflowDamageEffect->DurationPolicy = EGameplayEffectDurationType::Instant;
+
+		FGameplayModifierInfo Modifier;
+		Modifier.Attribute = UUWAttributeSet::GetIncomingDamageAttribute();
+		Modifier.ModifierOp = EGameplayModOp::Additive;
+
+		FScalableFloat MagnitudeValue;
+		MagnitudeValue.Value = 0.0f; // Will be updated before each use
+		Modifier.ModifierMagnitude = FGameplayEffectModifierMagnitude(MagnitudeValue);
+
+		OverflowDamageEffect->Modifiers.Add(Modifier);
+	}
+	return OverflowDamageEffect;
 }
 
 void UUWShieldAttributeSet::OnRep_Shield(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UUWShieldAttributeSet, Shield, OldValue); }

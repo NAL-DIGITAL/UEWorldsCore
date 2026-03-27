@@ -16,13 +16,12 @@
 class UUWCreatorSubsystem;
 class IHttpRouter;
 class FJsonObject;
-class AUWCreatorPawn;
 
 /**
  * Embedded HTTP server for AI agent <-> UE communication.
- * Runs on localhost:8080 (configurable) during creator mode.
+ * Runs on localhost:8090 (configurable) during creator mode.
  *
- * Endpoints:
+ * Core endpoints (built-in):
  *   GET  /api/schema          - Full JSON schema of all spawnable classes
  *   GET  /api/catalog         - Brief class catalog
  *   GET  /api/world           - Current world document as JSON
@@ -37,11 +36,9 @@ class AUWCreatorPawn;
  *   GET  /api/history         - Command history summary
  *   POST /api/batch           - Execute batch of commands
  *
- *   GET  /api/taxonomy/classify    - Classify a mesh, return tags + recommended class
- *   POST /api/taxonomy/wrap        - Auto-wrap a mesh into an actor
- *   GET  /api/taxonomy/rules       - List all taxonomy rules
- *   POST /api/taxonomy/rules       - Register a new rule at runtime
- *   GET  /api/taxonomy/mappings    - List tag-to-property mappings
+ * Additional routes registered via IUWHttpRouteProvider:
+ *   Game state, player, observer routes  -> UWGameplay::FUWGameStateRouteProvider
+ *   Taxonomy, vision routes              -> UWTaxonomy::FUWTaxonomyRouteProvider
  */
 UCLASS()
 class UWCREATOR_API UUWEditorHttpServer : public UGameInstanceSubsystem
@@ -71,21 +68,57 @@ public:
 	/** Unregister a provider and unbind all its routes. */
 	void UnregisterRouteProvider(IUWHttpRouteProvider* Provider);
 
+	/** Get the auth token (for external tools that need programmatic access). */
+	UFUNCTION(BlueprintPure, Category = "UW Creator|Server")
+	FString GetAuthToken() const { return AuthToken; }
+
+	/**
+	 * Validate an incoming request (auth + rate limit).
+	 * Route providers should call this at the start of every handler.
+	 * Returns true if the request is authorized and within rate limits.
+	 * If false, an error response has already been sent — the handler should return true immediately.
+	 * OPTIONS preflight requests are handled automatically (sends CORS headers, returns false).
+	 */
+	bool ValidateRequest(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
 private:
 	bool bIsRunning = false;
 	int32 ServerPort = 8090;
 	TSharedPtr<IHttpRouter> HttpRouter;
 
+	// ===== Authentication =====
+
+	/** Bearer token generated on StartServer(). Callers must send Authorization: Bearer <token>. */
+	FString AuthToken;
+
+	/** Allowed CORS origin. Defaults to http://localhost. Configurable via CVar. */
+	FString AllowedOrigin;
+
+	/** Validate Authorization: Bearer <token> header. Returns true if valid. */
+	bool ValidateAuth(const FHttpServerRequest& Request) const;
+
+	/** Send a CORS preflight (OPTIONS) response with no auth required. */
+	void SendCorsPreflightResponse(const FHttpResultCallback& OnComplete);
+
+	// ===== Rate Limiting =====
+
+	/** Per-IP request counts for the current window. */
+	TMap<FString, int32> RequestCounts;
+
+	/** Platform time (seconds) when the rate limit window started. */
+	double RateLimitWindowStart = 0.0;
+
+	/** Max requests per IP per second. */
+	static constexpr int32 MaxRequestsPerSecond = 100;
+
+	/** Check rate limit for the given request. Returns true if within limit. */
+	bool CheckRateLimit(const FHttpServerRequest& Request);
+
+	/** Extract client IP string from request PeerAddress. */
+	static FString GetClientIP(const FHttpServerRequest& Request);
+
 	/** Handles for built-in routes — used for clean unbinding in StopServer. */
 	TArray<FHttpRouteHandle> BuiltinRouteHandles;
-
-	/** Manually spawned observer pawn (separate from creator mode default pawn). */
-	TWeakObjectPtr<AUWCreatorPawn> ObserverPawn;
-
-	/** Move request tracking for player moveTo polling. */
-	int32 NextMoveRequestId = 1;
-	int32 ActiveMoveRequestId = 0;
-	FString ActiveMoveStatus = TEXT("idle");
 
 	// ===== Response Caching =====
 	FString CachedWorldJson;
@@ -119,46 +152,8 @@ private:
 	bool HandleGetHistory(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
 	bool HandlePostBatch(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
 
-	// Taxonomy route handlers
-	bool HandleGetTaxonomyClassify(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostTaxonomyWrap(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetTaxonomyRules(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostTaxonomyRules(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetTaxonomyMappings(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-
-	// Vision taxonomy handlers
-	bool HandlePostTaxonomyVisionClassify(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetTaxonomyVisionHealth(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetTaxonomyVisionSettings(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostTaxonomyVisionSettings(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-
-	// Game state handlers
-	bool HandleGetGameState(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetGameMode(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostGameSetMode(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetGameScores(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetGameQuests(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-
-	// Player handlers
-	bool HandleGetPlayerStatus(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostPlayerMoveTo(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostPlayerLookAt(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostPlayerInteract(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostPlayerUseAbility(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostPlayerUseItem(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostPlayerAttack(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-
-	// Observer handlers
-	bool HandlePostObserverSpawn(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostObserverMoveTo(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostObserverLookAt(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandlePostObserverOrbit(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetObserverScreenshot(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleGetObserverStatus(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-	bool HandleDeleteObserver(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
-
-	/** Helper: get observer pawn (explicitly spawned, or fallback to creator pawn). */
-	AUWCreatorPawn* GetOrFindObserverPawn() const;
+	// Taxonomy routes moved to UWTaxonomy/Routes/UWTaxonomyRouteProvider
+	// Game state, player, observer routes moved to UWGameplay/Routes/UWGameStateRouteProvider
 
 	static void SendJsonResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Json);
 	static void SendErrorResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Message);

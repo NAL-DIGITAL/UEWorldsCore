@@ -14,6 +14,7 @@
 #include "GameMode/ModularExperienceDefinition.h"
 #include "ActorComponent/ModularExperienceComponent.h"
 #include "GameFramework/PlayerStart.h"
+#include "Inventory/UWInventoryComponent.h"
 #include "EngineUtils.h"
 #include "Net/Core/PushModel/PushModel.h"
 
@@ -330,16 +331,31 @@ void AUWGameModeBase::OnPlayerDeath(AController* Player, AActor* Killer)
 		return;
 	}
 
+	// Drop inventory at death location if extraction shooter mode is enabled
+	if (bDropInventoryOnDeath)
+	{
+		FVector DeathLocation = FVector::ZeroVector;
+		if (APawn* Pawn = Player->GetPawn())
+		{
+			DeathLocation = Pawn->GetActorLocation();
+		}
+		DropPlayerInventory(Player, DeathLocation);
+	}
+
 	AUWGameStateBase* UWGS = GetUWGameState();
 
 	// Only respawn during active match
 	if (UWGS && UWGS->IsMatchInProgress())
 	{
-		// Schedule respawn
+		// Schedule respawn — capture weak pointer to guard against disconnect during delay
 		FTimerHandle& Timer = RespawnTimers.FindOrAdd(Player);
-		GetWorldTimerManager().SetTimer(Timer, [this, Player]()
+		TWeakObjectPtr<AController> WeakPlayer(Player);
+		GetWorldTimerManager().SetTimer(Timer, [this, WeakPlayer]()
 		{
-			HandleRespawn(Player);
+			if (AController* P = WeakPlayer.Get())
+			{
+				HandleRespawn(P);
+			}
 		}, RespawnDelay, false);
 	}
 }
@@ -429,6 +445,110 @@ void AUWGameModeBase::BroadcastGameplayMessage(FGameplayTag Channel, AActor* Sou
 	Msg.IntValue = IntValue;
 	Msg.ContextTags = ContextTags;
 	MsgSys->BroadcastMessage(Channel, Msg);
+}
+
+void AUWGameModeBase::DropPlayerInventory(AController* Player, const FVector& DeathLocation)
+{
+	if (!Player)
+	{
+		return;
+	}
+
+	APawn* Pawn = Player->GetPawn();
+	if (!Pawn)
+	{
+		return;
+	}
+
+	UUWInventoryComponent* Inventory = Pawn->FindComponentByClass<UUWInventoryComponent>();
+	if (!Inventory)
+	{
+		return;
+	}
+
+	// Check if inventory has anything to drop
+	const TArray<FUWInventorySlot>& Slots = Inventory->GetSlots();
+	bool bHasItems = false;
+	for (const FUWInventorySlot& Slot : Slots)
+	{
+		if (!Slot.IsEmpty())
+		{
+			bHasItems = true;
+			break;
+		}
+	}
+
+	if (!bHasItems)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// Spawn loot container at death location (slightly above ground to avoid clipping)
+	const FVector SpawnLocation = DeathLocation + FVector(0.0f, 0.0f, 30.0f);
+	const FRotator SpawnRotation = FRotator::ZeroRotator;
+
+	AActor* LootContainer = nullptr;
+
+	if (DroppedLootContainerClass)
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		LootContainer = World->SpawnActor<AActor>(DroppedLootContainerClass, SpawnLocation, SpawnRotation, SpawnParams);
+	}
+
+	if (!LootContainer)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("DropInventoryOnDeath: DroppedLootContainerClass is not set or spawn failed for player %s. Items lost."),
+			*Player->GetName());
+		Inventory->ClearAll();
+		return;
+	}
+
+	// Transfer items to the loot container's inventory component
+	UUWInventoryComponent* ContainerInventory = LootContainer->FindComponentByClass<UUWInventoryComponent>();
+	if (!ContainerInventory)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("DropInventoryOnDeath: Loot container %s has no UUWInventoryComponent. Items lost."),
+			*LootContainer->GetName());
+		Inventory->ClearAll();
+		return;
+	}
+
+	// Ensure the container has enough slots
+	int32 ItemsTransferred = 0;
+
+	for (int32 i = 0; i < Slots.Num(); i++)
+	{
+		if (!Slots[i].IsEmpty())
+		{
+			if (ContainerInventory->AddItemStack(Slots[i].ItemStack))
+			{
+				ItemsTransferred++;
+			}
+			else
+			{
+				UE_LOG(LogTemp, Warning, TEXT("DropInventoryOnDeath: Container full — %d x %s dropped on ground"),
+					Slots[i].ItemStack.Count,
+					Slots[i].ItemStack.Item ? *Slots[i].ItemStack.Item->DisplayName.ToString() : TEXT("Unknown"));
+			}
+		}
+	}
+
+	// Clear the dead player's inventory
+	Inventory->ClearAll();
+
+	// Broadcast death loot drop on the Death message channel
+	BroadcastGameplayMessage(UWTags::Message_Death, Pawn, LootContainer,
+		static_cast<float>(ItemsTransferred));
+
+	UE_LOG(LogTemp, Log, TEXT("DropInventoryOnDeath: Player %s dropped %d item stacks at %s"),
+		*Player->GetName(), ItemsTransferred, *SpawnLocation.ToString());
 }
 
 void AUWGameModeBase::LoadExperience()

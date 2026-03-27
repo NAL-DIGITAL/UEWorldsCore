@@ -34,8 +34,12 @@ void UUWWeaponComponent::BeginPlay()
 
 void UUWWeaponComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	GetWorld()->GetTimerManager().ClearTimer(FireTimerHandle);
-	GetWorld()->GetTimerManager().ClearTimer(ReloadTimerHandle);
+	// Guard against GetWorld() returning null during level transition or editor shutdown
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(FireTimerHandle);
+		World->GetTimerManager().ClearTimer(ReloadTimerHandle);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 

@@ -221,10 +221,42 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Assets")
 	TArray<FString> FindAssets(const FString& SearchQuery, int32 MaxResults = 20) const;
 
+	/** Get the pending game mode class path (set by SetGameMode, consumed on next map load) */
+	UFUNCTION(BlueprintPure, Category = "UW|Scripting|Game")
+	FString GetPendingGameModeClass() const { return PendingGameModeClass; }
+
+	/** Clear the pending game mode override (called after consuming it on map load) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Game")
+	void ClearPendingGameMode() { PendingGameModeClass.Empty(); }
+
+	/** Clear the actor ID cache (call on level transitions or major world changes) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Cache")
+	void ClearActorCache();
+
+	/** Invalidate the spawnable class cache (forces re-scan on next GetSpawnableClasses call) */
+	UFUNCTION(BlueprintCallable, Category = "UW|Scripting|Cache")
+	void InvalidateSpawnableCache();
+
 private:
 	/** Script-accessible game variables */
 	TMap<FName, float> ScriptVariables;
 
-	/** Find actor by ID string (searches world) */
+	/** Game mode class path queued for next map load via SetGameMode().
+	 *  Consumed by GameInstance or Creator subsystem during ServerTravel/OpenLevel.
+	 *  Cleared after use via ClearPendingGameMode(). */
+	FString PendingGameModeClass;
+
+	/** Find actor by ID string. Uses ActorIDCache for O(1) lookup, falls back to TActorIterator on cache miss. */
 	AActor* FindActorByID(const FString& ActorID) const;
+
+	// ========== Caches ==========
+
+	/** Cached actor lookup by FName. Mutable because FindActorByID is const but updates cache on miss. */
+	mutable TMap<FName, TWeakObjectPtr<AActor>> ActorIDCache;
+
+	/** Cached list of spawnable class paths */
+	mutable TArray<FString> CachedSpawnableClasses;
+
+	/** Whether the spawnable class cache is populated */
+	mutable bool bSpawnableCacheValid = false;
 };

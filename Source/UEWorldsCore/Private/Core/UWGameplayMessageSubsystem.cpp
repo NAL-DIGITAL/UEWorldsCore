@@ -31,7 +31,8 @@ void UUWGameplayMessageSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 
 void UUWGameplayMessageSubsystem::Deinitialize()
 {
-	Listeners.Empty();
+	ChannelListeners.Empty();
+	ListenerIdToChannel.Empty();
 	Super::Deinitialize();
 }
 
@@ -47,18 +48,33 @@ void UUWGameplayMessageSubsystem::BroadcastMessage(FGameplayTag Channel, const F
 	const bool bWasAlreadyBroadcasting = bIsBroadcasting;
 	bIsBroadcasting = true;
 
-	// Notify all listeners whose channel matches or is a parent of the broadcast channel
-	for (const FListenerEntry& Entry : Listeners)
+	// Notify listeners on EXACT channel match and PARENT channels.
+	// Broadcasting on UW.Combat.Kill.Headshot should reach listeners on:
+	//   UW.Combat.Kill.Headshot (exact), UW.Combat.Kill, UW.Combat, UW
+	//
+	// We iterate only over channel buckets that exist in our map and match
+	// the broadcast channel via MatchesTag, rather than iterating ALL listeners.
+	for (auto& Pair : ChannelListeners)
 	{
-		if (!Entry.Callback)
+		const FGameplayTag& ListenerChannel = Pair.Key;
+
+		// Channel.MatchesTag(ListenerChannel) is true when ListenerChannel equals Channel
+		// or is a parent of Channel. This is the hierarchical matching we want:
+		//   Broadcast "UW.Combat.Kill.Headshot".MatchesTag("UW.Combat") == true
+		//   Broadcast "UW.Combat.Kill.Headshot".MatchesTag("UW.Combat.Kill") == true
+		//   Broadcast "UW.Combat.Kill.Headshot".MatchesTag("UW.Combat.Kill.Headshot") == true
+		//   Broadcast "UW.Combat.Kill.Headshot".MatchesTag("UW.Movement") == false
+		if (!Channel.MatchesTag(ListenerChannel))
 		{
 			continue;
 		}
 
-		// Match: listener on UW.Message.Kill receives broadcast on UW.Message.Kill.Headshot
-		if (Channel.MatchesTag(Entry.Channel))
+		for (const FListenerEntry& Entry : Pair.Value)
 		{
-			Entry.Callback(Channel, Message);
+			if (Entry.Callback)
+			{
+				Entry.Callback(Channel, Message);
+			}
 		}
 	}
 
@@ -67,11 +83,7 @@ void UUWGameplayMessageSubsystem::BroadcastMessage(FGameplayTag Channel, const F
 	// Process deferred removals after outermost broadcast completes
 	if (!bIsBroadcasting && PendingRemovals.Num() > 0)
 	{
-		for (const int32 RemoveId : PendingRemovals)
-		{
-			Listeners.RemoveAll([RemoveId](const FListenerEntry& E) { return E.Id == RemoveId; });
-		}
-		PendingRemovals.Empty();
+		ProcessPendingRemovals();
 	}
 }
 
@@ -105,7 +117,9 @@ FUWMessageListenerHandle UUWGameplayMessageSubsystem::ListenForMessage(
 	Entry.Channel = Channel;
 	Entry.Callback = MoveTemp(Lambda);
 	Entry.BoundObject = WeakBound;
-	Listeners.Add(MoveTemp(Entry));
+
+	ChannelListeners.FindOrAdd(Channel).Add(MoveTemp(Entry));
+	ListenerIdToChannel.Add(Id, Channel);
 
 	return FUWMessageListenerHandle(Id);
 }
@@ -123,7 +137,9 @@ FUWMessageListenerHandle UUWGameplayMessageSubsystem::ListenForMessage(
 	Entry.Id = Id;
 	Entry.Channel = Channel;
 	Entry.Callback = MoveTemp(Callback);
-	Listeners.Add(MoveTemp(Entry));
+
+	ChannelListeners.FindOrAdd(Channel).Add(MoveTemp(Entry));
+	ListenerIdToChannel.Add(Id, Channel);
 
 	return FUWMessageListenerHandle(Id);
 }
@@ -142,7 +158,19 @@ void UUWGameplayMessageSubsystem::StopListening(FUWMessageListenerHandle Handle)
 	}
 	else
 	{
-		Listeners.RemoveAll([&Handle](const FListenerEntry& E) { return E.Id == Handle.Id; });
+		// Use the index to find which channel bucket this listener is in
+		if (const FGameplayTag* ChannelPtr = ListenerIdToChannel.Find(Handle.Id))
+		{
+			if (TArray<FListenerEntry>* Bucket = ChannelListeners.Find(*ChannelPtr))
+			{
+				Bucket->RemoveAll([&Handle](const FListenerEntry& E) { return E.Id == Handle.Id; });
+				if (Bucket->Num() == 0)
+				{
+					ChannelListeners.Remove(*ChannelPtr);
+				}
+			}
+			ListenerIdToChannel.Remove(Handle.Id);
+		}
 	}
 }
 
@@ -155,41 +183,84 @@ void UUWGameplayMessageSubsystem::StopListeningForObject(const UObject* Object)
 
 	if (bIsBroadcasting)
 	{
-		for (const FListenerEntry& Entry : Listeners)
+		// Collect IDs of all listeners bound to this object for deferred removal
+		for (auto& Pair : ChannelListeners)
 		{
-			if (Entry.BoundObject.Get() == Object)
+			for (const FListenerEntry& Entry : Pair.Value)
 			{
-				PendingRemovals.Add(Entry.Id);
+				if (Entry.BoundObject.Get() == Object)
+				{
+					PendingRemovals.Add(Entry.Id);
+				}
 			}
 		}
 	}
 	else
 	{
-		Listeners.RemoveAll([Object](const FListenerEntry& E)
+		// Remove directly from all channel buckets
+		TArray<FGameplayTag> EmptyChannels;
+		for (auto& Pair : ChannelListeners)
 		{
-			return E.BoundObject.Get() == Object;
-		});
+			Pair.Value.RemoveAll([Object, this](const FListenerEntry& E)
+			{
+				if (E.BoundObject.Get() == Object)
+				{
+					ListenerIdToChannel.Remove(E.Id);
+					return true;
+				}
+				return false;
+			});
+			if (Pair.Value.Num() == 0)
+			{
+				EmptyChannels.Add(Pair.Key);
+			}
+		}
+		for (const FGameplayTag& Tag : EmptyChannels)
+		{
+			ChannelListeners.Remove(Tag);
+		}
 	}
 }
 
 TArray<FGameplayTag> UUWGameplayMessageSubsystem::GetActiveChannels() const
 {
-	TSet<FGameplayTag> Channels;
-	for (const FListenerEntry& Entry : Listeners)
-	{
-		Channels.Add(Entry.Channel);
-	}
-	return Channels.Array();
+	TArray<FGameplayTag> Result;
+	ChannelListeners.GetKeys(Result);
+	return Result;
 }
 
 bool UUWGameplayMessageSubsystem::HasListeners(FGameplayTag Channel) const
 {
-	for (const FListenerEntry& Entry : Listeners)
+	// Check if any channel bucket matches (exact or parent)
+	for (const auto& Pair : ChannelListeners)
 	{
-		if (Entry.Channel == Channel || Channel.MatchesTag(Entry.Channel))
+		if (Pair.Key == Channel || Channel.MatchesTag(Pair.Key))
 		{
-			return true;
+			if (Pair.Value.Num() > 0)
+			{
+				return true;
+			}
 		}
 	}
 	return false;
+}
+
+void UUWGameplayMessageSubsystem::ProcessPendingRemovals()
+{
+	for (const int32 RemoveId : PendingRemovals)
+	{
+		if (const FGameplayTag* ChannelPtr = ListenerIdToChannel.Find(RemoveId))
+		{
+			if (TArray<FListenerEntry>* Bucket = ChannelListeners.Find(*ChannelPtr))
+			{
+				Bucket->RemoveAll([RemoveId](const FListenerEntry& E) { return E.Id == RemoveId; });
+				if (Bucket->Num() == 0)
+				{
+					ChannelListeners.Remove(*ChannelPtr);
+				}
+			}
+			ListenerIdToChannel.Remove(RemoveId);
+		}
+	}
+	PendingRemovals.Empty();
 }

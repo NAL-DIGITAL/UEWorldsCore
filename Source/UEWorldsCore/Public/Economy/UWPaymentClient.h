@@ -29,9 +29,21 @@ public:
 	/** Get remaining daily spend limit */
 	void GetSpendLimits(TFunction<void(float DailyLimit, float SpentToday, float Remaining)> Callback);
 
+	/** Set the Bearer token used for all payment requests */
+	UFUNCTION(BlueprintCallable, Category = "UW|Payment")
+	void SetAuthToken(const FString& Token);
+
+	/** Get the current auth token */
+	UFUNCTION(BlueprintPure, Category = "UW|Payment")
+	const FString& GetAuthToken() const { return AuthToken; }
+
 private:
 	/** Base URL for worlds-service */
 	FString WorldsServiceUrl;
+
+	/** Bearer token for Authorization header */
+	UPROPERTY()
+	FString AuthToken;
 
 	/** Send HTTP POST and parse PaymentResponse */
 	void SendPaymentRequest(const FString& Endpoint, const FString& JsonBody, FOnPaymentComplete Callback);

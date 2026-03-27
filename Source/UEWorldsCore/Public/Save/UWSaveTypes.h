@@ -219,12 +219,21 @@ struct UEWORLDSCORE_API FUWSavedQuestData
 	UPROPERTY(SaveGame, BlueprintReadWrite)
 	TArray<FUWSavedQuest> ActiveQuests;
 
-	/** Completed quest paths */
+	/** Completed quest IDs (FName, trivially serializable) */
 	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FName> CompletedQuestIDs;
+
+	/** Failed quest IDs (FName, trivially serializable) */
+	UPROPERTY(SaveGame, BlueprintReadWrite)
+	TArray<FName> FailedQuestIDs;
+
+	/** @deprecated Legacy completed quest paths — kept for backward compatibility with v1 saves.
+	 *  New saves use CompletedQuestIDs above. */
+	UPROPERTY(SaveGame)
 	TArray<FSoftObjectPath> CompletedQuests;
 
-	/** Failed quest paths */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
+	/** @deprecated Legacy failed quest paths — kept for backward compatibility with v1 saves. */
+	UPROPERTY(SaveGame)
 	TArray<FSoftObjectPath> FailedQuests;
 };
 

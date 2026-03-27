@@ -40,8 +40,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
 	TArray<FUWCurrencyBalance> GetAllBalances() const { return CurrencyBalances; }
 
-	// Can afford price
+	/**
+	 * Check if the player can afford ANY one of the given prices (OR logic).
+	 * Used for items with alternative payment methods (e.g., pay with gold OR gems).
+	 * Returns true for empty prices (free item).
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	bool CanAffordAny(const TArray<FUWPrice>& Prices) const;
+
+	/**
+	 * Check if the player can afford ALL of the given prices simultaneously (AND logic).
+	 * Used for items with cumulative costs (e.g., costs 100 gold AND 50 gems).
+	 * Returns true for empty prices (free item).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency")
+	bool CanAffordAll(const TArray<FUWPrice>& Prices) const;
+
+	/**
+	 * @deprecated Use CanAffordAny() instead. This uses OR logic which may not be what you expect.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Economy|Currency", meta = (DeprecatedFunction, DeprecationMessage = "Use CanAffordAny() for OR logic or CanAffordAll() for AND logic"))
 	bool CanAfford(const TArray<FUWPrice>& Prices) const;
 
 	// Can afford single price

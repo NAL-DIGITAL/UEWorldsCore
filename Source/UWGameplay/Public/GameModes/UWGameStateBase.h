@@ -118,6 +118,14 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "UW|Score")
 	void NotifyFirstBlood(AUWPlayerState* Killer);
 
+	/**
+	 * Request a debounced win condition check. Multiple calls within the same frame
+	 * are coalesced into a single CheckWinConditions() call in Tick.
+	 * Call this from score change events instead of checking every tick.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "UW|Match")
+	void RequestWinConditionCheck();
+
 	// ========== Events ==========
 
 	UPROPERTY(BlueprintAssignable, Category = "UW|Events")
@@ -187,6 +195,16 @@ protected:
 	/** Has first blood occurred? */
 	UPROPERTY(Replicated)
 	bool bFirstBloodOccurred = false;
+
+	/** When true, CheckWinConditions() will be called once in Tick and then reset.
+	 *  Set by RequestWinConditionCheck(). Coalesces multiple requests per frame. */
+	bool bWinCheckPending = false;
+
+	/** Timer handle for time-limit expiry check */
+	FTimerHandle TimeLimitTimerHandle;
+
+	/** Called when the time-limit timer fires */
+	void OnTimeLimitExpired();
 
 	friend class AUWGameModeBase;
 };

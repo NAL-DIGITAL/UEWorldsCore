@@ -150,9 +150,10 @@ public:
 	// ========== Connections ==========
 
 	/** Connected primitives that receive signals from this one.
-	 *  Replicated with COND_InitialOnly — connections are established during level
-	 *  load and rarely change at runtime. Uses raw object pointers (not TSoftObjectPtr)
-	 *  because TSoftObjectPtr does not replicate. Signal routing is server-authoritative. */
+	 *  Replicated with COND_None — connections can change at runtime via Lua uw.connect()
+	 *  or HTTP API, so late-joining clients must receive the current state.
+	 *  Uses raw object pointers (not TSoftObjectPtr) because TSoftObjectPtr does not
+	 *  replicate. Signal routing is server-authoritative. */
 	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "UW Primitive|Connections")
 	TArray<TObjectPtr<AUWPrimitive>> ConnectedPrimitives;
 

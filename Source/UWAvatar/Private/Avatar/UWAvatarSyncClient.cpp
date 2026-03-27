@@ -268,15 +268,31 @@ void UUWAvatarSyncClient::OnReconcileResponse(
 		}
 	}
 
-	// Server-only profiles: these exist on server but not locally.
-	// We log them — the caller should fetch full data if desired.
+	// Server-only profiles: download from server to local.
+	DownloadedProfiles.Empty();
 	for (const auto& Pair : ServerMap)
 	{
 		if (!MatchedServerIDs.Contains(Pair.Key))
 		{
-			UE_LOG(LogUWAvatar, Log,
-				TEXT("Reconcile: server has profile %s not found locally (download not yet implemented in reconcile)"),
-				*Pair.Key);
+			// Try to parse the full profile from the listing data we already have
+			FUWAvatarProfile ServerProfile;
+			if (JsonObjectToProfile(Pair.Value.JsonObj, ServerProfile))
+			{
+				UE_LOG(LogUWAvatar, Log,
+					TEXT("Reconcile: downloaded server-only profile %s from listing data"),
+					*Pair.Key);
+				DownloadedProfiles.Add(ServerProfile);
+				ReconcileSuccessCount++;
+			}
+			else
+			{
+				// Listing data was incomplete — fetch the full profile from the server
+				UE_LOG(LogUWAvatar, Log,
+					TEXT("Reconcile: fetching full server-only profile %s"),
+					*Pair.Key);
+				PendingReconcileOps++;
+				DownloadProfile(Pair.Key);
+			}
 		}
 	}
 
@@ -543,6 +559,117 @@ void UUWAvatarSyncClient::OnConflictFetchResponse(
 		*IdStr, Merged.Version);
 
 	PutRequest->ProcessRequest();
+}
+
+// ---------------------------------------------------------------------------
+// Download Profile — fetch a single profile by ID from the server
+// ---------------------------------------------------------------------------
+
+void UUWAvatarSyncClient::DownloadProfile(const FString& ProfileID)
+{
+	TSharedRef<IHttpRequest> Request = CreateRequest(
+		TEXT("GET"),
+		FString::Printf(TEXT("api/v1/avatars/profiles/%s"), *ProfileID));
+
+	Request->OnProcessRequestComplete().BindUObject(
+		this, &UUWAvatarSyncClient::OnDownloadProfileResponse);
+
+	UE_LOG(LogUWAvatar, Log, TEXT("Downloading profile %s from server"), *ProfileID);
+	Request->ProcessRequest();
+}
+
+void UUWAvatarSyncClient::OnDownloadProfileResponse(
+	FHttpRequestPtr Request, FHttpResponsePtr Response, bool bSuccess)
+{
+	const bool bIsReconcileOp = (PendingReconcileOps > 0);
+
+	if (!bSuccess || !Response.IsValid())
+	{
+		UE_LOG(LogUWAvatar, Error, TEXT("Download profile failed: no response"));
+		if (bIsReconcileOp)
+		{
+			PendingReconcileOps--;
+			ReconcileFailCount++;
+			CheckReconcileComplete();
+		}
+		else
+		{
+			OnSyncComplete.Broadcast(false, TEXT("Download profile failed: no response"));
+		}
+		return;
+	}
+
+	const int32 Code = Response->GetResponseCode();
+	if (Code < 200 || Code >= 300)
+	{
+		const FString Msg = FString::Printf(
+			TEXT("Download profile failed: HTTP %d — %s"), Code, *Response->GetContentAsString());
+		UE_LOG(LogUWAvatar, Error, TEXT("%s"), *Msg);
+		if (bIsReconcileOp)
+		{
+			PendingReconcileOps--;
+			ReconcileFailCount++;
+			CheckReconcileComplete();
+		}
+		else
+		{
+			OnSyncComplete.Broadcast(false, Msg);
+		}
+		return;
+	}
+
+	// Parse the profile
+	TSharedPtr<FJsonObject> ProfileJson;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+	if (!FJsonSerializer::Deserialize(Reader, ProfileJson) || !ProfileJson.IsValid())
+	{
+		UE_LOG(LogUWAvatar, Error, TEXT("Download profile: invalid JSON from server"));
+		if (bIsReconcileOp)
+		{
+			PendingReconcileOps--;
+			ReconcileFailCount++;
+			CheckReconcileComplete();
+		}
+		else
+		{
+			OnSyncComplete.Broadcast(false, TEXT("Download profile: invalid JSON"));
+		}
+		return;
+	}
+
+	FUWAvatarProfile DownloadedProfile;
+	if (!JsonObjectToProfile(ProfileJson, DownloadedProfile))
+	{
+		UE_LOG(LogUWAvatar, Error, TEXT("Download profile: failed to deserialize profile"));
+		if (bIsReconcileOp)
+		{
+			PendingReconcileOps--;
+			ReconcileFailCount++;
+			CheckReconcileComplete();
+		}
+		else
+		{
+			OnSyncComplete.Broadcast(false, TEXT("Download profile: deserialization failed"));
+		}
+		return;
+	}
+
+	// Store the downloaded profile
+	DownloadedProfiles.Add(DownloadedProfile);
+
+	UE_LOG(LogUWAvatar, Log, TEXT("Profile %s downloaded successfully (v%d)"),
+		*DownloadedProfile.ProfileID.ToString(), DownloadedProfile.Version);
+
+	if (bIsReconcileOp)
+	{
+		PendingReconcileOps--;
+		ReconcileSuccessCount++;
+		CheckReconcileComplete();
+	}
+	else
+	{
+		OnSyncComplete.Broadcast(true, TEXT("Profile downloaded"));
+	}
 }
 
 // ---------------------------------------------------------------------------

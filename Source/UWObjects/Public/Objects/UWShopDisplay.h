@@ -6,6 +6,8 @@
 #include "GameplayTagContainer.h"
 #include "UWShopDisplay.generated.h"
 
+class UUWItem;
+
 UENUM(BlueprintType)
 enum class EUWShopDisplayMode : uint8
 {
@@ -39,6 +41,10 @@ struct UWOBJECTS_API FUWDisplayItem
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FGameplayTagContainer ItemTags;
+
+	/** Item data asset to grant on purchase. If set, this is used to add the item to the buyer's inventory. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TSoftObjectPtr<UUWItem> ItemAsset;
 };
 
 /**
