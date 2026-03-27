@@ -23,14 +23,13 @@ public class UWGameplay : ModuleRules
 			"SignificanceManager"
 		});
 
-		CircularlyReferencedDependentModules.Add("UWCreator");
-
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"UWCreator",         // Housing subsystem uses UWWorldSerializer
-			"UWCombat",
+			"UWCreator",         // Housing subsystem + UWGameStateRouteProvider (IUWHttpRouteProvider)
 			"UWObjects",         // Game modes reference primitives (UWCheckpoint)
+			"UWAI",              // StarterKits reference AUWPetCompanion
 			"UWSocial",          // Event subsystem references moderation
+			"LuaMachine",        // StarterKits Lua template execution via UWLuaState
 			"CoreOnline",
 			"OnlineSubsystem",
 			"OnlineSubsystemUtils",
@@ -44,6 +43,9 @@ public class UWGameplay : ModuleRules
 			"UMG",
 			"PakFile",
 			"HTTP",
+			"HTTPServer",        // UWGameStateRouteProvider route handler types
+			"NavigationSystem",  // UWGameStateRouteProvider player moveTo
+			"AIModule",          // UWGameStateRouteProvider player moveTo (SimpleMoveToLocation)
 			"AssetRegistry",
 			"ModularGameplayExperiences",
 			"Niagara"                    // FUWFeedbackEffect references UNiagaraSystem
