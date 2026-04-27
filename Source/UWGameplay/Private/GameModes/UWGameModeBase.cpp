@@ -8,13 +8,17 @@
 #include "GameModes/UWScoreHUD.h"
 #include "Core/UWGameplayTags.h"
 #include "Core/UWGameplayMessageSubsystem.h"
+#include "Core/UWCoreDelegates.h"
 #include "Mutators/UWMutatorSubsystem.h"
-#include "Network/UWSharedAuthoritySubsystem.h"
+// Note: UWSharedAuthoritySubsystem is in UWConnect which depends on UWGameplay (circular).
+// Shared mode activation uses runtime class lookup to avoid hard dependency.
+#include "Subsystems/GameInstanceSubsystem.h"
 #include "Core/UWMessageTags.h"
 #include "GameMode/ModularExperienceDefinition.h"
 #include "ActorComponent/ModularExperienceComponent.h"
 #include "GameFramework/PlayerStart.h"
 #include "Inventory/UWInventoryComponent.h"
+#include "Inventory/UWItem.h"
 #include "EngineUtils.h"
 #include "Net/Core/PushModel/PushModel.h"
 
@@ -396,17 +400,28 @@ void AUWGameModeBase::ApplyModeConfig(const UUWGameModeConfig* Config)
 		MARK_PROPERTY_DIRTY_FROM_NAME(AUWGameStateBase, ScoreLimit, UWGS);
 	}
 
-	// Apply network topology
+	// Apply network topology — resolve UWSharedAuthoritySubsystem at runtime
+	// to avoid circular dependency (UWConnect depends on UWGameplay), and
+	// broadcast through FUWCoreDelegates so UWConnect can subscribe and react
+	// without UWGameplay needing to know about it. TODO(UWConnect): wire
+	// UUWSharedAuthoritySubsystem to FUWCoreDelegates::OnSharedModeRequested.
 	if (Config->NetworkTopology == EUWNetworkTopology::Shared)
 	{
+		UObject* SharedAuthSubsystem = nullptr;
 		if (UGameInstance* GI = GetGameInstance())
 		{
-			if (UUWSharedAuthoritySubsystem* SharedAuth = GI->GetSubsystem<UUWSharedAuthoritySubsystem>())
+			static UClass* SharedAuthClass = FindObject<UClass>(nullptr, TEXT("/Script/UWConnect.UWSharedAuthoritySubsystem"));
+			if (SharedAuthClass)
 			{
-				SharedAuth->ActivateSharedMode();
-				UE_LOG(LogTemp, Log, TEXT("GameMode: Shared mode activated for %s"), *Config->GameModeTag.ToString());
+				SharedAuthSubsystem = GI->GetSubsystemBase(SharedAuthClass);
 			}
 		}
+
+		UE_LOG(LogTemp, Log, TEXT("GameMode: Shared mode requested for %s (subsystem %s)"),
+			*Config->GameModeTag.ToString(),
+			SharedAuthSubsystem ? TEXT("found") : TEXT("missing — broadcasting anyway"));
+
+		FUWCoreDelegates::OnSharedModeRequested.Broadcast(SharedAuthSubsystem);
 	}
 }
 

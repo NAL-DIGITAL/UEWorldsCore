@@ -253,7 +253,9 @@ void AUWTrigger::Fire(AActor* InstigatorActor)
 				DelayedFireHandle,
 				FTimerDelegate::CreateWeakLambda(this, [this]()
 				{
-					Internal_Fire(PendingInstigator.Get());
+					AActor* DelayedInstigator = PendingInstigator.Get();
+					// PendingInstigator may have been destroyed during delay — safe to pass nullptr
+					Internal_Fire(DelayedInstigator);
 				}),
 				Delay,
 				false

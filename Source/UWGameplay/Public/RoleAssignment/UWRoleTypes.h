@@ -24,7 +24,9 @@ enum class EUWRoleTeam : uint8
 	/** Independent: jester, serial killer, etc. Each neutral role has its own win condition. */
 	Neutral,
 	/** Dead / eliminated. Moved here on death. */
-	Spectator
+	Spectator,
+	/** Match decided in a draw (no team won, e.g. all players dead simultaneously). */
+	Undecided
 };
 
 /** Phase of the voting round. Drives the UI state machine. */

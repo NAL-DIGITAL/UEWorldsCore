@@ -105,6 +105,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Companion|Config", meta = (ClampMin = "0.0"))
 	float RestingHealthRegen = 5.0f;
 
+	/** Hunger restored when fed (subtracted from current hunger) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Companion|Config", meta = (ClampMin = "1.0"))
+	float FeedHungerRestore = 30.0f;
+
+	/** Loyalty gained when fed */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Companion|Config", meta = (ClampMin = "0.0"))
+	float FeedLoyaltyBonus = 5.0f;
+
 	// ===== Commands =====
 
 	/** Assign an owner to this companion (tame/claim) */

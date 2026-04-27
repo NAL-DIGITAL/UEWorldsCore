@@ -306,7 +306,10 @@ void AUWLaserGridTrap::ApplyBeamDamage(AActor* Actor, float DeltaTime)
 	}
 
 	FDamageEvent DamageEvent;
-	Actor->TakeDamage(DamageOnTouch, DamageEvent, nullptr, this);
+	// Pass GetInstigatorController() so kill credit (and friendly-fire / team
+	// checks) attribute the damage to whoever placed the trap rather than to
+	// nobody. Falls back to nullptr — TakeDamage tolerates that.
+	Actor->TakeDamage(DamageOnTouch, DamageEvent, GetInstigatorController(), this);
 }
 
 void AUWLaserGridTrap::SendBeamBrokenAlert(int32 BeamIndex, AActor* Actor)

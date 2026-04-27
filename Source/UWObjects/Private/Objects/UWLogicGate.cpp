@@ -19,21 +19,22 @@ void AUWLogicGate::BeginPlay()
 
 	// Auto-wire: ensure each input primitive has this gate in its ConnectedPrimitives
 	// so that signals sent by input primitives are forwarded to us via ReceiveSignal.
-	for (int32 i = 0; i < InputPrimitives.Num(); i++)
+	// Only modify ConnectedPrimitives on the authority side to avoid duplicate wiring.
+	if (HasAuthority())
 	{
-		AUWPrimitive* InputPrim = InputPrimitives[i].Get();
-		if (InputPrim)
+		for (int32 i = 0; i < InputPrimitives.Num(); i++)
 		{
-			// Check if already connected to avoid duplicates
-			if (!InputPrim->ConnectedPrimitives.Contains(this))
+			AUWPrimitive* InputPrim = InputPrimitives[i].Get();
+			if (InputPrim)
 			{
-				InputPrim->ConnectedPrimitives.Add(this);
+				// AddConnection handles duplicate check and push-model dirty marking
+				InputPrim->AddConnection(this);
 			}
-		}
-		else
-		{
-			UE_LOG(LogUWObjects, Warning,
-				TEXT("LogicGate %s: Input primitive at index %d is null"), *GetName(), i);
+			else
+			{
+				UE_LOG(LogUWObjects, Warning,
+					TEXT("LogicGate %s: Input primitive at index %d is null"), *GetName(), i);
+			}
 		}
 	}
 

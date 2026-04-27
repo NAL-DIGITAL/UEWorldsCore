@@ -2,6 +2,7 @@
 
 #include "ML/UWNNEInferenceComponent.h"
 #include "ML/UWAnimOnnxModel.h"
+#include "NNEModelData.h"
 #include "UWAnimationModule.h"
 #include "Async/Async.h"
 #include "HAL/PlatformTime.h"

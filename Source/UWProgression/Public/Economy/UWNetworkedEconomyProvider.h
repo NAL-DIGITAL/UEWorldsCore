@@ -104,26 +104,32 @@ protected:
 	// Server RPCs — called by clients, executed on server
 	// ------------------------------------------------------------------
 
-	UFUNCTION(Server, Reliable)
-	void Server_AddCurrency(const FString& TransactionID, const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount);
+	// SECURITY: Server_* RPCs no longer accept a PlayerID parameter from the client.
+	// The server resolves the calling player's identity from its owning connection.
+	// Each RPC also has _Validate that bounds Amount and rejects empty Currency/TxIDs.
+	// Client_OnBalanceUpdated is now Client (owner-only) instead of NetMulticast so we
+	// don't broadcast every player's balance to every other client.
 
-	UFUNCTION(Server, Reliable)
-	void Server_RemoveCurrency(const FString& TransactionID, const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount);
+	UFUNCTION(Server, Reliable, WithValidation)
+	void Server_AddCurrency(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount);
 
-	UFUNCTION(Server, Reliable)
-	void Server_PurchaseItem(const FString& TransactionID, const FString& PlayerID, const FString& ItemID, FGameplayTag CurrencyTag);
+	UFUNCTION(Server, Reliable, WithValidation)
+	void Server_RemoveCurrency(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount);
 
-	UFUNCTION(Server, Reliable)
-	void Server_TransferCurrency(const FString& TransactionID, const FString& FromPlayerID, const FString& ToPlayerID, FGameplayTag CurrencyTag, int32 Amount);
+	UFUNCTION(Server, Reliable, WithValidation)
+	void Server_PurchaseItem(const FString& TransactionID, const FString& ItemID, FGameplayTag CurrencyTag);
+
+	UFUNCTION(Server, Reliable, WithValidation)
+	void Server_TransferCurrency(const FString& TransactionID, const FString& ToPlayerID, FGameplayTag CurrencyTag, int32 Amount);
 
 	// ------------------------------------------------------------------
-	// Client multicast — server broadcasts balance updates
+	// Client (owner-only) — server pushes balance updates to a single client
 	// ------------------------------------------------------------------
 
-	UFUNCTION(NetMulticast, Reliable)
+	UFUNCTION(Client, Reliable)
 	void Client_OnBalanceUpdated(const FString& PlayerID, FGameplayTag CurrencyTag, int32 NewBalance, int32 Delta);
 
-	UFUNCTION(NetMulticast, Reliable)
+	UFUNCTION(Client, Reliable)
 	void Client_OnPurchaseResult(const FString& TransactionID, EUWPurchaseResult Result);
 
 	// ------------------------------------------------------------------
@@ -186,6 +192,26 @@ private:
 
 	/** Mark a transaction as processed. */
 	void MarkTransactionProcessed(const FString& TransactionID);
+
+	/** Atomically mark a transaction as processed only if not seen before.
+	 *  Returns true if this call inserted the ID (i.e. it wasn't already processed),
+	 *  false if the ID was already in the set. Eliminates the TOCTOU window between
+	 *  IsTransactionProcessed and MarkTransactionProcessed. */
+	bool TryMarkTransactionProcessed(const FString& TransactionID);
+
+	/** Resolve the calling client's stable PlayerID for an incoming Server_* RPC.
+	 *  Falls back to owning connection's PlayerState UniqueNetID. Returns empty string
+	 *  if no PC is bound (which means we should reject the request). */
+	FString ResolveCallerPlayerID() const;
+
+	/** Save processed-transaction history to persistent storage (USaveGame slot). */
+	void PersistProcessedTransactions() const;
+
+	/** Load processed-transaction history from persistent storage. */
+	void LoadProcessedTransactions();
+
+	/** Fast O(1) duplicate lookup; mirrored by ProcessedTransactions array. */
+	TSet<FString> ProcessedTxSet;
 
 	/** Get or create the authoritative balance map for a player. */
 	TMap<FGameplayTag, int32>& GetOrCreateAuthBalance(const FString& PlayerID);

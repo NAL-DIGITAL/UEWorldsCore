@@ -87,6 +87,15 @@ float AUWPickup::GetRespawnTimeRemaining() const
 
 bool AUWPickup::Collect(AActor* Collector)
 {
+	// Purge stale entries from destroyed actors
+	for (auto It = CollectedBy.CreateIterator(); It; ++It)
+	{
+		if (!It->IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+
 	if (!CanCollect(Collector))
 	{
 		return false;

@@ -53,12 +53,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "0"))
 	float MaxExecutionTime = 5.0f;
 
-	/** Maximum actors a single Lua execution can spawn (prevents server crash from tight loops) */
+	/** Maximum actors a single Lua execution can spawn (legacy — kept for back-compat). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "1"))
 	int32 MaxSpawnsPerExecution = 100;
 
+	/** Maximum actors that can be spawned per real-world second (rolling window).
+	 *  Replaces per-execution counter so that scheduled scripts can't reset by
+	 *  re-entering ExecuteLuaString in a tight loop. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "1"))
+	int32 MaxSpawnsPerSecond = 100;
+
 	/** Tracks spawns during current execution for rate limiting */
 	int32 SpawnsThisExecution = 0;
+
+	/** Rolling per-second spawn counter (server-time based). */
+	int32 SpawnsThisSecond = 0;
+	double SpawnsCounterResetTime = 0.0;
+
+	/** Try to consume one spawn slot under the per-second budget. Returns true if allowed. */
+	bool TryConsumeSpawnBudget();
 
 	// --- Execution ---
 

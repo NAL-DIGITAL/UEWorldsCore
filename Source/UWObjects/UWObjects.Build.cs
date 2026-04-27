@@ -15,22 +15,32 @@ public class UWObjects : ModuleRules
 			"Engine",
 			"GameplayTags",
 			"UEWorldsCore",
-			"UWCharacter"       // UWCinematicTrigger references AUWCharacter
+			"GameplayAbilities"         // UWEffectVolume.h exposes FActiveGameplayEffectHandle
 		});
-
-		CircularlyReferencedDependentModules.Add("UWCharacter");
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"UWInventory",              // UWDoor key check
-			"GameplayAbilities",        // UWEffectVolume applies GAS effects
 			"PhysicsCore",              // UPhysicalMaterial (UWPhysicsObject)
 			"Niagara",
 			"LevelSequence",
 			"MovieScene",
 			"GeometryCollectionEngine",
 			"NavigationSystem",
-			"AIModule"                  // UWFogBank uses AIPerceptionComponent
+			"AIModule",                 // UWFogBank uses AIPerceptionComponent
+			"NetCore",                  // PushModel (MARK_PROPERTY_DIRTY_FROM_NAME)
+			"UWCharacter",              // UWWater.cpp (AUWCharacter::ModifyMetric, EnterWater, etc.)
+			"UWInventory",              // UWDoor key check, UWChest loot, UWShopDisplay, UWExtractionZone
+			"UWGameplay",               // UWDropper implements IUWOfflineTickable
+			"UWProgression"             // UWPurchasePad uses UWEconomySubsystem
+		});
+
+		// Break circular dependency: UWCharacter <-> UWObjects and UWInventory chain.
+		// UWGameplay also depends on UWObjects (game modes, starter kits) so it must be circular.
+		CircularlyReferencedDependentModules.AddRange(new string[]
+		{
+			"UWCharacter",
+			"UWInventory",
+			"UWGameplay"
 		});
 	}
 }

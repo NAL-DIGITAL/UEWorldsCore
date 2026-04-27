@@ -265,16 +265,48 @@ void UUWAgentControlSubsystem::RegisterCombatCommands()
 				return FUWAgentResult::Fail(TEXT("Damage amount must be positive"));
 			}
 
+			// Resolve damage type — accept either a fully qualified path
+			// (/Script/Module.SomeDamageType) or a short name. Fall back to the engine
+			// default if the supplied identifier doesn't resolve.
+			TSubclassOf<UDamageType> DamageTypeClass = UDamageType::StaticClass();
+			FString DamageTypeName;
+			if (Params.Has(TEXT("damage_type")))
+			{
+				DamageTypeName = Params.Get(TEXT("damage_type"));
+			}
+			if (!DamageTypeName.IsEmpty())
+			{
+				UClass* Resolved = nullptr;
+				if (DamageTypeName.StartsWith(TEXT("/")))
+				{
+					Resolved = FindObject<UClass>(nullptr, *DamageTypeName);
+				}
+				else
+				{
+					Resolved = FindFirstObject<UClass>(*DamageTypeName, EFindFirstObjectOptions::None);
+				}
+
+				if (Resolved && Resolved->IsChildOf(UDamageType::StaticClass()))
+				{
+					DamageTypeClass = Resolved;
+				}
+				else
+				{
+					UE_LOG(LogTemp, Verbose, TEXT("[UWAgentControl] combat.take_damage: damage_type '%s' did not resolve to a UDamageType subclass; using default."), *DamageTypeName);
+				}
+			}
+
 			// Use UGameplayStatics::ApplyDamage — universal UE damage path
 			UGameplayStatics::ApplyDamage(
 				Pawn,
 				DamageAmount,
 				nullptr, // No instigator controller (self-damage / test)
 				nullptr, // No damage causer actor
-				UDamageType::StaticClass()
+				DamageTypeClass
 			);
 
-			return FUWAgentResult::Ok(FString::Printf(TEXT("Applied %.1f damage to player"), DamageAmount));
+			return FUWAgentResult::Ok(FString::Printf(TEXT("Applied %.1f damage to player (type=%s)"),
+				DamageAmount, *DamageTypeClass->GetName()));
 		});
 	}
 

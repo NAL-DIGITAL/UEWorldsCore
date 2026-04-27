@@ -7,6 +7,16 @@
 #include "Save/UWSaveTypes.h"
 #include "UWSaveGame.generated.h"
 
+/** Wrapper for byte buffer to use as TMap value (UHT limitation). */
+USTRUCT()
+struct FUWModuleSaveBuffer
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame)
+	TArray<uint8> Data;
+};
+
 /**
  * Main save game class for UE Worlds.
  * Contains all saved game state.
@@ -62,7 +72,7 @@ public:
 	 * This allows modules to contribute save data without the core knowing their types.
 	 */
 	UPROPERTY(SaveGame)
-	TMap<FName, TArray<uint8>> ModuleSaveData;
+	TMap<FName, FUWModuleSaveBuffer> ModuleSaveData;
 
 	// Helper functions
 

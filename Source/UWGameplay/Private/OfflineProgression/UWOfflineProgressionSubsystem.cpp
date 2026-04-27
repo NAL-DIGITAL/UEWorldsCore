@@ -183,6 +183,7 @@ float UUWOfflineProgressionSubsystem::ProcessLogin(const FString& PlayerID)
 	PruneStaleTickables();
 
 	int32 TickableCount = 0;
+	bool bAnyTickableExecuted = false;
 	for (const TWeakObjectPtr<UObject>& Weak : RegisteredTickables)
 	{
 		UObject* Obj = Weak.Get();
@@ -191,14 +192,25 @@ float UUWOfflineProgressionSubsystem::ProcessLogin(const FString& PlayerID)
 			continue;
 		}
 
-		// Get per-object cap.
+		// Get per-object cap. If MaxOffline <= 0, treat as "no per-object cap" and use the
+		// global ClampedSeconds. This avoids silently fast-forwarding zero seconds when an
+		// implementer leaves GetMaxOfflineSeconds at the default 0.
 		float MaxOffline = IUWOfflineTickable::Execute_GetMaxOfflineSeconds(Obj);
-		float PerObjectSeconds = FMath::Min(ClampedSeconds, FMath::Max(0.0f, MaxOffline));
+		float PerObjectSeconds;
+		if (MaxOffline <= 0.0f)
+		{
+			PerObjectSeconds = ClampedSeconds;
+		}
+		else
+		{
+			PerObjectSeconds = FMath::Min(ClampedSeconds, MaxOffline);
+		}
 
 		if (PerObjectSeconds > 0.0f)
 		{
 			IUWOfflineTickable::Execute_FastForward(Obj, PerObjectSeconds);
 			++TickableCount;
+			bAnyTickableExecuted = true;
 
 			UE_LOG(LogUWGameplay, Verbose,
 				TEXT("  FastForward '%s': %.0fs (cap: %.0fs)."),
@@ -210,11 +222,13 @@ float UUWOfflineProgressionSubsystem::ProcessLogin(const FString& PlayerID)
 		TEXT("UWOfflineProgressionSubsystem::ProcessLogin -- fast-forwarded %d tickables for '%s'."),
 		TickableCount, *PlayerID);
 
-	// Update logout time to now so the next session starts clean.
-	LastLogoutTimes.Add(PlayerID, Now);
-
-	// Persist the updated logout time.
-	SaveOfflineTimes();
+	// Only update the logout timestamp if at least one tickable actually advanced.
+	// Otherwise we'd silently swallow the elapsed time on the next login.
+	if (bAnyTickableExecuted)
+	{
+		LastLogoutTimes.Add(PlayerID, Now);
+		SaveOfflineTimes();
+	}
 
 	// Broadcast completion.
 	OnOfflineProgressionProcessed.Broadcast(PlayerID, ClampedSeconds);

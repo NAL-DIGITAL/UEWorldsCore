@@ -9,7 +9,67 @@
 #include "Conditions/UWCondition.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "Engine/World.h"
 #include "UEWorldsCore.h"
+
+// =====================================================================================
+// Per-PlayerController token-bucket rate limiter for ServerSendSignal RPC.
+// Refill 100 tokens/sec, max 200. Static (process-local) to avoid persisting across maps.
+// =====================================================================================
+namespace UWSignalRateLimit
+{
+	struct FState
+	{
+		double LastRefillTime = 0.0;
+		float Tokens = 200.0f;
+	};
+
+	static constexpr float MaxTokens = 200.0f;
+	static constexpr float RefillPerSecond = 100.0f;
+
+	static TMap<TWeakObjectPtr<APlayerController>, FState>& GetStateMap()
+	{
+		static TMap<TWeakObjectPtr<APlayerController>, FState> Map;
+		return Map;
+	}
+
+	/** Try to consume 1 token for PC. Returns true on success, false when rate-limited. */
+	static bool TryConsume(APlayerController* PC)
+	{
+		if (!PC) { return true; } // Server-side / unowned: no rate limiting needed.
+
+		auto& Map = GetStateMap();
+		FState& S = Map.FindOrAdd(TWeakObjectPtr<APlayerController>(PC));
+
+		const double Now = FPlatformTime::Seconds();
+		if (S.LastRefillTime == 0.0)
+		{
+			S.LastRefillTime = Now;
+		}
+		const double Elapsed = Now - S.LastRefillTime;
+		if (Elapsed > 0.0)
+		{
+			S.Tokens = FMath::Min(MaxTokens, S.Tokens + static_cast<float>(Elapsed) * RefillPerSecond);
+			S.LastRefillTime = Now;
+		}
+
+		// Opportunistically prune dead entries when the table gets large.
+		if (Map.Num() > 256)
+		{
+			for (auto It = Map.CreateIterator(); It; ++It)
+			{
+				if (!It.Key().IsValid()) { It.RemoveCurrent(); }
+			}
+		}
+
+		if (S.Tokens >= 1.0f)
+		{
+			S.Tokens -= 1.0f;
+			return true;
+		}
+		return false;
+	}
+}
 
 // Static trust-check delegate — bound by UWSocial module, consumed here
 FUWTrustCheckDelegate AUWPrimitive::OnTrustCheck;
@@ -23,11 +83,36 @@ AUWPrimitive::AUWPrimitive()
 
 bool AUWPrimitive::ValidateCallerAuthority() const
 {
-	// If no authority restriction is set, allow all operations (backward compatible).
-	// Primitives placed in levels without explicit ownership are freely controllable.
+	const UWorld* World = GetWorld();
+	const ENetMode NetMode = World ? World->GetNetMode() : NM_Standalone;
+
+	// SECURITY: If no explicit owner / authority is set, behavior must depend on NetMode.
+	// Old code returned true unconditionally — that meant in MP, any client could
+	// drive any level-placed primitive. We now:
+	//   - Allow free use in single-player (NM_Standalone)
+	//   - In server contexts, only allow if MinTrustRank == 0 (open primitive).
+	//     Trust-gated primitives must go through the spawn flow.
 	if (!AuthorityPlayerId.IsValid() && !OwningPlayerId.IsValid())
 	{
-		return true;
+		if (NetMode == NM_Standalone)
+		{
+			return true;
+		}
+
+		if (NetMode == NM_DedicatedServer || NetMode == NM_ListenServer)
+		{
+			// Open (non-trust-gated) primitives are still freely controllable on the server.
+			if (MinTrustRank <= 0)
+			{
+				return true;
+			}
+			// Trust-gated primitive without an owner: deny by default. The owning player
+			// must claim authority via UWAuthorityComponent first.
+			return false;
+		}
+
+		// Net client without ownership info — refuse.
+		return false;
 	}
 
 	// On the server, resolve the calling client's UniqueNetId from the owning connection.
@@ -39,7 +124,7 @@ bool AUWPrimitive::ValidateCallerAuthority() const
 	{
 		// If there's no owning player controller, this is a server-initiated call or
 		// the primitive has no owning connection. Allow server-side calls.
-		if (GetWorld() && (GetWorld()->GetNetMode() == NM_DedicatedServer || GetWorld()->GetNetMode() == NM_ListenServer))
+		if (NetMode == NM_DedicatedServer || NetMode == NM_ListenServer)
 		{
 			// No controller = server-side call (e.g., from Lua, HTTP API, or game logic).
 			// These are trusted.
@@ -478,6 +563,17 @@ void AUWPrimitive::ServerSendSignal_Implementation(FName SignalName, float Value
 		UE_LOG(LogUEWorldsCore, Warning, TEXT("Unauthorized ServerSendSignal attempt on %s"), *GetName());
 		return;
 	}
+
+	// Per-player rate limit (token bucket: 100 tokens/sec, burst 200).
+	// Caller PC == owning connection in a Server RPC.
+	APlayerController* CallerPC = Cast<APlayerController>(GetOwner());
+	if (!UWSignalRateLimit::TryConsume(CallerPC))
+	{
+		UE_LOG(LogUEWorldsCore, Verbose, TEXT("ServerSendSignal rate-limited for %s on %s"),
+			CallerPC ? *CallerPC->GetName() : TEXT("<no PC>"), *GetName());
+		return;
+	}
+
 	FUWSignalPayload Payload;
 	Payload.SignalName = SignalName;
 	Payload.Value = Value;

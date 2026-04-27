@@ -254,6 +254,10 @@ private:
 	/** Cached actor lookup by FName. Mutable because FindActorByID is const but updates cache on miss. */
 	mutable TMap<FName, TWeakObjectPtr<AActor>> ActorIDCache;
 
+	/** Cached class lookups by class path string. Avoids repeat synchronous LoadClass calls.
+	 *  Cleared on level change via ClearActorCache(). */
+	TMap<FString, UClass*> ClassPathCache;
+
 	/** Cached list of spawnable class paths */
 	mutable TArray<FString> CachedSpawnableClasses;
 

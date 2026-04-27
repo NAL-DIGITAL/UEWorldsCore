@@ -4,11 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
-#include "Inventory/UWInventoryComponent.h"
-#include "Quest/UWQuestComponent.h"
 #include "UWPlayerController.generated.h"
 
 class AUWCharacter;
+class UUWInventoryComponent;
+class UUWQuestComponent;
 
 /**
  * Base player controller for UW projects.

@@ -17,6 +17,10 @@
 #include "Objects/UWFarmPlot.h"
 #include "Objects/UWSprinkler.h"
 #include "Objects/UWFishingSpot.h"
+#include "Objects/UWDropper.h"
+#include "Objects/UWPurchasePad.h"
+#include "Objects/UWDropper.h"
+#include "Objects/UWPurchasePad.h"
 
 // UEWorldsCore primitives
 #include "Primitives/UWZone.h"
@@ -57,12 +61,12 @@ FUWStarterKitPrimitive UWDefaultStarterKits::MakePrimitive(
 	return Prim;
 }
 
-FUWStarterKitSubsystem UWDefaultStarterKits::MakeSubsystem(
+FUWStarterKitSubsystemConfig UWDefaultStarterKits::MakeSubsystem(
 	FName SubsystemName,
 	const FText& Description,
 	TMap<FName, FString> DefaultSettings)
 {
-	FUWStarterKitSubsystem Sub;
+	FUWStarterKitSubsystemConfig Sub;
 	Sub.SubsystemName = SubsystemName;
 	Sub.Description = Description;
 	Sub.DefaultSettings = MoveTemp(DefaultSettings);
@@ -117,11 +121,29 @@ void UWDefaultStarterKits::ConfigureTycoonKit(UUWGenreStarterKit* Kit)
 	Kit->GameModeSettings.Add(FName(TEXT("uw.Economy.Enabled")), TEXT("1"));
 	Kit->GameModeSettings.Add(FName(TEXT("uw.Economy.StartingCurrency")), TEXT("500"));
 
-	// --- Core Primitives ---
+	// --- Core Primitives (Tycoon Triad: Dropper -> Conveyor -> Collector zone with PurchasePad gating) ---
+	Kit->RecommendedPrimitives.Add(MakePrimitive(
+		AUWDropper::StaticClass(),
+		NSLOCTEXT("UWStarterKits", "TycoonDropper", "Dropper"),
+		NSLOCTEXT("UWStarterKits", "TycoonDropperDesc", "Periodically drops cash pickups onto a conveyor. Heart of the tycoon income loop. Supports offline progression."),
+		FName(TEXT("Core"))));
+
 	Kit->RecommendedPrimitives.Add(MakePrimitive(
 		AUWConveyorBelt::StaticClass(),
 		NSLOCTEXT("UWStarterKits", "TycoonConveyor", "Conveyor Belt"),
-		NSLOCTEXT("UWStarterKits", "TycoonConveyorDesc", "Transports items and resources between processing stations. Chain multiple together for production lines."),
+		NSLOCTEXT("UWStarterKits", "TycoonConveyorDesc", "Transports drops from droppers into a collector zone. Chain multiple together for production lines."),
+		FName(TEXT("Core"))));
+
+	Kit->RecommendedPrimitives.Add(MakePrimitive(
+		AUWZone::StaticClass(),
+		NSLOCTEXT("UWStarterKits", "TycoonCollectorZone", "Collector Zone"),
+		NSLOCTEXT("UWStarterKits", "TycoonCollectorZoneDesc", "Place a UWCollectorComponent on this zone to deposit drops as currency for the owner. End point of the conveyor chain."),
+		FName(TEXT("Core"))));
+
+	Kit->RecommendedPrimitives.Add(MakePrimitive(
+		AUWPurchasePad::StaticClass(),
+		NSLOCTEXT("UWStarterKits", "TycoonPurchasePad", "Purchase Pad"),
+		NSLOCTEXT("UWStarterKits", "TycoonPurchasePadDesc", "Players step on the pad and pay to unlock walls, droppers, or upgrades. Chain pads via PrerequisitePadID for staged unlocks."),
 		FName(TEXT("Core"))));
 
 	Kit->RecommendedPrimitives.Add(MakePrimitive(
@@ -178,31 +200,41 @@ void UWDefaultStarterKits::ConfigureTycoonKit(UUWGenreStarterKit* Kit)
 
 	// --- Lua Template ---
 	Kit->LuaTemplateScript = TEXT(
-		"-- Tycoon Starter Kit: Basic resource -> shop loop\n"
+		"-- Tycoon Starter Kit: Dropper -> Conveyor -> Collector pattern\n"
 		"uw.progress('Setting up tycoon factory...')\n"
 		"\n"
-		"-- Spawn a resource spawner\n"
-		"local spawner = uw.spawn('/Script/UWObjects.UWSpawner', -500, 0, 50)\n"
-		"uw.set_property(spawner, 'SpawnMode', 'Continuous')\n"
+		"-- Income source: dropper drops cash pickups every 1s\n"
+		"local dropper = uw.spawn('/Script/UWObjects.UWDropper', -500, 0, 100)\n"
+		"uw.set_property(dropper, 'DropClassPath', '/Script/UWObjects.UWPickup')\n"
+		"uw.set_property(dropper, 'DropInterval', '1.0')\n"
+		"uw.set_property(dropper, 'DropValue', '5.0')\n"
+		"uw.set_property(dropper, 'bAutoStart', 'true')\n"
 		"\n"
-		"-- Spawn conveyor belt chain\n"
+		"-- Transport: conveyor belt chain carries drops toward the collector\n"
 		"local conv1 = uw.spawn('/Script/UWObjects.UWConveyorBelt', -200, 0, 0)\n"
 		"local conv2 = uw.spawn('/Script/UWObjects.UWConveyorBelt', 100, 0, 0)\n"
 		"\n"
-		"-- Spawn shop at the end\n"
-		"local shop = uw.spawn('/Script/UWObjects.UWShopDisplay', 400, 0, 50)\n"
+		"-- Collector zone: deposits drops into the player's Cash currency.\n"
+		"-- Add a UWCollectorComponent to this zone in the editor (DepositCurrency=Cash).\n"
+		"local collectorZone = uw.spawn('/Script/UEWorldsCore.UWZone', 400, 0, 50)\n"
 		"\n"
-		"-- Spawn production counter\n"
+		"-- Purchase pad: players walk on it, pay 100 Cash, the gated dropper is revealed.\n"
+		"local pad = uw.spawn('/Script/UWObjects.UWPurchasePad', 0, 300, 50)\n"
+		"uw.set_property(pad, 'Cost', '100')\n"
+		"uw.set_property(pad, 'CurrencyID', 'Cash')\n"
+		"uw.set_property(pad, 'PadID', 'Tier1')\n"
+		"\n"
+		"-- Tracking and milestones\n"
 		"local counter = uw.spawn('/Script/UWObjects.UWCounter', 0, 200, 100)\n"
 		"uw.set_property(counter, 'TargetCount', '50')\n"
 		"\n"
-		"-- Wire signal chain: spawner -> conveyor -> shop -> counter\n"
-		"uw.connect(spawner, conv1)\n"
+		"-- Signal chain: dropper -> conveyors -> counter (collector handles deposits via overlap)\n"
+		"uw.connect(dropper, conv1)\n"
 		"uw.connect(conv1, conv2)\n"
-		"uw.connect(conv2, shop)\n"
-		"uw.connect(shop, counter)\n"
+		"uw.connect(conv2, counter)\n"
+		"uw.connect(pad, dropper)\n"
 		"\n"
-		"uw.progress('Tycoon factory ready! Place more conveyors and machines to expand.')\n"
+		"uw.progress('Tycoon factory ready! Add more droppers + purchase pads to expand.')\n"
 	);
 
 	// --- Tags ---

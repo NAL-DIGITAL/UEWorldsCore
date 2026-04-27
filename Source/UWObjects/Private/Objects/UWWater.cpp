@@ -81,18 +81,13 @@ void AUWWater::SetupUnderwaterPostProcess()
 		FPostProcessSettings& PP = UnderwaterPostProcessComponent->Settings;
 		PP = UnderwaterPostProcess;
 
-		// TODO [UE 5.7]: VolumetricFogAlbedo and VolumetricFogExtinctionScale were removed
-		// from FPostProcessSettings in UE 5.7. Volumetric fog is now controlled via
-		// ExponentialHeightFog / VolumetricFog components directly. Re-evaluate if
-		// per-post-process fog tinting is needed for the underwater effect.
-		// PP.bOverride_VolumetricFogAlbedo = true;
-		// PP.VolumetricFogAlbedo = UnderwaterFogColor.ToFColor(true);
-		// PP.bOverride_VolumetricFogExtinctionScale = true;
-		// PP.VolumetricFogExtinctionScale = UnderwaterFogDensity * 20.0f;
-
-		// Blue-ish tint
+		// UE 5.7: VolumetricFogAlbedo/ExtinctionScale removed from FPostProcessSettings.
+		// Underwater fog is achieved via scene-color tint + height fog override.
 		PP.bOverride_SceneColorTint = true;
 		PP.SceneColorTint = UnderwaterFogColor;
+
+		// UE 5.7: FogInscatteringColor/FogDensity removed from FPostProcessSettings.
+		// Underwater fog effect is now handled via SceneColorTint above.
 
 		// Slight blur for underwater feel
 		PP.bOverride_DepthOfFieldFocalDistance = true;

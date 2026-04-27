@@ -269,9 +269,37 @@ bool UUWSaveHelpers::LoadQuestData(UUWQuestComponent* QuestComponent, const FUWS
 		return false;
 	}
 
+	// Migrate legacy CompletedQuests (FSoftObjectPath) to CompletedQuestIDs (FName) if needed
+	TArray<FName> MergedCompletedIDs = SavedData.CompletedQuestIDs;
+	if (MergedCompletedIDs.Num() == 0 && SavedData.CompletedQuests.Num() > 0)
+	{
+		for (const FSoftObjectPath& QuestPath : SavedData.CompletedQuests)
+		{
+			if (QuestPath.IsValid())
+			{
+				// Extract quest ID from the asset name (last segment of the path)
+				FName QuestID = *FPaths::GetBaseFilename(QuestPath.GetAssetPathString());
+				MergedCompletedIDs.AddUnique(QuestID);
+			}
+		}
+	}
+
+	TArray<FName> MergedFailedIDs = SavedData.FailedQuestIDs;
+	if (MergedFailedIDs.Num() == 0 && SavedData.FailedQuests.Num() > 0)
+	{
+		for (const FSoftObjectPath& QuestPath : SavedData.FailedQuests)
+		{
+			if (QuestPath.IsValid())
+			{
+				FName QuestID = *FPaths::GetBaseFilename(QuestPath.GetAssetPathString());
+				MergedFailedIDs.AddUnique(QuestID);
+			}
+		}
+	}
+
 	// Restore completed quest IDs first (so CanAcceptQuest works for non-repeatable quests)
-	QuestComponent->RestoreCompletedQuestIDs(SavedData.CompletedQuestIDs);
-	QuestComponent->RestoreFailedQuestIDs(SavedData.FailedQuestIDs);
+	QuestComponent->RestoreCompletedQuestIDs(MergedCompletedIDs);
+	QuestComponent->RestoreFailedQuestIDs(MergedFailedIDs);
 
 	// Restore active quests
 	for (const FUWSavedQuest& SavedQuest : SavedData.ActiveQuests)

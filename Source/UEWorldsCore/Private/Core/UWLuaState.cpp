@@ -32,6 +32,26 @@ UUWLuaState::UUWLuaState()
 	LuaLibsLoader.bLoadString = true;
 	LuaLibsLoader.bLoadMath = true;
 	LuaLibsLoader.bLoadDebug = false;
+	// SECURITY: never expose loadstring/load/dofile/loadfile/require/package globals,
+	// and strip string.dump (bytecode dump → loadstring escape). Done after lib load
+	// in LuaStateInit (see hardening block at the end of that method).
+	LuaLibsLoader.bLoadString = true; // keep string.* but we'll nil out string.dump below
+}
+
+bool UUWLuaState::TryConsumeSpawnBudget()
+{
+	const double Now = FPlatformTime::Seconds();
+	if (SpawnsCounterResetTime == 0.0 || (Now - SpawnsCounterResetTime) >= 1.0)
+	{
+		SpawnsCounterResetTime = Now;
+		SpawnsThisSecond = 0;
+	}
+	if (SpawnsThisSecond >= MaxSpawnsPerSecond)
+	{
+		return false;
+	}
+	++SpawnsThisSecond;
+	return true;
 }
 
 void UUWLuaState::LuaStateInit()
@@ -171,7 +191,37 @@ void UUWLuaState::RegisterUWAPI(lua_State* InL)
 	luaL_setfuncs(InL, UWFunctions, 0);
 	lua_setglobal(InL, "uw");
 
-	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered 'uw' API table with 33 functions"));
+	// =====================================================================
+	// SECURITY HARDENING — sandbox escape closures
+	// =====================================================================
+	// 1. Forbid any global that loads code from a string or file.
+	//    Even with bLoadString = true (we still want string.* methods),
+	//    the *global* loaders must be removed: load, loadstring, dofile,
+	//    loadfile, require, package, module.
+	// 2. Strip string.dump — without dump there is no way to convert
+	//    Lua chunks back to bytecode and feed them to load().
+	{
+		static const char* kForbiddenGlobals[] = {
+			"load", "loadstring", "dofile", "loadfile",
+			"require", "package", "module"
+		};
+		for (const char* Name : kForbiddenGlobals)
+		{
+			lua_pushnil(InL);
+			lua_setglobal(InL, Name);
+		}
+
+		// string.dump = nil
+		lua_getglobal(InL, "string");
+		if (lua_istable(InL, -1))
+		{
+			lua_pushnil(InL);
+			lua_setfield(InL, -2, "dump");
+		}
+		lua_pop(InL, 1);
+	}
+
+	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered 'uw' API table (33 fns) and sealed sandbox"));
 }
 
 UUWLuaState* UUWLuaState::GetUWState(lua_State* L)
@@ -189,11 +239,17 @@ UUWLuaState* UUWLuaState::GetUWState(lua_State* L)
 
 int UUWLuaState::Lua_Spawn(lua_State* L)
 {
-	// Rate limit: prevent tight-loop spawning from crashing the server
+	// Rate limit: prevent tight-loop spawning from crashing the server.
+	// We check both the per-execution cap (legacy) AND the per-second token bucket
+	// so a malicious script can't reset by repeatedly calling ExecuteLuaString.
 	UUWLuaState* Self = GetUWState(L);
 	if (Self && Self->SpawnsThisExecution >= Self->MaxSpawnsPerExecution)
 	{
 		return luaL_error(L, "spawn limit reached (%d actors per execution)", Self->MaxSpawnsPerExecution);
+	}
+	if (Self && !Self->TryConsumeSpawnBudget())
+	{
+		return luaL_error(L, "spawn rate limit reached (%d actors per second)", Self->MaxSpawnsPerSecond);
 	}
 
 	const char* ClassPath = luaL_checkstring(L, 1);

@@ -20,6 +20,8 @@ public class UWTaxonomy : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"HTTP",
+			"HTTPServer",        // UWTaxonomyRouteProvider route handler types
+			"UWCreator",         // UWTaxonomyRouteProvider (IUWHttpRouteProvider)
 			"ImageWrapper",
 			"Json",
 			"JsonUtilities",

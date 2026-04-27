@@ -392,29 +392,29 @@ bool UUWTurnManagerSubsystem::AdvanceToNextParticipant()
 		return false;
 	}
 
-	// Search forward from current position for the next eligible participant
+	// Circular walk: step forward exactly Num times. If we land back on the
+	// starting index without finding a non-eliminated participant, the round
+	// is complete. The previous version used `<= StartIndex` which fired
+	// incorrectly on N=2 the first time it stepped (e.g. 0 → 1, 1 <= 0 is
+	// false, but 1 → 0 was reported as "round complete" without checking 0).
 	const int32 StartIndex = CurrentTurnIndex;
-	int32 Checked = 0;
-
-	while (Checked < Num - 1)
+	for (int32 i = 0; i < Num; ++i)
 	{
 		CurrentTurnIndex = (CurrentTurnIndex + 1) % Num;
-		++Checked;
 
-		// Wrap-around means we've started a new round
-		if (CurrentTurnIndex <= StartIndex && Checked > 0)
+		if (CurrentTurnIndex == StartIndex)
 		{
-			return false; // Round is complete
+			// We've come back around — round is complete.
+			return false;
 		}
 
-		const FUWTurnParticipant& Candidate = Participants[CurrentTurnIndex];
-		if (!Candidate.bEliminated)
+		if (!Participants[CurrentTurnIndex].bEliminated)
 		{
 			return true;
 		}
 	}
 
-	return false; // No eligible participants found (shouldn't happen if GetAliveCount > 1)
+	return false; // No eligible participants found.
 }
 
 void UUWTurnManagerSubsystem::BeginNewRound()

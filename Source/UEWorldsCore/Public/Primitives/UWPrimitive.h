@@ -8,6 +8,7 @@
 #include "GameplayTagAssetInterface.h"
 #include "GameFramework/OnlineReplStructs.h"
 #include "Network/UWOrphanPolicy.h"
+#include "Core/UWScriptableTarget.h"
 #include "UWPrimitive.generated.h"
 
 class UUWSubsystem;
@@ -65,7 +66,7 @@ DECLARE_DELEGATE_RetVal_TwoParams(bool, FUWTrustCheckDelegate, const FUniqueNetI
  * Primitives are the building blocks of world design.
  */
 UCLASS(Abstract, Blueprintable)
-class UEWORLDSCORE_API AUWPrimitive : public AActor, public IGameplayTagAssetInterface
+class UEWORLDSCORE_API AUWPrimitive : public AActor, public IGameplayTagAssetInterface, public IUWScriptableTarget
 {
 	GENERATED_BODY()
 

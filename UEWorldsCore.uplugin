@@ -126,7 +126,8 @@
 		},
 		{
 			"Name": "Flow",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "CommonUI",
@@ -134,15 +135,18 @@
 		},
 		{
 			"Name": "OUUTags",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "OpenUnrealUtilities",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "ProceduralDungeon",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "SignificanceManager",
@@ -158,19 +162,23 @@
 		},
 		{
 			"Name": "VRExpansionPlugin",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "OpenXRExpansionPlugin",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "LGUI",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "ReasonablePlanningAI",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "SmartObjects",
@@ -178,7 +186,8 @@
 		},
 		{
 			"Name": "Inkpot",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "PCGExtendedToolkit",
@@ -192,11 +201,13 @@
 		},
 		{
 			"Name": "MultiplayerChatPlugin",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		},
 		{
 			"Name": "VRM4U",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true
 		}
 	]
 }

@@ -170,6 +170,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Door|Control")
 	void Unlock();
 
+	// ========== Signal System ==========
+
+	/** Respond to incoming signals from connected primitives.
+	 *  Default behavior: Toggle door on any signal, or use
+	 *  bBoolValue (true=Open, false=Close) for explicit control. */
+	virtual void ReceiveSignal(AUWPrimitive* Source, FName SignalName, const FUWSignalPayload& Payload) override;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;

@@ -48,7 +48,10 @@ void UUWAggregateTickSubsystem::Tick(float DeltaTime)
 
 	bIsTicking = true;
 
-	for (int32 i = Tickables.Num() - 1; i >= 0; --i)
+	// Iterate forward and tick valid entries. Collect stale indices for removal
+	// after the loop to avoid RemoveAtSwap changing iteration order mid-loop.
+	TArray<int32, TInlineAllocator<8>> StaleIndices;
+	for (int32 i = 0; i < Tickables.Num(); ++i)
 	{
 		if (Tickables[i].IsValid())
 		{
@@ -59,9 +62,15 @@ void UUWAggregateTickSubsystem::Tick(float DeltaTime)
 		}
 		else
 		{
-			// Object was destroyed without unregistering — remove stale entry
-			Tickables.RemoveAtSwap(i, EAllowShrinking::No);
+			// Object was destroyed without unregistering — mark for removal
+			StaleIndices.Add(i);
 		}
+	}
+
+	// Remove stale entries in reverse order so indices remain valid
+	for (int32 j = StaleIndices.Num() - 1; j >= 0; --j)
+	{
+		Tickables.RemoveAtSwap(StaleIndices[j], EAllowShrinking::No);
 	}
 
 	bIsTicking = false;

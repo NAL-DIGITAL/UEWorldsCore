@@ -181,6 +181,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Platform|Control")
 	void Reverse();
 
+	// ========== Signal System ==========
+
+	/** Respond to incoming signals from connected primitives.
+	 *  Default behavior: Start/Stop movement based on signal value. */
+	virtual void ReceiveSignal(AUWPrimitive* Source, FName SignalName, const FUWSignalPayload& Payload) override;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
@@ -210,6 +216,9 @@ private:
 
 	/** Previous location (for passenger movement) */
 	FVector PreviousLocation;
+
+	/** Transform captured at BeginPlay, used to convert waypoints from local to world space */
+	FTransform InitialTransform;
 
 	/** Progress along spline (for Spline mode) */
 	float SplineProgress = 0.0f;

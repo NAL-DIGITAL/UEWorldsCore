@@ -21,7 +21,7 @@ public:
 	UUWAuthorityComponent();
 
 	/** Client -> Server: request authority over a primitive */
-	UFUNCTION(Server, Reliable)
+	UFUNCTION(Server, Reliable, WithValidation)
 	void ServerRequestAuthority(AUWPrimitive* Target);
 
 	/** Server -> Client: authority request result */
@@ -29,7 +29,7 @@ public:
 	void ClientAuthorityResult(AUWPrimitive* Target, bool bGranted);
 
 	/** Client -> Server: release authority */
-	UFUNCTION(Server, Reliable)
+	UFUNCTION(Server, Reliable, WithValidation)
 	void ServerReleaseAuthority(AUWPrimitive* Target);
 
 	/** Pending callback for async authority requests */

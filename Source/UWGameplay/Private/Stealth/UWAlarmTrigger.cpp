@@ -224,7 +224,7 @@ void AUWAlarmTrigger::AlertNearbyAI(AActor* TriggerActor)
 		}
 
 		// Send to each AI as a direct signal if they are UWPrimitive-based
-		if (AUWPrimitive* AIPrimitive = Cast<AUWPrimitive>(Character))
+		if (AUWPrimitive* AIPrimitive = Cast<AUWPrimitive>(static_cast<AActor*>(Character)))
 		{
 			AIPrimitive->ReceiveSignal(this, FName(TEXT("AlarmAlert")), AlertPayload);
 		}

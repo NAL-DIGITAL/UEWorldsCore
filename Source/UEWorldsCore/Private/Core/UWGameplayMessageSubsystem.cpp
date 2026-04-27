@@ -80,10 +80,17 @@ void UUWGameplayMessageSubsystem::BroadcastMessage(FGameplayTag Channel, const F
 
 	bIsBroadcasting = bWasAlreadyBroadcasting;
 
-	// Process deferred removals after outermost broadcast completes
-	if (!bIsBroadcasting && PendingRemovals.Num() > 0)
+	// Process deferred additions and removals after outermost broadcast completes
+	if (!bIsBroadcasting)
 	{
-		ProcessPendingRemovals();
+		if (PendingAdds.Num() > 0)
+		{
+			ProcessPendingAdds();
+		}
+		if (PendingRemovals.Num() > 0)
+		{
+			ProcessPendingRemovals();
+		}
 	}
 }
 
@@ -118,7 +125,16 @@ FUWMessageListenerHandle UUWGameplayMessageSubsystem::ListenForMessage(
 	Entry.Callback = MoveTemp(Lambda);
 	Entry.BoundObject = WeakBound;
 
-	ChannelListeners.FindOrAdd(Channel).Add(MoveTemp(Entry));
+	if (bIsBroadcasting)
+	{
+		// Defer addition until after broadcast completes to avoid modifying
+		// ChannelListeners while iterating over it
+		PendingAdds.Add(MoveTemp(Entry));
+	}
+	else
+	{
+		ChannelListeners.FindOrAdd(Channel).Add(MoveTemp(Entry));
+	}
 	ListenerIdToChannel.Add(Id, Channel);
 
 	return FUWMessageListenerHandle(Id);
@@ -138,7 +154,15 @@ FUWMessageListenerHandle UUWGameplayMessageSubsystem::ListenForMessage(
 	Entry.Channel = Channel;
 	Entry.Callback = MoveTemp(Callback);
 
-	ChannelListeners.FindOrAdd(Channel).Add(MoveTemp(Entry));
+	if (bIsBroadcasting)
+	{
+		// Defer addition until after broadcast completes
+		PendingAdds.Add(MoveTemp(Entry));
+	}
+	else
+	{
+		ChannelListeners.FindOrAdd(Channel).Add(MoveTemp(Entry));
+	}
 	ListenerIdToChannel.Add(Id, Channel);
 
 	return FUWMessageListenerHandle(Id);
@@ -243,6 +267,15 @@ bool UUWGameplayMessageSubsystem::HasListeners(FGameplayTag Channel) const
 		}
 	}
 	return false;
+}
+
+void UUWGameplayMessageSubsystem::ProcessPendingAdds()
+{
+	for (FListenerEntry& Entry : PendingAdds)
+	{
+		ChannelListeners.FindOrAdd(Entry.Channel).Add(MoveTemp(Entry));
+	}
+	PendingAdds.Empty();
 }
 
 void UUWGameplayMessageSubsystem::ProcessPendingRemovals()

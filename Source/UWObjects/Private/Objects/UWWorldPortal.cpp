@@ -249,8 +249,7 @@ FUWWorldTransferPayload AUWWorldPortal::GetTransferPayload(APlayerController* Pl
 			// Serialize inventory data via FMemoryWriter
 			FMemoryWriter InventoryWriter(Payload.InventoryData);
 
-			// Collect all actor components that implement a serialization interface.
-			// We iterate components looking for ones tagged "Inventory" or "Equipment".
+			// Collect inventory components by class type (more robust than relying on component tags).
 			TArray<UActorComponent*> Components;
 			Pawn->GetComponents(Components);
 			int32 SerializedCount = 0;
@@ -258,7 +257,7 @@ FUWWorldTransferPayload AUWWorldPortal::GetTransferPayload(APlayerController* Pl
 
 			for (UActorComponent* Comp : Components)
 			{
-				if (Comp && Comp->ComponentHasTag(FName(TEXT("Inventory"))))
+				if (Comp && Comp->GetClass()->GetName().Contains(TEXT("InventoryComponent")))
 				{
 					// Serialize component name + class so we can reconstruct
 					FString CompName = Comp->GetName();

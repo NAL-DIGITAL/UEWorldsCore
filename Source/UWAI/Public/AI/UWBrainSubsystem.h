@@ -53,6 +53,19 @@ public:
 	UPROPERTY(EditAnywhere, Category = "UW|AI|Brain")
 	float TierUpdateInterval = 2.0f;
 
+	/** Distance thresholds for cognitive tier transitions (units). */
+	UPROPERTY(EditAnywhere, Category = "UW|AI|Brain", meta = (ClampMin = "100.0"))
+	float TierReflectiveDistance = 500.0f;   // < this = Tier 4
+
+	UPROPERTY(EditAnywhere, Category = "UW|AI|Brain", meta = (ClampMin = "100.0"))
+	float TierStrategicDistance = 1000.0f;   // < this = Tier 3
+
+	UPROPERTY(EditAnywhere, Category = "UW|AI|Brain", meta = (ClampMin = "100.0"))
+	float TierTacticalDistance = 3000.0f;    // < this = Tier 2
+
+	UPROPERTY(EditAnywhere, Category = "UW|AI|Brain", meta = (ClampMin = "100.0"))
+	float TierEmotionalDistance = 5000.0f;   // < this = Tier 1, >= = Tier 0
+
 private:
 	TArray<TWeakObjectPtr<AUWNPCCharacter>> RegisteredNPCs;
 

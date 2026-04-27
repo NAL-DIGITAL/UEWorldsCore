@@ -140,6 +140,9 @@ private:
 	/** Distance fallen so far */
 	float DistanceFallen = 0.0f;
 
+	/** True when max fall distance reached and waiting for reset timer */
+	bool bWaitingForReset = false;
+
 	/** Timer handle for reset delay */
 	FTimerHandle ResetDelayTimerHandle;
 

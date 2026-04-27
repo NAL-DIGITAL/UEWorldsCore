@@ -20,9 +20,35 @@ namespace UWSignal
 	inline constexpr int32 MaxDepth = 64;
 
 	/** Current recursion depth across SendSignal + Bus::Broadcast calls. */
-	extern UEWORLDSCORE_API thread_local int32 GDepth;
+	/** Accessed via UWSignal::GetDepth() / UWSignal::GetVisitedSet() in UWSignalDepth.cpp */
+	UEWORLDSCORE_API int32& GetDepth();
+	UEWORLDSCORE_API TSet<const AActor*>& GetVisitedSet();
 
-	/** Set of primitives already visited in the current signal chain.
-	 *  Prevents the same actor from processing a signal more than once per chain. */
-	extern UEWORLDSCORE_API thread_local TSet<const AActor*> GVisitedSet;
+	/**
+	 * RAII guard that increments depth on construction and decrements on destruction.
+	 * Clears the visited set when the outermost frame unwinds (depth returns to 0).
+	 * Exception-safe: even if ReceiveSignal crashes, depth is always restored.
+	 */
+	struct FDepthGuard
+	{
+		bool bIsOutermost;
+
+		FDepthGuard()
+		{
+			bIsOutermost = (GetDepth() == 0);
+			GetDepth()++;
+		}
+
+		~FDepthGuard()
+		{
+			GetDepth()--;
+			if (bIsOutermost && GetDepth() == 0)
+			{
+				GetVisitedSet().Reset();
+			}
+		}
+
+		FDepthGuard(const FDepthGuard&) = delete;
+		FDepthGuard& operator=(const FDepthGuard&) = delete;
+	};
 }

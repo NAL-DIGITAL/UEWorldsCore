@@ -174,6 +174,12 @@ private:
 	/** Listeners queued for removal during broadcast */
 	TArray<int32> PendingRemovals;
 
+	/** Listeners queued for addition during broadcast */
+	TArray<FListenerEntry> PendingAdds;
+
 	/** Process deferred removals after broadcast completes */
 	void ProcessPendingRemovals();
+
+	/** Process deferred additions after broadcast completes */
+	void ProcessPendingAdds();
 };

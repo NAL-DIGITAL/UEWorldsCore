@@ -131,7 +131,7 @@ bool UUWStarterKitSubsystem::ApplyKit(UUWGenreStarterKit* Kit)
 	}
 
 	// --- Apply Subsystem Settings as CVars ---
-	for (const FUWStarterKitSubsystem& SubsystemConfig : Kit->RequiredSubsystems)
+	for (const FUWStarterKitSubsystemConfig& SubsystemConfig : Kit->RequiredSubsystems)
 	{
 		UE_LOG(LogUWStarterKit, Log, TEXT("  Subsystem required: %s - %s"),
 			*SubsystemConfig.SubsystemName.ToString(),

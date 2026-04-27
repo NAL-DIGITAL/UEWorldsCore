@@ -238,6 +238,40 @@ void AUWSpawner::StartNextWave()
 		*GetName(), CurrentWave, WaveSpawnCount);
 }
 
+void AUWSpawner::ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload)
+{
+	Super::ReceiveSignal(Sender, SignalName, Payload);
+
+	if (SignalName == FName(TEXT("SpawnOne")))
+	{
+		SpawnOne();
+	}
+	else if (SignalName == FName(TEXT("StartSpawning")) || SignalName == FName(TEXT("Start")))
+	{
+		StartSpawning();
+	}
+	else if (SignalName == FName(TEXT("StopSpawning")) || SignalName == FName(TEXT("Stop")))
+	{
+		StopSpawning();
+	}
+	else if (SignalName == FName(TEXT("DestroyAll")))
+	{
+		DestroyAllSpawned();
+	}
+	else if (SignalName == FName(TEXT("Reset")))
+	{
+		StopSpawning();
+		DestroyAllSpawned();
+		TotalSpawnCount = 0;
+		CurrentWave = 0;
+	}
+	else
+	{
+		// Default: any unrecognized signal triggers a single spawn (e.g. Timer → Spawner)
+		SpawnOne();
+	}
+}
+
 void AUWSpawner::Activate()
 {
 	Super::Activate();
@@ -356,7 +390,7 @@ void AUWSpawner::OnSpawnedActorDestroyed(AActor* DestroyedActor)
 		// Schedule respawn
 		FTimerHandle TimerHandle;
 		GetWorld()->GetTimerManager().SetTimer(TimerHandle,
-			[this]() { SpawnOne(); },
+			FTimerDelegate::CreateWeakLambda(this, [this]() { SpawnOne(); }),
 			RespawnDelay, false);
 	}
 }

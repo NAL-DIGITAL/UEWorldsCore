@@ -35,33 +35,21 @@ TArray<FUWBeatNote> UUWBeatMap::GetNotesInRange(float StartTime, float EndTime) 
 		return Result;
 	}
 
-	// Binary search for the first note with TimeStamp >= StartTime
-	int32 Low = 0;
-	int32 High = Notes.Num() - 1;
-	int32 FirstIndex = Notes.Num(); // Default: no match
-
-	while (Low <= High)
+	// Notes are sorted by TimeStamp, but Hold/Sustain notes have a Duration that
+	// extends past TimeStamp. A pure binary search on TimeStamp misses any hold
+	// note that started *before* StartTime but is still active. Walk the whole
+	// array (O(N)) to test the correct overlap predicate:
+	//
+	//   Note overlaps [StartTime, EndTime]  iff
+	//     Note.TimeStamp + Note.Duration >= StartTime
+	//     AND Note.TimeStamp <= EndTime
+	for (const FUWBeatNote& Note : Notes)
 	{
-		const int32 Mid = (Low + High) / 2;
-		if (Notes[Mid].TimeStamp >= StartTime)
+		const float NoteEnd = Note.TimeStamp + FMath::Max(0.f, Note.Duration);
+		if (NoteEnd >= StartTime && Note.TimeStamp <= EndTime)
 		{
-			FirstIndex = Mid;
-			High = Mid - 1;
+			Result.Add(Note);
 		}
-		else
-		{
-			Low = Mid + 1;
-		}
-	}
-
-	// Collect all notes from FirstIndex up to EndTime
-	for (int32 i = FirstIndex; i < Notes.Num(); ++i)
-	{
-		if (Notes[i].TimeStamp > EndTime)
-		{
-			break;
-		}
-		Result.Add(Notes[i]);
 	}
 
 	return Result;

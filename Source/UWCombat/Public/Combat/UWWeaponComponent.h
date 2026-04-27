@@ -136,7 +136,7 @@ protected:
 
 	// ========== Server RPCs ==========
 
-	UFUNCTION(Server, Reliable)
+	UFUNCTION(Server, Reliable, WithValidation)
 	void ServerStartFire();
 
 	UFUNCTION(Server, Reliable)
@@ -145,7 +145,7 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerReload();
 
-	UFUNCTION(Server, Reliable)
+	UFUNCTION(Server, Reliable, WithValidation)
 	void ServerSwitchWeapon(EUWWeaponSlot Slot);
 
 	// ========== Replication Callbacks ==========
@@ -188,6 +188,9 @@ protected:
 private:
 	/** True while the fire input is held down */
 	bool bWantsToFire = false;
+
+	/** Server-only: last time ServerStartFire was honored (for fire-rate cheat detection). */
+	float LastServerFireTime = -1000.0f;
 
 	/** Shots remaining in the current burst */
 	int32 BurstShotsRemaining = 0;

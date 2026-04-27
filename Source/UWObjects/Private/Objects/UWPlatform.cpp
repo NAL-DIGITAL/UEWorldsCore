@@ -20,16 +20,39 @@ AUWPlatform::AUWPlatform()
 	SplinePath->SetupAttachment(RootComponent);
 }
 
+void AUWPlatform::ReceiveSignal(AUWPrimitive* Source, FName SignalName, const FUWSignalPayload& Payload)
+{
+	Super::ReceiveSignal(Source, SignalName, Payload);
+
+	if (SignalName == FName("Stop") || SignalName == FName("Deactivated"))
+	{
+		StopMoving();
+	}
+	else if (SignalName == FName("Reverse"))
+	{
+		Reverse();
+	}
+	else
+	{
+		// Default: start/resume movement on any signal (Activated, Triggered, etc.)
+		if (PlatformState == EUWPlatformState::Idle || PlatformState == EUWPlatformState::Stopped)
+		{
+			StartMoving();
+		}
+	}
+}
+
 void AUWPlatform::BeginPlay()
 {
 	Super::BeginPlay();
 
+	InitialTransform = GetActorTransform();
 	PreviousLocation = GetActorLocation();
 
-	// Auto-start for Loop and Continuous modes
+	// Auto-start for Loop and PingPong modes
 	if (MovementMode == EUWPlatformMode::Loop || MovementMode == EUWPlatformMode::PingPong)
 	{
-		if (Waypoints.Num() > 1 || MovementMode == EUWPlatformMode::Spline)
+		if (Waypoints.Num() > 1)
 		{
 			StartMoving();
 		}
@@ -310,7 +333,9 @@ void AUWPlatform::UpdatePassengers(const FVector& DeltaMove)
 	{
 		if (AActor* Actor = Passenger.Get())
 		{
-			Actor->AddActorWorldOffset(DeltaMove, false, nullptr, ETeleportType::TeleportPhysics);
+			// Use sweep (bSweep=true) so passengers don't get pushed through walls
+			FHitResult SweepHit;
+			Actor->AddActorWorldOffset(DeltaMove, true, &SweepHit, ETeleportType::None);
 		}
 	}
 }
@@ -343,7 +368,7 @@ FVector AUWPlatform::GetWaypointWorldLocation(int32 Index) const
 {
 	if (Index >= 0 && Index < Waypoints.Num())
 	{
-		return GetActorTransform().TransformPosition(Waypoints[Index].Location);
+		return InitialTransform.TransformPosition(Waypoints[Index].Location);
 	}
 	return GetActorLocation();
 }

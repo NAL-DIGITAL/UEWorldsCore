@@ -127,6 +127,7 @@ void AUWFallingPlatform::TriggerFall()
 	SetPlatformState(EUWFallingPlatformState::Shaking);
 	StateTimer = 0.0f;
 	DistanceFallen = 0.0f;
+	bWaitingForReset = false;
 
 	OnPlatformTriggered.Broadcast(this);
 	K2_OnPlatformTriggered();
@@ -182,6 +183,12 @@ void AUWFallingPlatform::UpdateShaking(float DeltaTime)
 
 void AUWFallingPlatform::UpdateFalling(float DeltaTime)
 {
+	// Skip movement while waiting for the reset timer
+	if (bWaitingForReset)
+	{
+		return;
+	}
+
 	const float FallDistance = FallSpeed * DeltaTime;
 	DistanceFallen += FallDistance;
 
@@ -204,6 +211,9 @@ void AUWFallingPlatform::UpdateFalling(float DeltaTime)
 				TriggerVolume->SetGenerateOverlapEvents(false);
 			}
 
+			// Mark as waiting so UpdateFalling skips movement until reset
+			bWaitingForReset = true;
+
 			// Wait before resetting
 			if (GetWorld())
 			{
@@ -215,10 +225,6 @@ void AUWFallingPlatform::UpdateFalling(float DeltaTime)
 					false
 				);
 			}
-
-			// Use a "waiting" state — we keep Falling state but stop movement
-			// The timer will transition us to Resetting
-			SetPlatformState(EUWFallingPlatformState::Falling);
 		}
 		else
 		{
@@ -266,6 +272,7 @@ void AUWFallingPlatform::UpdateResetting(float DeltaTime)
 
 void AUWFallingPlatform::BeginReset()
 {
+	bWaitingForReset = false;
 	SetPlatformState(EUWFallingPlatformState::Resetting);
 }
 
@@ -305,6 +312,7 @@ void AUWFallingPlatform::Reset()
 	PlatformState = EUWFallingPlatformState::Stable;
 	StateTimer = 0.0f;
 	DistanceFallen = 0.0f;
+	bWaitingForReset = false;
 
 	SetActorLocation(OriginalLocation);
 

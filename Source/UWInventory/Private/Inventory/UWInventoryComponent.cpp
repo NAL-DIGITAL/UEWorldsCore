@@ -184,6 +184,55 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 
 	int32 RemainingCount = ItemStack.Count;
 
+	// --- Pre-check: calculate total available capacity BEFORE modifying any slots ---
+	// This makes the operation atomic: either all items fit, or nothing changes.
+	{
+		int32 AvailableCapacity = 0;
+
+		// Capacity from stacking into existing stacks
+		if (bAutoStack && ItemStack.Item->bStackable && ItemStack.Durability < 0.0f && ItemStack.CustomData.Num() == 0)
+		{
+			for (const FUWInventorySlot& Slot : Slots)
+			{
+				if (Slot.ItemStack.Item == ItemStack.Item &&
+					Slot.ItemStack.CanStackWith(ItemStack))
+				{
+					AvailableCapacity += ItemStack.Item->MaxStackSize - Slot.ItemStack.Count;
+				}
+			}
+		}
+
+		// Capacity from preferred slot
+		if (PreferredSlot >= 0 && Slots.IsValidIndex(PreferredSlot))
+		{
+			const FUWInventorySlot& Slot = Slots[PreferredSlot];
+			if (Slot.IsEmpty() && !Slot.bLocked && Slot.CanAcceptItem(ItemStack.Item))
+			{
+				AvailableCapacity += ItemStack.Item->MaxStackSize;
+			}
+		}
+
+		// Capacity from empty slots
+		for (int32 i = 0; i < Slots.Num(); i++)
+		{
+			if (i == PreferredSlot) continue; // Already counted above
+			const FUWInventorySlot& Slot = Slots[i];
+			if (Slot.IsEmpty() && !Slot.bLocked && Slot.CanAcceptItem(ItemStack.Item))
+			{
+				AvailableCapacity += ItemStack.Item->MaxStackSize;
+			}
+		}
+
+		if (AvailableCapacity < RemainingCount)
+		{
+			UE_LOG(LogUWInventory, Warning, TEXT("Inventory %s: No space for %d of %s (available: %d)"),
+				*GetOwner()->GetName(), RemainingCount, *ItemStack.Item->DisplayName.ToString(), AvailableCapacity);
+			return false;
+		}
+	}
+
+	// --- Apply: capacity is guaranteed, now modify slots ---
+
 	// Try stacking first if enabled and item is stackable
 	if (bAutoStack && ItemStack.Item->bStackable && ItemStack.Durability < 0.0f && ItemStack.CustomData.Num() == 0)
 	{
@@ -240,13 +289,6 @@ bool UUWInventoryComponent::AddItemStack(const FUWItemStack& ItemStack, int32 Pr
 		Slot.ItemStack.Count = FMath::Min(RemainingCount, ItemStack.Item->MaxStackSize);
 		RemainingCount -= Slot.ItemStack.Count;
 		NotifySlotChanged(i);
-	}
-
-	if (RemainingCount > 0)
-	{
-		UE_LOG(LogUWInventory, Warning, TEXT("Inventory %s: No space for %d remaining of %s"),
-			*GetOwner()->GetName(), RemainingCount, *ItemStack.Item->DisplayName.ToString());
-		return false;
 	}
 
 	K2_OnItemAdded(ItemStack.Item, ItemStack.Count, -1);

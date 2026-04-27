@@ -39,7 +39,7 @@ struct UWGAMEPLAY_API FUWStarterKitPrimitive
  * along with default CVar/setting overrides.
  */
 USTRUCT(BlueprintType)
-struct UWGAMEPLAY_API FUWStarterKitSubsystem
+struct UWGAMEPLAY_API FUWStarterKitSubsystemConfig
 {
 	GENERATED_BODY()
 
@@ -115,7 +115,7 @@ public:
 
 	/** Subsystems to activate along with their default configuration. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kit|Subsystems")
-	TArray<FUWStarterKitSubsystem> RequiredSubsystems;
+	TArray<FUWStarterKitSubsystemConfig> RequiredSubsystems;
 
 	// ========== Scripting ==========
 

@@ -8,12 +8,13 @@
 #include "InputActionValue.h"
 #include "Character/UWCharacterTypes.h"
 #include "Core/UWGameplayTags.h"
+#include "Core/UWScriptableTarget.h"
 #include "GAS/UWAbilitySystemComponent.h"
 #include "GAS/UWAttributeSet.h"
 #include "Network/UWNetworkOptimizationComponent.h"
-#include "Objects/UWWater.h"
 #include "UWCharacter.generated.h"
 
+class AUWWater;
 class AUWPrimitive;
 class AUWInteraction;
 class UUWSubsystem;
@@ -34,7 +35,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FUWActiveModifiersReplicatedDelegate);
  * Inherits 22 mesh slots, 807 animations, impact reactions, target lock, and camera effects.
  */
 UCLASS(Blueprintable)
-class UWCHARACTER_API AUWCharacter : public AAlsxtCharacterAdvanced, public IGameplayTagAssetInterface
+class UWCHARACTER_API AUWCharacter : public AAlsxtCharacterAdvanced, public IGameplayTagAssetInterface, public IUWScriptableTarget
 {
 	GENERATED_BODY()
 

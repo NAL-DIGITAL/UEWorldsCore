@@ -31,7 +31,7 @@ BEGIN_DEFINE_SPEC(FUWSignalSystemSpec, "UEWorlds.Core.Signal",
 	/** Connect two primitives */
 	void Connect(AUWPrimitive* Source, AUWPrimitive* Target)
 	{
-		Source->ConnectedPrimitives.Add(Target);
+		Source->AddConnection(Target);
 	}
 
 END_DEFINE_SPEC(FUWSignalSystemSpec)

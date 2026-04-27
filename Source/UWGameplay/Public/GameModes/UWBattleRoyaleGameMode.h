@@ -55,7 +55,7 @@ struct UWGAMEPLAY_API FUWBRLootSpawn
 // ========== Delegates ==========
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnPlayerDropped, APlayerController*, Player, FVector, DropLocation);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnPlayerEliminated, APlayerController*, Player, int32, Placement);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnBRPlayerEliminated, APlayerController*, Player, int32, Placement);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnBRVictory, APlayerController*, Winner);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnAliveCountChanged, int32, PlayersAlive);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnBRPhaseChanged, EUWBRPhase, NewPhase);
@@ -169,7 +169,7 @@ public:
 
 	/** Fired when a player is eliminated (with their placement) */
 	UPROPERTY(BlueprintAssignable, Category = "UW|BattleRoyale|Events")
-	FUWOnPlayerEliminated OnPlayerEliminated;
+	FUWOnBRPlayerEliminated OnPlayerEliminated;
 
 	/** Fired when a player wins */
 	UPROPERTY(BlueprintAssignable, Category = "UW|BattleRoyale|Events")

@@ -116,11 +116,11 @@ int32 UUWBrainSubsystem::CalculateTier(const FVector& NPCLocation) const
 		}
 	}
 
-	if (MinDist < 500.0f)   return 4; // Reflective
-	if (MinDist < 1000.0f)  return 3; // Strategic
-	if (MinDist < 3000.0f)  return 2; // Tactical
-	if (MinDist < 5000.0f)  return 1; // Emotional
-	return 0;                          // Reactive
+	if (MinDist < TierReflectiveDistance) return 4; // Reflective
+	if (MinDist < TierStrategicDistance)  return 3; // Strategic
+	if (MinDist < TierTacticalDistance)   return 2; // Tactical
+	if (MinDist < TierEmotionalDistance)  return 1; // Emotional
+	return 0;                                       // Reactive
 }
 
 void UUWBrainSubsystem::UpdateTierAssignments()

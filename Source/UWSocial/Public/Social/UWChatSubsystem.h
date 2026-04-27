@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Core/UWGameplayMessageSubsystem.h"
 #include "Social/UWChatTypes.h"
 #include "UWChatSubsystem.generated.h"
 
@@ -107,6 +108,9 @@ protected:
 
 	/** Maximum stored messages per channel */
 	int32 MaxHistoryPerChannel = 200;
+
+	/** Listener handle for cross-client chat messages */
+	FUWMessageListenerHandle ChatMessageHandle;
 
 	/** Check rate limit for a channel */
 	bool IsRateLimited(EUWChatChannel Channel) const;

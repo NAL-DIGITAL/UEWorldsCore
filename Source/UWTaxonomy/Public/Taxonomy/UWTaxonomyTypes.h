@@ -78,6 +78,33 @@ struct UWTAXONOMY_API FUWClassificationResult
 	FGameplayTag SizeTag;
 };
 
+/**
+ * Maps a vision-model label (e.g., "wooden chair") to taxonomy tags.
+ * Used by ClassifyFromLabel() to bridge CLIP/Florence output to the
+ * UW.Taxonomy tag hierarchy. Loaded from a DataTable.
+ */
+USTRUCT(BlueprintType)
+struct UWTAXONOMY_API FUWLabelTaxonomyMapping : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	/** The vision-model label to match (case-insensitive substring match) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Taxonomy")
+	FString Label;
+
+	/** Tags to assign when this label matches */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Taxonomy")
+	FGameplayTagContainer AssignedTags;
+
+	/** Primary category tag for this label */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Taxonomy")
+	FGameplayTag PrimaryCategory;
+
+	/** Priority — higher priority mappings win on conflict */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Taxonomy")
+	int32 Priority = 0;
+};
+
 /** Tag-to-property mapping: when a tag is present, apply these property defaults */
 USTRUCT(BlueprintType)
 struct UWTAXONOMY_API FUWTagPropertyMapping

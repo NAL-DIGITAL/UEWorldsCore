@@ -110,6 +110,13 @@ void UUWPhotoModeComponent::ExitPhotoMode()
 		}
 	}
 
+	// Restore player visibility in case selfie mode had toggled it
+	if (AActor* Owner = GetOwner())
+	{
+		Owner->SetActorHiddenInGame(false);
+	}
+	PhotoSettings.bSelfieMode = false;
+
 	ResetPhotoSettings();
 	OnPhotoModeExited.Broadcast();
 }
@@ -237,7 +244,7 @@ void UUWPhotoModeComponent::SetSelfieMode(bool bEnabled)
 {
 	PhotoSettings.bSelfieMode = bEnabled;
 
-	// Toggle local player visibility
+	// In selfie mode, show the player (hidden=false); otherwise hide them (hidden=true)
 	if (AActor* Owner = GetOwner())
 	{
 		Owner->SetActorHiddenInGame(!bEnabled);
@@ -261,11 +268,15 @@ FUWPhotoData UUWPhotoModeComponent::TakePhoto()
 		PhotoData.WorldID = PhotoData.WorldName;
 	}
 
-	// Capture screen
+	// Capture screen — may fail if viewport is not ready or ReadPixels fails
 	UTexture2D* CapturedTexture = CaptureScreen();
 	if (CapturedTexture)
 	{
 		PhotoData.FullResolutionPath = SavePhotoToDisk(CapturedTexture, PhotoData.PhotoID);
+	}
+	else
+	{
+		UE_LOG(LogUWPhotoMode, Warning, TEXT("TakePhoto: Screen capture failed — photo saved without image"));
 	}
 
 	// Add to saved photos and persist metadata

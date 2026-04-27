@@ -53,8 +53,8 @@ protected:
 
 private:
 	/** Maps source actors to their accumulated threat values.
-	 *  Not exposed as UPROPERTY because TMap<AActor*, float> with raw pointers
-	 *  still requires manual validity checks. */
+	 *  Uses TWeakObjectPtr so entries become invalid when actors are destroyed.
+	 *  Stale entries are cleaned up during TickComponent. */
 	TMap<TWeakObjectPtr<AActor>, float> ThreatTable;
 
 	/** Actor that forced aggro via taunt (set externally or through gameplay ability) */

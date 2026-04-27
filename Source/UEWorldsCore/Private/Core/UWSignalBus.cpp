@@ -26,6 +26,13 @@ void UUWSignalBus::Unsubscribe(AUWPrimitive* Listener, FGameplayTag ChannelTag)
 	if (TArray<TWeakObjectPtr<AUWPrimitive>>* Listeners = Subscriptions.Find(ChannelTag))
 	{
 		Listeners->Remove(Listener);
+
+		// Purge any stale weak pointers on this channel while we're here
+		Listeners->RemoveAll([](const TWeakObjectPtr<AUWPrimitive>& Weak)
+		{
+			return !Weak.IsValid();
+		});
+
 		if (Listeners->IsEmpty())
 		{
 			Subscriptions.Remove(ChannelTag);
@@ -51,6 +58,36 @@ void UUWSignalBus::UnsubscribeAll(AUWPrimitive* Listener)
 	}
 }
 
+void UUWSignalBus::CollectMatchingSubscribers(FGameplayTag BroadcastTag, TArray<TWeakObjectPtr<AUWPrimitive>>& OutTargets) const
+{
+	// Walk UP the broadcast tag's parent hierarchy, doing O(1) TMap lookups at each level.
+	// For tag "UW.Signal.Zone.RoomA" this checks:
+	//   1. UW.Signal.Zone.RoomA  (exact match)
+	//   2. UW.Signal.Zone        (parent — subscribers here receive child broadcasts)
+	//   3. UW.Signal              (grandparent)
+	//   4. UW                     (root)
+	// This is O(depth) lookups instead of O(K) MatchesTag() calls over all subscription keys.
+	// Typical depth is 3-4 levels for UW.* tags.
+
+	FGameplayTag CurrentTag = BroadcastTag;
+	while (CurrentTag.IsValid())
+	{
+		if (const TArray<TWeakObjectPtr<AUWPrimitive>>* Listeners = Subscriptions.Find(CurrentTag))
+		{
+			for (const TWeakObjectPtr<AUWPrimitive>& Weak : *Listeners)
+			{
+				if (Weak.IsValid())
+				{
+					OutTargets.AddUnique(Weak);
+				}
+			}
+		}
+
+		// Walk up to parent tag. RequestDirectParent returns an invalid tag at the root.
+		CurrentTag = CurrentTag.RequestDirectParent();
+	}
+}
+
 void UUWSignalBus::Broadcast(FGameplayTag ChannelTag, const FUWSignalPayload& Payload)
 {
 	if (!ChannelTag.IsValid())
@@ -59,42 +96,23 @@ void UUWSignalBus::Broadcast(FGameplayTag ChannelTag, const FUWSignalPayload& Pa
 	}
 
 	// --- Cycle detection (shared with UWPrimitive::SendSignal) ---
-	if (UWSignal::GDepth >= UWSignal::MaxDepth)
+	if (UWSignal::GetDepth() >= UWSignal::MaxDepth)
 	{
 		UE_LOG(LogUEWorldsCore, Warning,
 			TEXT("SignalBus::Broadcast depth limit reached (%d) on channel [%s]. Breaking loop."),
-			UWSignal::GDepth, *ChannelTag.ToString());
+			UWSignal::GetDepth(), *ChannelTag.ToString());
 		return;
 	}
 
-	// Track whether we're the outermost frame so we can clean up GVisitedSet
-	const bool bIsOutermostFrame = (UWSignal::GDepth == 0);
-	UWSignal::GDepth++;
+	// RAII guard: increments depth, decrements + clears visited set on destruction.
+	// Exception-safe — if any ReceiveSignal handler crashes, depth is always restored.
+	const bool bIsOutermostFrame = (UWSignal::GetDepth() == 0);
+	UWSignal::FDepthGuard DepthGuard;
 
-	// --- Collect matching subscribers via hierarchical tag walk ---
-	// Strategy: iterate only subscription keys, check if the broadcast channel
-	// matches each key (ChannelTag.MatchesTag(SubscriptionKey) means ChannelTag
-	// equals or is a child of SubscriptionKey).  Because we now store
-	// TMap<Tag, Array>, the inner loop per channel is O(1) lookup + array scan.
-	// The outer loop is over unique subscription tags, not individual subscribers.
+	// --- Collect matching subscribers via parent-tag hierarchy walk ---
+	// O(depth) TMap lookups instead of O(K) MatchesTag() calls over all subscription keys.
 	TArray<TWeakObjectPtr<AUWPrimitive>> Targets;
-
-	for (auto& Pair : Subscriptions)
-	{
-		// ChannelTag.MatchesTag(Pair.Key) is true when Pair.Key is an ancestor
-		// or exact match of ChannelTag.
-		// Example: broadcast "UW.Signal.Zone.RoomA", subscriber on "UW.Signal.Zone" matches.
-		if (ChannelTag.MatchesTag(Pair.Key))
-		{
-			for (const TWeakObjectPtr<AUWPrimitive>& Weak : Pair.Value)
-			{
-				if (Weak.IsValid())
-				{
-					Targets.AddUnique(Weak);
-				}
-			}
-		}
-	}
+	CollectMatchingSubscribers(ChannelTag, Targets);
 
 	// --- Deliver signal to matched listeners ---
 	for (const TWeakObjectPtr<AUWPrimitive>& WeakTarget : Targets)
@@ -107,28 +125,38 @@ void UUWSignalBus::Broadcast(FGameplayTag ChannelTag, const FUWSignalPayload& Pa
 
 		// Per-actor visited check: prevent the same actor from receiving the
 		// same signal chain more than once (mirrors UWPrimitive::SendSignal logic)
-		if (UWSignal::GVisitedSet.Contains(Target))
+		if (UWSignal::GetVisitedSet().Contains(Target))
 		{
 			continue;
 		}
 
 		// Re-check depth in case a ReceiveSignal cascaded and consumed budget
-		if (UWSignal::GDepth >= UWSignal::MaxDepth)
+		if (UWSignal::GetDepth() >= UWSignal::MaxDepth)
 		{
 			UE_LOG(LogUEWorldsCore, Warning,
 				TEXT("SignalBus::Broadcast depth limit reached mid-delivery (%d) on channel [%s]. Stopping."),
-				UWSignal::GDepth, *ChannelTag.ToString());
+				UWSignal::GetDepth(), *ChannelTag.ToString());
 			break;
 		}
 
+		UWSignal::GetVisitedSet().Add(Target);
 		Target->ReceiveSignal(nullptr, Payload.SignalName, Payload);
 	}
 
-	// --- Unwind ---
-	UWSignal::GDepth--;
-	if (bIsOutermostFrame && UWSignal::GDepth == 0)
+	// --- Purge stale weak pointers on outermost frame ---
+	if (bIsOutermostFrame)
 	{
-		UWSignal::GVisitedSet.Reset();
+		for (auto It = Subscriptions.CreateIterator(); It; ++It)
+		{
+			It->Value.RemoveAll([](const TWeakObjectPtr<AUWPrimitive>& Weak)
+			{
+				return !Weak.IsValid();
+			});
+			if (It->Value.IsEmpty())
+			{
+				It.RemoveCurrent();
+			}
+		}
 	}
 }
 

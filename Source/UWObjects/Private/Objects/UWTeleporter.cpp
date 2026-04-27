@@ -96,6 +96,22 @@ bool AUWTeleporter::IsOnCooldown(AActor* Actor) const
 
 bool AUWTeleporter::TeleportActor(AActor* Actor)
 {
+	// Purge stale entries from destroyed actors
+	for (auto It = CooldownMap.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+	for (auto It = TeleportingActors.CreateIterator(); It; ++It)
+	{
+		if (!It->IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+
 	if (!CanTeleport(Actor))
 	{
 		return false;
@@ -200,18 +216,27 @@ void AUWTeleporter::ExecuteFadeTeleport(AActor* Actor, const FTransform& Destina
 		// Fade out
 		PC->PlayerCameraManager->StartCameraFade(0.0f, 1.0f, FadeDuration, FadeColor, false, true);
 
-		// Schedule teleport and fade in
+		// Schedule teleport and fade in — capture as weak pointers to avoid use-after-free
 		FTimerHandle TimerHandle;
+		TWeakObjectPtr<AActor> WeakActor = Actor;
+		TWeakObjectPtr<APlayerController> WeakPC = PC;
 		GetWorld()->GetTimerManager().SetTimer(TimerHandle,
-			[this, Actor, Destination, PC]()
+			FTimerDelegate::CreateWeakLambda(this, [this, WeakActor, Destination, WeakPC]()
 			{
-				ExecuteTeleport(Actor, Destination);
-
-				if (PC && PC->PlayerCameraManager)
+				AActor* TeleportActor = WeakActor.Get();
+				if (!TeleportActor)
 				{
-					PC->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, FadeDuration, FadeColor, false, false);
+					return;
 				}
-			},
+
+				ExecuteTeleport(TeleportActor, Destination);
+
+				APlayerController* TeleportPC = WeakPC.Get();
+				if (TeleportPC && TeleportPC->PlayerCameraManager)
+				{
+					TeleportPC->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, FadeDuration, FadeColor, false, false);
+				}
+			}),
 			FadeDuration, false);
 	}
 	else

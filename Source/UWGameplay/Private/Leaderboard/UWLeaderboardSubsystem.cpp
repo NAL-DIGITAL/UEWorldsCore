@@ -102,6 +102,32 @@ int32 UUWLeaderboardSubsystem::SubmitEntry(FGameplayTag CategoryTag, const FUWLe
 	const FString BoardKey = MakeBoardKey(CategoryTag, WorldId);
 	FLeaderboardData& Board = GetOrCreateBoard(BoardKey);
 
+	// Remove any existing entry for this player to prevent duplicates.
+	// Only keep the better score (or always update if the new score is better).
+	for (int32 i = Board.Entries.Num() - 1; i >= 0; --i)
+	{
+		if (Board.Entries[i].PlayerId == Entry.PlayerId)
+		{
+			// If existing score is already better, skip this submission.
+			// Even on a no-op we still broadcast so subscribers can show "no
+			// improvement" feedback and rely on a consistent rank value.
+			const bool bExistingIsBetter = Category->bHigherIsBetter
+				? (Board.Entries[i].Score >= Entry.Score)
+				: (Board.Entries[i].Score <= Entry.Score);
+
+			if (bExistingIsBetter)
+			{
+				const int32 ExistingRank = ComputeRank(Board.Entries, i);
+				OnEntrySubmitted.Broadcast(CategoryTag, Board.Entries[i], ExistingRank);
+				return ExistingRank;
+			}
+
+			// New score is better — remove old entry so we can insert the new one
+			Board.Entries.RemoveAt(i);
+			break;
+		}
+	}
+
 	// Find insertion index using binary search
 	const int32 InsertIdx = FindInsertionIndex(Board.Entries, Entry.Score, Category->bHigherIsBetter);
 

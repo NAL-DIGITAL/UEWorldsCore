@@ -73,10 +73,11 @@ void UUWDeferredTaskSubsystem::Tick(float DeltaTime)
 	const double StartTime = FPlatformTime::Seconds();
 	const double BudgetSeconds = FrameBudgetMs / 1000.0;
 
-	while (PendingTasks.Num() > 0)
+	int32 ProcessedCount = 0;
+	while (ProcessedCount < PendingTasks.Num())
 	{
-		FDeferredTask Task = MoveTemp(PendingTasks[0]);
-		PendingTasks.RemoveAt(0, EAllowShrinking::No);
+		FDeferredTask& Task = PendingTasks[ProcessedCount];
+		ProcessedCount++;
 
 		if (Task.bCancelled)
 		{
@@ -99,6 +100,12 @@ void UUWDeferredTaskSubsystem::Tick(float DeltaTime)
 		{
 			break;
 		}
+	}
+
+	// Remove all processed tasks in one O(N) batch instead of N × O(N) individual removes
+	if (ProcessedCount > 0)
+	{
+		PendingTasks.RemoveAt(0, ProcessedCount, EAllowShrinking::No);
 	}
 
 	// Clean up empty array

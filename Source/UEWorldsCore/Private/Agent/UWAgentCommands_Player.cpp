@@ -10,8 +10,21 @@
 #include "GameplayTagContainer.h"
 #include "EngineUtils.h"
 #include "Components/ActorComponent.h"
+#include "UObject/UnrealType.h"
 // NOTE: NavigationSystem and AIModule headers are NOT available in UEWorldsCore module.
 // Movement uses teleportation. For NavMesh pathfinding, use the HTTP API or AI Editor.
+
+// ============================================================================
+// Sprint base-speed cache. Indexed by weak pointer to CMC, holds the original
+// MaxWalkSpeed from before sprint multiplied it. Avoids cumulative scaling /
+// drift each time player.sprint is toggled.
+// ============================================================================
+
+static TMap<TWeakObjectPtr<UCharacterMovementComponent>, float>& GetSprintBaseSpeedMap()
+{
+	static TMap<TWeakObjectPtr<UCharacterMovementComponent>, float> Map;
+	return Map;
+}
 
 // ============================================================================
 // Helper: build an FUWAgentParamSchema
@@ -128,6 +141,89 @@ static UActorComponent* FindInventoryComponent(AActor* Actor)
 		}
 	}
 	return nullptr;
+}
+
+/**
+ * Walk an inventory component's Slots array via reflection and return the index of
+ * the slot whose UUWItem::ItemID matches `ItemId` (case-sensitive FName equality).
+ * Returns -1 when the inventory layout is missing or the item is absent.
+ */
+static int32 FindSlotIndexByItemId(UActorComponent* InvComp, const FString& ItemId)
+{
+	if (!InvComp || ItemId.IsEmpty())
+	{
+		return -1;
+	}
+
+	const FName ItemIdName(*ItemId);
+
+	FArrayProperty* SlotsProp = CastField<FArrayProperty>(
+		InvComp->GetClass()->FindPropertyByName(TEXT("Slots")));
+	if (!SlotsProp)
+	{
+		return -1;
+	}
+
+	FStructProperty* SlotInnerProp = CastField<FStructProperty>(SlotsProp->Inner);
+	if (!SlotInnerProp || !SlotInnerProp->Struct)
+	{
+		return -1;
+	}
+
+	UScriptStruct* SlotStruct = SlotInnerProp->Struct;
+	FStructProperty* ItemStackProp = CastField<FStructProperty>(
+		SlotStruct->FindPropertyByName(TEXT("ItemStack")));
+	if (!ItemStackProp || !ItemStackProp->Struct)
+	{
+		return -1;
+	}
+	UScriptStruct* StackStruct = ItemStackProp->Struct;
+
+	FObjectProperty* ItemProp = CastField<FObjectProperty>(
+		StackStruct->FindPropertyByName(TEXT("Item")));
+	FIntProperty* CountProp = CastField<FIntProperty>(
+		StackStruct->FindPropertyByName(TEXT("Count")));
+	if (!ItemProp || !CountProp)
+	{
+		return -1;
+	}
+
+	FScriptArrayHelper ArrayHelper(SlotsProp, SlotsProp->ContainerPtrToValuePtr<void>(InvComp));
+	for (int32 i = 0; i < ArrayHelper.Num(); ++i)
+	{
+		const uint8* SlotData = ArrayHelper.GetRawPtr(i);
+		const uint8* StackData = ItemStackProp->ContainerPtrToValuePtr<uint8>(SlotData);
+
+		const int32 Count = CountProp->GetPropertyValue(CountProp->ContainerPtrToValuePtr<void>(StackData));
+		if (Count <= 0)
+		{
+			continue;
+		}
+
+		UObject* ItemObj = ItemProp->GetObjectPropertyValue(ItemProp->ContainerPtrToValuePtr<void>(StackData));
+		if (!ItemObj)
+		{
+			continue;
+		}
+
+		if (FProperty* IDProp = ItemObj->GetClass()->FindPropertyByName(TEXT("ItemID")))
+		{
+			FName SlotItemID;
+			IDProp->GetValue_InContainer(ItemObj, &SlotItemID);
+			if (SlotItemID == ItemIdName)
+			{
+				return i;
+			}
+		}
+
+		// Fallback: name match against the asset object name.
+		if (ItemObj->GetFName() == ItemIdName)
+		{
+			return i;
+		}
+	}
+
+	return -1;
 }
 
 static UActorComponent* FindWeaponComponent(AActor* Actor)
@@ -356,7 +452,27 @@ void UUWAgentControlSubsystem::RegisterPlayerCommands()
 			}
 
 			bool bEnable = Params.GetBool(TEXT("enable"), true);
-			CMC->MaxWalkSpeed = bEnable ? CMC->MaxWalkSpeed * 1.5f : CMC->MaxWalkSpeed / 1.5f;
+
+			// Cache the base speed on first contact for this CMC, then always scale
+			// from that baseline. Toggling sprint should be idempotent and reversible.
+			TMap<TWeakObjectPtr<UCharacterMovementComponent>, float>& BaseMap = GetSprintBaseSpeedMap();
+			// Drop stale entries while we're here.
+			for (auto It = BaseMap.CreateIterator(); It; ++It)
+			{
+				if (!It->Key.IsValid())
+				{
+					It.RemoveCurrent();
+				}
+			}
+
+			TWeakObjectPtr<UCharacterMovementComponent> WeakCMC(CMC);
+			if (!BaseMap.Contains(WeakCMC))
+			{
+				BaseMap.Add(WeakCMC, CMC->MaxWalkSpeed);
+			}
+			const float BaseSpeed = BaseMap[WeakCMC];
+
+			CMC->MaxWalkSpeed = bEnable ? BaseSpeed * 1.5f : BaseSpeed;
 
 			// Also try calling the ALS-style SetDesiredGait via UFunction for ALSXT characters
 			UFunction* GaitFunc = Character->FindFunction(FName("SetDesiredGait"));
@@ -558,32 +674,15 @@ void UUWAgentControlSubsystem::RegisterPlayerCommands()
 			}
 			else if (Params.Has(TEXT("item_id")))
 			{
-				// Find slot by item name — use GetSlots() via UFunction
-				UFunction* GetSlotsFunc = InvComp->FindFunction(FName("GetSlots"));
-				// Fallback: try RemoveItem by name via RemoveItemFromSlot at slot 0
-				// Without direct header access, we iterate via reflection
-				// Use FindItemSlot approach
-				FString ItemId = Params.Get(TEXT("item_id"));
-				// We'll attempt RemoveItemFromSlot on each slot until success
-				UFunction* RemoveFunc = InvComp->FindFunction(FName("RemoveItemFromSlot"));
-				if (RemoveFunc)
+				// Look up the slot containing the named item via reflection on
+				// the Slots array. Avoids brute-forcing every slot which would
+				// otherwise drop the wrong item if the requested one isn't there.
+				const FString ItemId = Params.Get(TEXT("item_id"));
+				SlotIdx = FindSlotIndexByItemId(InvComp, ItemId);
+				if (SlotIdx < 0)
 				{
-					// Try each slot 0..19
-					for (int32 i = 0; i < 20; ++i)
-					{
-						struct { int32 SlotIndex; int32 Count; bool ReturnValue; } RemParms;
-						RemParms.SlotIndex = i;
-						RemParms.Count = 1;
-						RemParms.ReturnValue = false;
-						InvComp->ProcessEvent(RemoveFunc, &RemParms);
-						if (RemParms.ReturnValue)
-						{
-							return FUWAgentResult::Ok(FString::Printf(TEXT("Dropped item from slot %d"), i));
-						}
-					}
-					return FUWAgentResult::Fail(TEXT("Item not found in inventory"));
+					return FUWAgentResult::Fail(FString::Printf(TEXT("Item '%s' not found in inventory"), *ItemId));
 				}
-				return FUWAgentResult::Fail(TEXT("RemoveItemFromSlot function not available"));
 			}
 			else
 			{
@@ -740,35 +839,35 @@ void UUWAgentControlSubsystem::RegisterPlayerCommands()
 			}
 
 			FString ItemId = Params.Get(TEXT("item_id"));
+			if (ItemId.IsEmpty())
+			{
+				return FUWAgentResult::Fail(TEXT("item_id is required"));
+			}
 
-			// UseItem(int32 SlotIndex) -> bool — we need to find the slot first
-			// Iterate slots to find matching item name
 			UFunction* UseFunc = InvComp->FindFunction(FName("UseItem"));
 			if (!UseFunc)
 			{
 				return FUWAgentResult::Fail(TEXT("UseItem function not available"));
 			}
 
-			// Try each slot — items are identified by name match on the UUWItem* in the slot
-			// This mirrors the pattern from UWGameStateRouteProvider::HandlePostPlayerUseItem
-			for (int32 i = 0; i < 30; ++i) // Support up to 30 slots
+			// Locate the matching slot via reflection. Brute-forcing UseItem on every
+			// slot would consume the wrong item (e.g. eat a healing potion when the
+			// agent asked for a key).
+			const int32 SlotIdx = FindSlotIndexByItemId(InvComp, ItemId);
+			if (SlotIdx < 0)
 			{
-				// GetSlot(int32) -> FUWInventorySlot (struct with ItemStack.Item)
-				// Instead of deserializing the struct, we try UseItem on each slot and
-				// check if it succeeds. This is a brute-force fallback when we lack direct
-				// type access, but we can do better using GetSlot reflection.
-				// For now, just try each slot:
-				struct { int32 SlotIndex; bool ReturnValue; } UseParms;
-				UseParms.SlotIndex = i;
-				UseParms.ReturnValue = false;
-				InvComp->ProcessEvent(UseFunc, &UseParms);
-				if (UseParms.ReturnValue)
-				{
-					return FUWAgentResult::Ok(FString::Printf(TEXT("Used item '%s' from slot %d"), *ItemId, i));
-				}
+				return FUWAgentResult::Fail(FString::Printf(TEXT("Item '%s' not found in inventory"), *ItemId));
 			}
 
-			return FUWAgentResult::Fail(FString::Printf(TEXT("Item '%s' not found in inventory or not usable"), *ItemId));
+			struct { int32 SlotIndex; bool ReturnValue; } UseParms;
+			UseParms.SlotIndex = SlotIdx;
+			UseParms.ReturnValue = false;
+			InvComp->ProcessEvent(UseFunc, &UseParms);
+			if (UseParms.ReturnValue)
+			{
+				return FUWAgentResult::Ok(FString::Printf(TEXT("Used item '%s' from slot %d"), *ItemId, SlotIdx));
+			}
+			return FUWAgentResult::Fail(FString::Printf(TEXT("Item '%s' (slot %d) is not usable right now"), *ItemId, SlotIdx));
 		});
 	}
 
@@ -838,7 +937,12 @@ void UUWAgentControlSubsystem::RegisterPlayerCommands()
 				TagContainer.AddTag(AbilityTag);
 				struct { FGameplayTagContainer GameplayTagContainer; bool bAllowRemoteActivation; bool ReturnValue; } TagParms;
 				TagParms.GameplayTagContainer = TagContainer;
-				TagParms.bAllowRemoteActivation = true;
+				// SECURITY: never allow agents to remote-activate abilities by default —
+				// that would let any AI Editor tool fire server-side abilities that bypass
+				// normal client input checks. Only locally-predicted activations are safe.
+				// TODO: set true only when the agent has admin role; should resolve via
+				// FUWCoreDelegates::HasAdminRole(PlayerId) once that delegate exists.
+				TagParms.bAllowRemoteActivation = false;
 				TagParms.ReturnValue = false;
 				ASC->ProcessEvent(ActivateByTagsFunc, &TagParms);
 

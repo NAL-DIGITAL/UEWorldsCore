@@ -283,7 +283,7 @@ bool UUWHousingSubsystem::LoadHouse(const UObject* WorldContextObject, const FSt
 		AUWPrimitive* TargetPrim = Cast<AUWPrimitive>(*TargetPtr);
 		if (SourcePrim && TargetPrim)
 		{
-			SourcePrim->ConnectedPrimitives.AddUnique(TargetPrim);
+			SourcePrim->AddConnection(TargetPrim);
 		}
 	}
 

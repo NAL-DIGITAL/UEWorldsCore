@@ -253,7 +253,7 @@ void UUWProgressiveLoader::FinalizeConnections()
 		AUWPrimitive* TargetPrim = Cast<AUWPrimitive>(*TargetPtr);
 		if (SourcePrim && TargetPrim)
 		{
-			SourcePrim->ConnectedPrimitives.AddUnique(TargetPrim);
+			SourcePrim->AddConnection(TargetPrim);
 		}
 	}
 }

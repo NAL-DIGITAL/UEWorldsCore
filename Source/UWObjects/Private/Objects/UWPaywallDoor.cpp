@@ -4,6 +4,7 @@
 #include "Economy/UWPaymentClient.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 
 AUWPaywallDoor::AUWPaywallDoor()
 {
@@ -47,7 +48,7 @@ void AUWPaywallDoor::HandlePlayerApproach(AActor* Player)
 	const APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
 	if (!PC) return;
 
-	const FUniqueNetIdRepl& PlayerId = PC->GetUniqueID();
+	const FUniqueNetIdRepl& PlayerId = PC->PlayerState ? PC->PlayerState->GetUniqueId() : FUniqueNetIdRepl();
 
 	if (HasPlayerPaid(PlayerId))
 	{
@@ -77,7 +78,7 @@ void AUWPaywallDoor::ServerRequestPayment_Implementation(APlayerController* Payi
 {
 	if (!PayingPlayer) return;
 
-	const FUniqueNetIdRepl& PlayerId = PayingPlayer->GetUniqueID();
+	const FUniqueNetIdRepl& PlayerId = PayingPlayer->PlayerState ? PayingPlayer->PlayerState->GetUniqueId() : FUniqueNetIdRepl();
 
 	if (HasPlayerPaid(PlayerId))
 	{

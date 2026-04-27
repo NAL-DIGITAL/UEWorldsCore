@@ -43,6 +43,18 @@ void AUWNoteSpawner::BeginPlay()
 	}
 }
 
+void AUWNoteSpawner::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// Unbind the dynamic delegate to avoid a dangling callback if the AudioComponent
+	// outlives this actor (or vice-versa during seamless travel / world tear-down).
+	if (AudioComponent)
+	{
+		AudioComponent->OnAudioFinished.RemoveDynamic(this, &AUWNoteSpawner::OnMusicFinished);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
 void AUWNoteSpawner::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);

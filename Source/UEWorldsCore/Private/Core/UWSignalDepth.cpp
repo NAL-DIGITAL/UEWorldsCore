@@ -4,6 +4,9 @@
 
 namespace UWSignal
 {
-	thread_local int32 GDepth = 0;
-	thread_local TSet<const AActor*> GVisitedSet;
+	static thread_local int32 GDepthStorage = 0;
+	static thread_local TSet<const AActor*> GVisitedSetStorage;
+
+	int32& GetDepth() { return GDepthStorage; }
+	TSet<const AActor*>& GetVisitedSet() { return GVisitedSetStorage; }
 }

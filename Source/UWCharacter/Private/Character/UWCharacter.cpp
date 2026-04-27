@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Character/UWCharacter.h"
+#include "Engine/DamageEvents.h"
 #include "Objects/UWWater.h"
 #include "Core/UWReplicationMacros.h"
 #include "Core/UWSubsystem.h"

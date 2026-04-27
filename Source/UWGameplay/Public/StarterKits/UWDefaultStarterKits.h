@@ -55,7 +55,7 @@ class AUWHorrorGameMode;
  *
  * Usage:
  *   TArray<FUWStarterKitPrimitive> Prims;
- *   TArray<FUWStarterKitSubsystem> Subs;
+ *   TArray<FUWStarterKitSubsystemConfig> Subs;
  *   UWDefaultStarterKits::BuildTycoonKit(Prims, Subs, ...);
  */
 class UWGAMEPLAY_API UWDefaultStarterKits
@@ -119,7 +119,7 @@ private:
 		const FText& Description,
 		FName Category);
 
-	static FUWStarterKitSubsystem MakeSubsystem(
+	static FUWStarterKitSubsystemConfig MakeSubsystem(
 		FName SubsystemName,
 		const FText& Description,
 		TMap<FName, FString> DefaultSettings = {});

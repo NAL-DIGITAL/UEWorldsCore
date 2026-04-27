@@ -402,7 +402,7 @@ bool UUWCreatorSubsystem::LoadWorldFromJson(const FString& JsonString)
 
 		if (SourcePrim && TargetPrim)
 		{
-			SourcePrim->ConnectedPrimitives.AddUnique(TargetPrim);
+			SourcePrim->AddConnection(TargetPrim);
 		}
 	}
 

@@ -33,6 +33,9 @@ void AUWDoor::BeginPlay()
 	{
 		InitialDoorTransform = DoorMesh->GetRelativeTransform();
 	}
+
+	// Start with tick disabled — enabled when Open/Close is called
+	SetActorTickEnabled(false);
 }
 
 void AUWDoor::Tick(float DeltaTime)
@@ -55,11 +58,18 @@ void AUWDoor::Tick(float DeltaTime)
 				SetDoorState(EUWDoorState::Open);
 				OpenedTime = GetWorld()->GetTimeSeconds();
 				K2_OnDoorOpened();
+
+				// If no auto-close, stop ticking
+				if (!bAutoClose)
+				{
+					SetActorTickEnabled(false);
+				}
 			}
 			else if (CurrentOpenPercent <= 0.0f)
 			{
 				SetDoorState(EUWDoorState::Closed);
 				K2_OnDoorClosed();
+				SetActorTickEnabled(false);
 			}
 		}
 	}
@@ -93,10 +103,37 @@ void AUWDoor::OnRep_DoorState()
 		break;
 	case EUWDoorState::Opening:
 		TargetOpenPercent = 1.0f;
+		SetActorTickEnabled(true);
 		break;
 	case EUWDoorState::Closing:
 		TargetOpenPercent = 0.0f;
+		SetActorTickEnabled(true);
 		break;
+	}
+}
+
+void AUWDoor::ReceiveSignal(AUWPrimitive* Source, FName SignalName, const FUWSignalPayload& Payload)
+{
+	Super::ReceiveSignal(Source, SignalName, Payload);
+
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// Use bBoolValue for explicit open/close, or toggle by default
+	if (SignalName == FName("Open") || (Payload.bBoolValue && SignalName != FName("Close")))
+	{
+		Open(Payload.RelatedActor);
+	}
+	else if (SignalName == FName("Close") || (!Payload.bBoolValue && SignalName == FName("Deactivated")))
+	{
+		Close();
+	}
+	else
+	{
+		// Default: toggle on any other signal
+		Toggle(Payload.RelatedActor);
 	}
 }
 
@@ -128,6 +165,7 @@ bool AUWDoor::Open(AActor* Opener)
 
 	TargetOpenPercent = 1.0f;
 	SetDoorState(EUWDoorState::Opening);
+	SetActorTickEnabled(true);
 
 	UE_LOG(LogUWObjects, Verbose, TEXT("Door %s: Opening"), *GetName());
 	return true;
@@ -142,6 +180,7 @@ bool AUWDoor::Close()
 
 	TargetOpenPercent = 0.0f;
 	SetDoorState(EUWDoorState::Closing);
+	SetActorTickEnabled(true);
 
 	UE_LOG(LogUWObjects, Verbose, TEXT("Door %s: Closing"), *GetName());
 	return true;

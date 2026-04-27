@@ -17,7 +17,11 @@ struct FUWSignalPayload;
  * Uses hierarchical GameplayTag matching — subscribing to UW.Signal.Zone
  * receives broadcasts on UW.Signal.Zone.RoomA.
  *
- * Shares cycle-detection state (UWSignal::GDepth / GVisitedSet) with
+ * Performance: Broadcast walks UP the broadcast tag's parent hierarchy and does O(1)
+ * TMap lookups at each level. Complexity is O(depth * S) where depth is typically 3-4,
+ * instead of O(K * S) where K is the number of unique subscription tags.
+ *
+ * Shares cycle-detection state (UWSignal::GetDepth() / GetVisitedSet()) with
  * UWPrimitive::SendSignal so mixed bus/direct chains cannot stack-overflow.
  */
 UCLASS()
@@ -37,7 +41,10 @@ public:
 
 	/** Broadcast a signal to all subscribers matching the channel (hierarchical match).
 	 *  A subscriber on "UW.Signal.Zone" receives broadcasts on "UW.Signal.Zone.RoomA".
-	 *  Respects UWSignal::GDepth / GVisitedSet cycle detection (shared with SendSignal). */
+	 *  Respects UWSignal::GetDepth() / GetVisitedSet() cycle detection (shared with SendSignal).
+	 *
+	 *  Algorithm: walks up the broadcast tag's parent hierarchy (O(depth) lookups)
+	 *  instead of iterating all subscription keys (O(K) comparisons). */
 	UFUNCTION(BlueprintCallable, Category = "UW Signal Bus")
 	void Broadcast(FGameplayTag ChannelTag, const FUWSignalPayload& Payload);
 
@@ -49,4 +56,9 @@ private:
 	 *  TMap with TArray value for O(1) channel lookup instead of O(N) iteration.
 	 *  Hierarchical matching is handled at broadcast time by walking parent tags. */
 	TMap<FGameplayTag, TArray<TWeakObjectPtr<AUWPrimitive>>> Subscriptions;
+
+	/** Collect subscribers for a broadcast tag by walking up the parent hierarchy.
+	 *  For tag UW.Signal.Zone.RoomA, checks: UW.Signal.Zone.RoomA, UW.Signal.Zone,
+	 *  UW.Signal, UW — doing O(1) TMap lookups at each level. */
+	void CollectMatchingSubscribers(FGameplayTag BroadcastTag, TArray<TWeakObjectPtr<AUWPrimitive>>& OutTargets) const;
 };

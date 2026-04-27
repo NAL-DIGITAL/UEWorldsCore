@@ -283,17 +283,19 @@ void AUWCaptureTheFlagGameMode::OnPlayerDeath(AController* Player, AActor* Kille
 
 void AUWCaptureTheFlagGameMode::OnGameEvent(const FUWScoreEventData& Event)
 {
-	// Handle flag capture events
+	// Handle flag capture events — scoring is handled internally by TryCaptureFlag,
+	// but we must still call Super so stats/progression/leaderboard systems see the event.
 	if (Event.EventType.MatchesTag(UWTags::Score_FlagCapture))
 	{
-		// Already handled internally
+		Super::OnGameEvent(Event);
 		return;
 	}
 
-	// Handle flag return events
+	// Handle flag return events — scoring is handled internally by ReturnFlag,
+	// but we must still call Super so stats/progression/leaderboard systems see the event.
 	if (Event.EventType.MatchesTag(UWTags::Score_FlagReturn))
 	{
-		// Already handled internally
+		Super::OnGameEvent(Event);
 		return;
 	}
 

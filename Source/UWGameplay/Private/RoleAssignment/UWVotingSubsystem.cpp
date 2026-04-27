@@ -496,7 +496,9 @@ void UUWVotingSubsystem::TallyVotes()
 
 	if (LastResults.Num() > 0)
 	{
-		// Find the highest vote count among actual targets (not skip)
+		// Find the highest vote count among actual targets (not skip).
+		// A tie only exists when a *different* target also reaches HighestVoteCount —
+		// the very first iteration shouldn't flag itself as tied with itself.
 		int32 HighestVoteCount = 0;
 		APlayerController* HighestTarget = nullptr;
 		bool bTied = false;
@@ -515,16 +517,26 @@ void UUWVotingSubsystem::TallyVotes()
 				HighestTarget = Target;
 				bTied = false;
 			}
-			else if (Result.VoteCount == HighestVoteCount && HighestVoteCount > 0)
+			else if (Result.VoteCount == HighestVoteCount
+				&& HighestVoteCount > 0
+				&& Target != HighestTarget)
 			{
 				bTied = true;
 			}
 		}
 
-		// Skip votes can also "win" the majority — if skips exceed highest target votes, no ejection
-		if (SkipCount >= HighestVoteCount)
+		// Skip semantics: a skip-vote majority *strictly greater* than any target's
+		// count means "no ejection — players collectively chose to skip". An equal
+		// count means a tie between skip and the highest-voted player; per the
+		// classic Mafia/Among Us rule, that also yields no ejection, but we
+		// represent it as a tie rather than overloading "skip wins".
+		if (SkipCount > HighestVoteCount)
 		{
-			bTied = true; // Treat as "no majority for ejection"
+			bTied = true; // Skip wins outright → no ejection.
+		}
+		else if (SkipCount == HighestVoteCount && HighestVoteCount > 0)
+		{
+			bTied = true; // Skip ties with the leading target → no ejection.
 		}
 
 		// Eject if there's a clear winner (no tie)

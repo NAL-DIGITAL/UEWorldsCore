@@ -48,10 +48,11 @@ FUWAgentResult UUWAgentControlSubsystem::ExecuteCommand(const FString& CommandNa
 		return FUWAgentResult::Fail(FString::Printf(TEXT("Unknown command: %s"), *CommandName));
 	}
 
-	UWorld* World = GetGameInstance()->GetWorld();
+	UGameInstance* GI = GetGameInstance();
+	UWorld* World = GI ? GI->GetWorld() : nullptr;
 	if (!World)
 	{
-		return FUWAgentResult::Fail(TEXT("No world available"));
+		return FUWAgentResult::Fail(TEXT("No world"));
 	}
 
 	return Cmd->Handler(World, Params);

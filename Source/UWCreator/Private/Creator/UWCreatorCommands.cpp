@@ -300,7 +300,7 @@ bool UUWConnectPrimitivesCommand::Execute(UWorld* World)
 		return false;
 	}
 
-	SourcePrimitive->ConnectedPrimitives.AddUnique(TargetPrimitive);
+	SourcePrimitive->AddConnection(TargetPrimitive);
 	return true;
 }
 
@@ -326,7 +326,7 @@ bool UUWConnectPrimitivesCommand::Undo(UWorld* World)
 		return false;
 	}
 
-	SourcePrimitive->ConnectedPrimitives.Remove(TargetPrimitive);
+	SourcePrimitive->RemoveConnection(TargetPrimitive);
 	return true;
 }
 

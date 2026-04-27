@@ -2,6 +2,32 @@
 
 #include "Economy/UWNetworkedEconomyProvider.h"
 #include "Net/UnrealNetwork.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/PlatformFileManager.h"
+
+// SECURITY caps for economy RPCs. Anything above these is rejected at the
+// _Validate stage so the engine drops the connection rather than letting the
+// _Implementation see a malicious payload.
+namespace UWEconomyLimits
+{
+	constexpr int32 kMaxAmount = 1000000000; // 1e9
+	constexpr int32 kMaxStringLen = 256;     // sane bound for tx ids / item ids
+}
+
+DEFINE_LOG_CATEGORY_STATIC(LogUWNetEconomy, Log, All);
+
+namespace UWEconomyPersistence
+{
+	static FString GetDedupePath()
+	{
+		// Saved/UWEconomy/ProcessedTx.txt — one ID per line. Survives process restart.
+		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UWEconomy"), TEXT("ProcessedTx.txt"));
+	}
+}
 
 UUWNetworkedEconomyProvider::UUWNetworkedEconomyProvider()
 {
@@ -12,6 +38,15 @@ UUWNetworkedEconomyProvider::UUWNetworkedEconomyProvider()
 void UUWNetworkedEconomyProvider::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Restore the authoritative dedupe history on the server only.
+	if (AActor* Owner = GetOwner())
+	{
+		if (Owner->HasAuthority())
+		{
+			LoadProcessedTransactions();
+		}
+	}
 }
 
 void UUWNetworkedEconomyProvider::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -38,19 +73,38 @@ bool UUWNetworkedEconomyProvider::AddCurrency_Implementation(const FString& Play
 		return false;
 	}
 
-	// Server path: apply immediately
+	const FString TxID = MakeTransactionID();
+
+	// Server path: apply immediately. We trust server-side callers to pass the
+	// correct PlayerID (game logic, admin tools, etc.) — the RPC validator only
+	// applies to network-originated calls.
 	if (Owner->HasAuthority())
 	{
-		FString TxID = MakeTransactionID();
-		Server_AddCurrency(TxID, PlayerID, CurrencyTag, Amount);
+		// Direct call into the same logic the RPC would run, but using the supplied PlayerID.
+		if (TryMarkTransactionProcessed(TxID))
+		{
+			TMap<FGameplayTag, int32>& Balances = GetOrCreateAuthBalance(PlayerID);
+			int32& Current = Balances.FindOrAdd(CurrencyTag, 0);
+			int32 NewAmount = Current + Amount;
+			if (const int32* Cap = CurrencyCaps.Find(CurrencyTag))
+			{
+				if (*Cap > 0 && NewAmount > *Cap) NewAmount = *Cap;
+			}
+			const int32 Delta = NewAmount - Current;
+			if (Delta > 0)
+			{
+				Current = NewAmount;
+				SyncReplicatedEntry(PlayerID, CurrencyTag, NewAmount);
+				Client_OnBalanceUpdated(PlayerID, CurrencyTag, NewAmount, Delta);
+			}
+		}
 		return true;
 	}
 
-	// Client path: send RPC
-	FString TxID = MakeTransactionID();
+	// Client path: PlayerID is IGNORED on the server (resolved from owning connection).
 	AddPendingTransaction(TxID, PlayerID, CurrencyTag, Amount);
-	Server_AddCurrency(TxID, PlayerID, CurrencyTag, Amount);
-	return true; // Optimistic — confirmation comes via multicast
+	Server_AddCurrency(TxID, CurrencyTag, Amount);
+	return true; // Optimistic — confirmation comes via Client RPC
 }
 
 bool UUWNetworkedEconomyProvider::RemoveCurrency_Implementation(const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount)
@@ -66,16 +120,29 @@ bool UUWNetworkedEconomyProvider::RemoveCurrency_Implementation(const FString& P
 		return false;
 	}
 
+	const FString TxID = MakeTransactionID();
+
 	if (Owner->HasAuthority())
 	{
-		FString TxID = MakeTransactionID();
-		Server_RemoveCurrency(TxID, PlayerID, CurrencyTag, Amount);
+		if (TryMarkTransactionProcessed(TxID))
+		{
+			TMap<FGameplayTag, int32>* Balances = AuthoritativeBalances.Find(PlayerID);
+			if (Balances)
+			{
+				int32* Current = Balances->Find(CurrencyTag);
+				if (Current && *Current >= Amount)
+				{
+					*Current -= Amount;
+					SyncReplicatedEntry(PlayerID, CurrencyTag, *Current);
+					Client_OnBalanceUpdated(PlayerID, CurrencyTag, *Current, -Amount);
+				}
+			}
+		}
 		return true;
 	}
 
-	FString TxID = MakeTransactionID();
 	AddPendingTransaction(TxID, PlayerID, CurrencyTag, -Amount);
-	Server_RemoveCurrency(TxID, PlayerID, CurrencyTag, Amount);
+	Server_RemoveCurrency(TxID, CurrencyTag, Amount);
 	return true;
 }
 
@@ -121,19 +188,40 @@ EUWPurchaseResult UUWNetworkedEconomyProvider::PurchaseItem_Implementation(const
 		return EUWPurchaseResult::ServerError;
 	}
 
-	// If we are the server, process inline
+	const FString TxID = MakeTransactionID();
+	AddPendingTransaction(TxID, PlayerID, FGameplayTag(), 0, ItemID);
+
+	// On server, route the same way as a remote client would, but the impl resolves
+	// PlayerID from caller's PlayerState. For server-side admin calls (no PC owner),
+	// we call straight through using the supplied PlayerID.
 	if (Owner->HasAuthority())
 	{
-		FString TxID = MakeTransactionID();
-		Server_PurchaseItem(TxID, PlayerID, ItemID, CurrencyTag);
-		// The server RPC handler will multicast the result
-		return EUWPurchaseResult::Success; // Server will validate
+		// Server-initiated: bypass the RPC and run with the explicit PlayerID,
+		// because there is no client PC to resolve from.
+		if (!TryMarkTransactionProcessed(TxID))
+		{
+			Client_OnPurchaseResult(TxID, EUWPurchaseResult::ServerError);
+			return EUWPurchaseResult::ServerError;
+		}
+		const TPair<FGameplayTag, int32>* ItemInfo = ShopItemRegistry.Find(ItemID);
+		if (!ItemInfo) { Client_OnPurchaseResult(TxID, EUWPurchaseResult::ItemNotFound); return EUWPurchaseResult::ItemNotFound; }
+		FGameplayTag ActualCurrency = CurrencyTag.IsValid() ? CurrencyTag : ItemInfo->Key;
+		if (ActualCurrency != ItemInfo->Key) { Client_OnPurchaseResult(TxID, EUWPurchaseResult::InsufficientFunds); return EUWPurchaseResult::InsufficientFunds; }
+		const int32 Price = ItemInfo->Value;
+		TMap<FGameplayTag, int32>* Balances = AuthoritativeBalances.Find(PlayerID);
+		if (!Balances) { Client_OnPurchaseResult(TxID, EUWPurchaseResult::InsufficientFunds); return EUWPurchaseResult::InsufficientFunds; }
+		int32* Current = Balances->Find(ActualCurrency);
+		if (!Current || *Current < Price) { Client_OnPurchaseResult(TxID, EUWPurchaseResult::InsufficientFunds); return EUWPurchaseResult::InsufficientFunds; }
+		*Current -= Price;
+		SyncReplicatedEntry(PlayerID, ActualCurrency, *Current);
+		Client_OnBalanceUpdated(PlayerID, ActualCurrency, *Current, -Price);
+		Client_OnPurchaseResult(TxID, EUWPurchaseResult::Success);
+		return EUWPurchaseResult::Success;
 	}
 
-	// Client: send RPC, return optimistic success (real result arrives via multicast)
-	FString TxID = MakeTransactionID();
-	AddPendingTransaction(TxID, PlayerID, FGameplayTag(), 0, ItemID);
-	Server_PurchaseItem(TxID, PlayerID, ItemID, CurrencyTag);
+	// Client: send RPC, return optimistic success (real result arrives via Client_*).
+	// PlayerID is intentionally NOT sent — server resolves it from owning connection.
+	Server_PurchaseItem(TxID, ItemID, CurrencyTag);
 	return EUWPurchaseResult::Success;
 }
 
@@ -150,16 +238,37 @@ bool UUWNetworkedEconomyProvider::TransferCurrency_Implementation(const FString&
 		return false;
 	}
 
-	FString TxID = MakeTransactionID();
+	const FString TxID = MakeTransactionID();
 
 	if (Owner->HasAuthority())
 	{
-		Server_TransferCurrency(TxID, FromPlayerID, ToPlayerID, CurrencyTag, Amount);
+		// Server-initiated transfer with explicit FromPlayerID.
+		if (!TryMarkTransactionProcessed(TxID)) { return false; }
+		TMap<FGameplayTag, int32>* SenderBalances = AuthoritativeBalances.Find(FromPlayerID);
+		if (!SenderBalances) { return false; }
+		int32* SenderCurrent = SenderBalances->Find(CurrencyTag);
+		if (!SenderCurrent || *SenderCurrent < Amount) { return false; }
+		*SenderCurrent -= Amount;
+		SyncReplicatedEntry(FromPlayerID, CurrencyTag, *SenderCurrent);
+		Client_OnBalanceUpdated(FromPlayerID, CurrencyTag, *SenderCurrent, -Amount);
+
+		TMap<FGameplayTag, int32>& ReceiverBalances = GetOrCreateAuthBalance(ToPlayerID);
+		int32& ReceiverCurrent = ReceiverBalances.FindOrAdd(CurrencyTag, 0);
+		int32 NewReceiverAmount = ReceiverCurrent + Amount;
+		if (const int32* Cap = CurrencyCaps.Find(CurrencyTag))
+		{
+			if (*Cap > 0 && NewReceiverAmount > *Cap) NewReceiverAmount = *Cap;
+		}
+		const int32 ReceiverDelta = NewReceiverAmount - ReceiverCurrent;
+		ReceiverCurrent = NewReceiverAmount;
+		SyncReplicatedEntry(ToPlayerID, CurrencyTag, NewReceiverAmount);
+		Client_OnBalanceUpdated(ToPlayerID, CurrencyTag, NewReceiverAmount, ReceiverDelta);
 		return true;
 	}
 
+	// Client: From is implicit (resolved from owning PC), only To is sent.
 	AddPendingTransaction(TxID, FromPlayerID, CurrencyTag, -Amount);
-	Server_TransferCurrency(TxID, FromPlayerID, ToPlayerID, CurrencyTag, Amount);
+	Server_TransferCurrency(TxID, ToPlayerID, CurrencyTag, Amount);
 	return true;
 }
 
@@ -167,89 +276,118 @@ bool UUWNetworkedEconomyProvider::TransferCurrency_Implementation(const FString&
 // Server RPCs
 // ---------------------------------------------------------------------------
 
-void UUWNetworkedEconomyProvider::Server_AddCurrency_Implementation(const FString& TransactionID, const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount)
-{
-	if (Amount <= 0 || !CurrencyTag.IsValid())
-	{
-		return;
-	}
+// ---------------------------------------------------------------------------
+// _Validate stages — first line of defense. Any RPC that fails validation will
+// disconnect the cheating client, so we keep the checks strict and cheap.
+// ---------------------------------------------------------------------------
 
-	if (IsTransactionProcessed(TransactionID))
+bool UUWNetworkedEconomyProvider::Server_AddCurrency_Validate(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount)
+{
+	if (TransactionID.IsEmpty() || TransactionID.Len() > UWEconomyLimits::kMaxStringLen) return false;
+	if (!CurrencyTag.IsValid()) return false;
+	if (Amount <= 0 || Amount > UWEconomyLimits::kMaxAmount) return false;
+	return true;
+}
+
+bool UUWNetworkedEconomyProvider::Server_RemoveCurrency_Validate(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount)
+{
+	if (TransactionID.IsEmpty() || TransactionID.Len() > UWEconomyLimits::kMaxStringLen) return false;
+	if (!CurrencyTag.IsValid()) return false;
+	if (Amount <= 0 || Amount > UWEconomyLimits::kMaxAmount) return false;
+	return true;
+}
+
+bool UUWNetworkedEconomyProvider::Server_PurchaseItem_Validate(const FString& TransactionID, const FString& ItemID, FGameplayTag CurrencyTag)
+{
+	if (TransactionID.IsEmpty() || TransactionID.Len() > UWEconomyLimits::kMaxStringLen) return false;
+	if (ItemID.IsEmpty() || ItemID.Len() > UWEconomyLimits::kMaxStringLen) return false;
+	(void)CurrencyTag; // optional — server may resolve from registry
+	return true;
+}
+
+bool UUWNetworkedEconomyProvider::Server_TransferCurrency_Validate(const FString& TransactionID, const FString& ToPlayerID, FGameplayTag CurrencyTag, int32 Amount)
+{
+	if (TransactionID.IsEmpty() || TransactionID.Len() > UWEconomyLimits::kMaxStringLen) return false;
+	if (ToPlayerID.IsEmpty() || ToPlayerID.Len() > UWEconomyLimits::kMaxStringLen) return false;
+	if (!CurrencyTag.IsValid()) return false;
+	if (Amount <= 0 || Amount > UWEconomyLimits::kMaxAmount) return false;
+	return true;
+}
+
+void UUWNetworkedEconomyProvider::Server_AddCurrency_Implementation(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount)
+{
+	const FString PlayerID = ResolveCallerPlayerID();
+	if (PlayerID.IsEmpty())
 	{
+		UE_LOG(LogUWNetEconomy, Warning, TEXT("Server_AddCurrency: cannot resolve caller PlayerID — rejecting"));
 		return;
 	}
-	MarkTransactionProcessed(TransactionID);
+	// SECURITY: only crediting your OWN account is reachable from a remote client.
+	// Server-side admin code must use the IUWEconomyProvider Add path with HasAuthority.
+
+	if (!TryMarkTransactionProcessed(TransactionID))
+	{
+		return; // duplicate (replay attack or retry)
+	}
 
 	TMap<FGameplayTag, int32>& Balances = GetOrCreateAuthBalance(PlayerID);
 	int32& Current = Balances.FindOrAdd(CurrencyTag, 0);
 
 	int32 NewAmount = Current + Amount;
-
-	// Enforce cap
 	if (const int32* Cap = CurrencyCaps.Find(CurrencyTag))
 	{
-		if (*Cap > 0 && NewAmount > *Cap)
-		{
-			NewAmount = *Cap;
-		}
+		if (*Cap > 0 && NewAmount > *Cap) NewAmount = *Cap;
 	}
 
-	int32 Delta = NewAmount - Current;
-	if (Delta <= 0)
-	{
-		return;
-	}
+	const int32 Delta = NewAmount - Current;
+	if (Delta <= 0) return;
 
 	Current = NewAmount;
-
-	// Sync replicated state
 	SyncReplicatedEntry(PlayerID, CurrencyTag, NewAmount);
-
-	// Multicast to all clients
 	Client_OnBalanceUpdated(PlayerID, CurrencyTag, NewAmount, Delta);
 }
 
-void UUWNetworkedEconomyProvider::Server_RemoveCurrency_Implementation(const FString& TransactionID, const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount)
+void UUWNetworkedEconomyProvider::Server_RemoveCurrency_Implementation(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount)
 {
-	if (Amount <= 0 || !CurrencyTag.IsValid())
+	const FString PlayerID = ResolveCallerPlayerID();
+	if (PlayerID.IsEmpty())
 	{
+		UE_LOG(LogUWNetEconomy, Warning, TEXT("Server_RemoveCurrency: cannot resolve caller PlayerID — rejecting"));
 		return;
 	}
 
-	if (IsTransactionProcessed(TransactionID))
+	if (!TryMarkTransactionProcessed(TransactionID))
 	{
 		return;
 	}
-	MarkTransactionProcessed(TransactionID);
 
 	TMap<FGameplayTag, int32>* Balances = AuthoritativeBalances.Find(PlayerID);
-	if (!Balances)
-	{
-		return;
-	}
+	if (!Balances) return;
 
 	int32* Current = Balances->Find(CurrencyTag);
-	if (!Current || *Current < Amount)
-	{
-		return;
-	}
+	if (!Current || *Current < Amount) return;
 
 	*Current -= Amount;
-
 	SyncReplicatedEntry(PlayerID, CurrencyTag, *Current);
 	Client_OnBalanceUpdated(PlayerID, CurrencyTag, *Current, -Amount);
 }
 
-void UUWNetworkedEconomyProvider::Server_PurchaseItem_Implementation(const FString& TransactionID, const FString& PlayerID, const FString& ItemID, FGameplayTag CurrencyTag)
+void UUWNetworkedEconomyProvider::Server_PurchaseItem_Implementation(const FString& TransactionID, const FString& ItemID, FGameplayTag CurrencyTag)
 {
-	if (IsTransactionProcessed(TransactionID))
+	const FString PlayerID = ResolveCallerPlayerID();
+	if (PlayerID.IsEmpty())
+	{
+		UE_LOG(LogUWNetEconomy, Warning, TEXT("Server_PurchaseItem: cannot resolve caller PlayerID — rejecting"));
+		Client_OnPurchaseResult(TransactionID, EUWPurchaseResult::ServerError);
+		return;
+	}
+
+	if (!TryMarkTransactionProcessed(TransactionID))
 	{
 		Client_OnPurchaseResult(TransactionID, EUWPurchaseResult::ServerError);
 		return;
 	}
-	MarkTransactionProcessed(TransactionID);
 
-	// Look up item
 	const TPair<FGameplayTag, int32>* ItemInfo = ShopItemRegistry.Find(ItemID);
 	if (!ItemInfo)
 	{
@@ -264,9 +402,8 @@ void UUWNetworkedEconomyProvider::Server_PurchaseItem_Implementation(const FStri
 		return;
 	}
 
-	int32 Price = ItemInfo->Value;
+	const int32 Price = ItemInfo->Value;
 
-	// Check balance
 	TMap<FGameplayTag, int32>* Balances = AuthoritativeBalances.Find(PlayerID);
 	if (!Balances)
 	{
@@ -281,61 +418,48 @@ void UUWNetworkedEconomyProvider::Server_PurchaseItem_Implementation(const FStri
 		return;
 	}
 
-	// Deduct
 	*Current -= Price;
-
 	SyncReplicatedEntry(PlayerID, ActualCurrency, *Current);
 	Client_OnBalanceUpdated(PlayerID, ActualCurrency, *Current, -Price);
 	Client_OnPurchaseResult(TransactionID, EUWPurchaseResult::Success);
 }
 
-void UUWNetworkedEconomyProvider::Server_TransferCurrency_Implementation(const FString& TransactionID, const FString& FromPlayerID, const FString& ToPlayerID, FGameplayTag CurrencyTag, int32 Amount)
+void UUWNetworkedEconomyProvider::Server_TransferCurrency_Implementation(const FString& TransactionID, const FString& ToPlayerID, FGameplayTag CurrencyTag, int32 Amount)
 {
-	if (Amount <= 0 || !CurrencyTag.IsValid() || FromPlayerID == ToPlayerID)
+	const FString FromPlayerID = ResolveCallerPlayerID();
+	if (FromPlayerID.IsEmpty())
+	{
+		UE_LOG(LogUWNetEconomy, Warning, TEXT("Server_TransferCurrency: cannot resolve caller PlayerID — rejecting"));
+		return;
+	}
+	if (FromPlayerID == ToPlayerID)
 	{
 		return;
 	}
 
-	if (IsTransactionProcessed(TransactionID))
+	if (!TryMarkTransactionProcessed(TransactionID))
 	{
 		return;
 	}
-	MarkTransactionProcessed(TransactionID);
 
-	// Validate sender balance
 	TMap<FGameplayTag, int32>* SenderBalances = AuthoritativeBalances.Find(FromPlayerID);
-	if (!SenderBalances)
-	{
-		return;
-	}
+	if (!SenderBalances) return;
 
 	int32* SenderCurrent = SenderBalances->Find(CurrencyTag);
-	if (!SenderCurrent || *SenderCurrent < Amount)
-	{
-		return;
-	}
+	if (!SenderCurrent || *SenderCurrent < Amount) return;
 
-	// Deduct from sender
 	*SenderCurrent -= Amount;
 	SyncReplicatedEntry(FromPlayerID, CurrencyTag, *SenderCurrent);
 	Client_OnBalanceUpdated(FromPlayerID, CurrencyTag, *SenderCurrent, -Amount);
 
-	// Credit receiver
 	TMap<FGameplayTag, int32>& ReceiverBalances = GetOrCreateAuthBalance(ToPlayerID);
 	int32& ReceiverCurrent = ReceiverBalances.FindOrAdd(CurrencyTag, 0);
-
 	int32 NewReceiverAmount = ReceiverCurrent + Amount;
-
-	// Enforce cap on receiver
 	if (const int32* Cap = CurrencyCaps.Find(CurrencyTag))
 	{
-		if (*Cap > 0 && NewReceiverAmount > *Cap)
-		{
-			NewReceiverAmount = *Cap;
-		}
+		if (*Cap > 0 && NewReceiverAmount > *Cap) NewReceiverAmount = *Cap;
 	}
-
-	int32 ReceiverDelta = NewReceiverAmount - ReceiverCurrent;
+	const int32 ReceiverDelta = NewReceiverAmount - ReceiverCurrent;
 	ReceiverCurrent = NewReceiverAmount;
 	SyncReplicatedEntry(ToPlayerID, CurrencyTag, NewReceiverAmount);
 	Client_OnBalanceUpdated(ToPlayerID, CurrencyTag, NewReceiverAmount, ReceiverDelta);
@@ -431,17 +555,125 @@ void UUWNetworkedEconomyProvider::RegisterShopItem(const FString& ItemID, FGamep
 
 bool UUWNetworkedEconomyProvider::IsTransactionProcessed(const FString& TransactionID) const
 {
-	return ProcessedTransactions.Contains(TransactionID);
+	return ProcessedTxSet.Contains(TransactionID);
 }
 
 void UUWNetworkedEconomyProvider::MarkTransactionProcessed(const FString& TransactionID)
 {
+	if (ProcessedTxSet.Contains(TransactionID))
+	{
+		return;
+	}
+	ProcessedTxSet.Add(TransactionID);
 	ProcessedTransactions.Add(TransactionID);
 
 	// Trim oldest entries if we exceed the limit
 	while (ProcessedTransactions.Num() > MaxDeduplicationHistory)
 	{
+		const FString Oldest = ProcessedTransactions[0];
 		ProcessedTransactions.RemoveAt(0);
+		ProcessedTxSet.Remove(Oldest);
+	}
+
+	PersistProcessedTransactions();
+}
+
+bool UUWNetworkedEconomyProvider::TryMarkTransactionProcessed(const FString& TransactionID)
+{
+	// Atomic test-and-set: prevents the TOCTOU window where two concurrent RPCs
+	// both saw "not processed" between IsTransactionProcessed and MarkTransactionProcessed.
+	// Because UE Server RPCs are dispatched on the game thread serially this is already
+	// effectively atomic, but this single entry-point makes the contract explicit.
+	bool bAlreadyInSet = false;
+	ProcessedTxSet.Add(TransactionID, &bAlreadyInSet);
+	if (bAlreadyInSet)
+	{
+		return false;
+	}
+	ProcessedTransactions.Add(TransactionID);
+	while (ProcessedTransactions.Num() > MaxDeduplicationHistory)
+	{
+		const FString Oldest = ProcessedTransactions[0];
+		ProcessedTransactions.RemoveAt(0);
+		ProcessedTxSet.Remove(Oldest);
+	}
+	PersistProcessedTransactions();
+	return true;
+}
+
+FString UUWNetworkedEconomyProvider::ResolveCallerPlayerID() const
+{
+	AActor* Owner = const_cast<AActor*>(GetOwner());
+	if (!Owner) return FString();
+
+	// On a Server RPC, GetOwner()->GetNetOwningPlayer() returns the calling client's PC.
+	UPlayer* NetPlayer = Owner->GetNetOwningPlayer();
+	const APlayerController* PC = NetPlayer ? NetPlayer->PlayerController : nullptr;
+	if (!PC || !PC->PlayerState) return FString();
+
+	const FUniqueNetIdRepl& NetId = PC->PlayerState->GetUniqueId();
+	if (!NetId.IsValid()) return FString();
+
+	return NetId.ToString();
+}
+
+void UUWNetworkedEconomyProvider::PersistProcessedTransactions() const
+{
+	// Server-only persistence; quietly no-op on clients.
+	const AActor* Owner = GetOwner();
+	if (!Owner || !Owner->HasAuthority()) return;
+
+	const FString Path = UWEconomyPersistence::GetDedupePath();
+	const FString DirOnly = FPaths::GetPath(Path);
+	IPlatformFile& PF = FPlatformFileManager::Get().GetPlatformFile();
+	if (!PF.DirectoryExists(*DirOnly))
+	{
+		PF.CreateDirectoryTree(*DirOnly);
+	}
+
+	// Serialize as one ID per line plus a unix timestamp suffix so we can age out later.
+	FString Buffer;
+	const int64 Now = FDateTime::UtcNow().ToUnixTimestamp();
+	Buffer.Reserve(ProcessedTransactions.Num() * 64);
+	for (const FString& Id : ProcessedTransactions)
+	{
+		Buffer.Append(Id);
+		Buffer.AppendChar('|');
+		Buffer.AppendInt(static_cast<int32>(Now));
+		Buffer.AppendChar('\n');
+	}
+	FFileHelper::SaveStringToFile(Buffer, *Path);
+}
+
+void UUWNetworkedEconomyProvider::LoadProcessedTransactions()
+{
+	ProcessedTxSet.Reset();
+	ProcessedTransactions.Reset();
+
+	const FString Path = UWEconomyPersistence::GetDedupePath();
+	if (!FPaths::FileExists(Path)) return;
+
+	FString Buffer;
+	if (!FFileHelper::LoadFileToString(Buffer, *Path)) return;
+
+	TArray<FString> Lines;
+	Buffer.ParseIntoArrayLines(Lines);
+	for (const FString& Line : Lines)
+	{
+		FString Id, _Ts;
+		if (Line.Split(TEXT("|"), &Id, &_Ts) && !Id.IsEmpty())
+		{
+			ProcessedTxSet.Add(Id);
+			ProcessedTransactions.Add(Id);
+		}
+	}
+
+	// Cap size after load.
+	while (ProcessedTransactions.Num() > MaxDeduplicationHistory)
+	{
+		const FString Oldest = ProcessedTransactions[0];
+		ProcessedTransactions.RemoveAt(0);
+		ProcessedTxSet.Remove(Oldest);
 	}
 }
 

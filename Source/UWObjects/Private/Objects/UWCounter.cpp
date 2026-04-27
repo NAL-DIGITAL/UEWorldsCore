@@ -97,6 +97,13 @@ void AUWCounter::SetCount(int32 NewCount)
 
 void AUWCounter::ApplyCount(int32 NewCount)
 {
+	// Counter state mutations and signal broadcasts must only run on the authority.
+	// Clients receive CurrentCount via OnRep_CurrentCount replication.
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	const int32 ClampedCount = FMath::Clamp(NewCount, MinCount, MaxCount);
 
 	if (ClampedCount == CurrentCount)
@@ -204,5 +211,18 @@ void AUWCounter::ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const FUW
 	else if (SignalName == FName(TEXT("SetCount")))
 	{
 		SetCount(FMath::RoundToInt32(Payload.Value));
+	}
+	else
+	{
+		// Default behavior for unrecognized signals (e.g. "Switched", "Activated"):
+		// use bBoolValue to increment (true) or decrement (false)
+		if (Payload.bBoolValue)
+		{
+			Increment();
+		}
+		else
+		{
+			Decrement();
+		}
 	}
 }

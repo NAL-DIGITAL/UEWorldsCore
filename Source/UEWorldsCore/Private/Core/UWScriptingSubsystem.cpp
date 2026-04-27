@@ -2,6 +2,8 @@
 
 #include "Core/UWScriptingSubsystem.h"
 #include "Core/UWPropertySecurity.h"
+#include "Core/UWCoreDelegates.h"
+#include "Core/UWGameplayMessageSubsystem.h"
 #include "Primitives/UWPrimitive.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/GameModeBase.h"
@@ -12,9 +14,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "UObject/UnrealType.h"
-#include "Subsystems/WorldSubsystem.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
+#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogUWScripting, Log, All);
 
@@ -27,58 +29,70 @@ AActor* UUWScriptingSubsystem::SpawnPrimitive(const FString& ClassPath, FVector 
 
 	UClass* ActorClass = nullptr;
 
-	// Auto-resolve: try Blueprint path first, then C++ path
-	// If user passes "/Script/UWObjects.UWSwitch" or just "UWSwitch",
-	// try "/UEWorldsCore/Blueprints/Objects/BP_UWSwitch.BP_UWSwitch_C" first
-	FString ResolvedPath = ClassPath;
-
-	if (ClassPath.StartsWith(TEXT("/Script/UWObjects.")) || ClassPath.StartsWith(TEXT("/Script/UWAI.")) ||
-		ClassPath.StartsWith(TEXT("/Script/UWEnvironment.")) || ClassPath.StartsWith(TEXT("/Script/UWConnect.")))
+	// Check the class cache first to avoid synchronous LoadClass hitches on repeat spawns
+	if (UClass** CachedClass = ClassPathCache.Find(ClassPath))
 	{
-		// Extract class name: "/Script/UWObjects.UWSwitch" → "UWSwitch"
-		FString ClassName;
-		ClassPath.Split(TEXT("."), nullptr, &ClassName);
+		ActorClass = *CachedClass;
+	}
 
-		// Try Blueprint path: "/UEWorldsCore/Blueprints/Objects/BP_UWSwitch.BP_UWSwitch_C"
-		FString BPPath = FString::Printf(TEXT("/UEWorldsCore/Blueprints/Objects/BP_%s.BP_%s_C"), *ClassName, *ClassName);
-		ActorClass = LoadClass<AActor>(nullptr, *BPPath);
+	if (!ActorClass)
+	{
+		// Auto-resolve: try Blueprint path first, then C++ path
+		// If user passes "/Script/UWObjects.UWSwitch" or just "UWSwitch",
+		// try "/UEWorldsCore/Blueprints/Objects/BP_UWSwitch.BP_UWSwitch_C" first
+		FString ResolvedPath = ClassPath;
 
-		if (!ActorClass)
+		if (ClassPath.StartsWith(TEXT("/Script/UWObjects.")) || ClassPath.StartsWith(TEXT("/Script/UWAI.")) ||
+			ClassPath.StartsWith(TEXT("/Script/UWEnvironment.")) || ClassPath.StartsWith(TEXT("/Script/UWConnect.")))
 		{
-			// Also try other Blueprint directories
-			static const FString BPDirs[] = {
-				TEXT("/UEWorldsCore/Blueprints/AI/"),
-				TEXT("/UEWorldsCore/Blueprints/Environment/"),
-				TEXT("/UEWorldsCore/Blueprints/Gameplay/Actors/"),
-				TEXT("/UEWorldsCore/Blueprints/Gameplay/"),
-				TEXT("/UEWorldsCore/Blueprints/Character/"),
-				TEXT("/UEWorldsCore/Blueprints/Combat/"),
-			};
-			for (const FString& Dir : BPDirs)
+			// Extract class name: "/Script/UWObjects.UWSwitch" → "UWSwitch"
+			FString ClassName;
+			ClassPath.Split(TEXT("."), nullptr, &ClassName);
+
+			// Try Blueprint path: "/UEWorldsCore/Blueprints/Objects/BP_UWSwitch.BP_UWSwitch_C"
+			FString BPPath = FString::Printf(TEXT("/UEWorldsCore/Blueprints/Objects/BP_%s.BP_%s_C"), *ClassName, *ClassName);
+			ActorClass = LoadClass<AActor>(nullptr, *BPPath);
+
+			if (!ActorClass)
 			{
-				FString Path = Dir + TEXT("BP_") + ClassName + TEXT(".BP_") + ClassName + TEXT("_C");
-				ActorClass = LoadClass<AActor>(nullptr, *Path);
-				if (ActorClass) break;
+				// Also try other Blueprint directories
+				static const FString BPDirs[] = {
+					TEXT("/UEWorldsCore/Blueprints/AI/"),
+					TEXT("/UEWorldsCore/Blueprints/Environment/"),
+					TEXT("/UEWorldsCore/Blueprints/Gameplay/Actors/"),
+					TEXT("/UEWorldsCore/Blueprints/Gameplay/"),
+					TEXT("/UEWorldsCore/Blueprints/Character/"),
+					TEXT("/UEWorldsCore/Blueprints/Combat/"),
+				};
+				for (const FString& Dir : BPDirs)
+				{
+					FString Path = Dir + TEXT("BP_") + ClassName + TEXT(".BP_") + ClassName + TEXT("_C");
+					ActorClass = LoadClass<AActor>(nullptr, *Path);
+					if (ActorClass) break;
+				}
+			}
+
+			if (ActorClass)
+			{
+				UE_LOG(LogUWScripting, Log, TEXT("SpawnPrimitive: auto-resolved '%s' → Blueprint '%s'"),
+					*ClassPath, *ActorClass->GetPathName());
 			}
 		}
 
-		if (ActorClass)
+		// Fallback: try the exact path as given
+		if (!ActorClass)
 		{
-			UE_LOG(LogUWScripting, Log, TEXT("SpawnPrimitive: auto-resolved '%s' → Blueprint '%s'"),
-				*ClassPath, *ActorClass->GetPathName());
+			ActorClass = LoadClass<AActor>(nullptr, *ClassPath);
 		}
-	}
 
-	// Fallback: try the exact path as given
-	if (!ActorClass)
-	{
-		ActorClass = LoadClass<AActor>(nullptr, *ClassPath);
-	}
+		if (!ActorClass)
+		{
+			UE_LOG(LogUWScripting, Warning, TEXT("SpawnPrimitive: class not found: %s"), *ClassPath);
+			return nullptr;
+		}
 
-	if (!ActorClass)
-	{
-		UE_LOG(LogUWScripting, Warning, TEXT("SpawnPrimitive: class not found: %s"), *ClassPath);
-		return nullptr;
+		// Cache the resolved class for subsequent spawns
+		ClassPathCache.Add(ClassPath, ActorClass);
 	}
 
 	FActorSpawnParameters Params;
@@ -165,14 +179,13 @@ bool UUWScriptingSubsystem::ConnectPrimitives(const FString& SourceID, const FSt
 		return false;
 	}
 
-	// Avoid duplicate connections
-	if (SourcePrimitive->ConnectedPrimitives.Contains(TargetPrimitive))
+	// AddConnection handles duplicate check and push-model dirty marking
+	if (!SourcePrimitive->AddConnection(TargetPrimitive))
 	{
 		UE_LOG(LogUWScripting, Log, TEXT("ConnectPrimitives: '%s' -> '%s' already connected"), *SourceID, *TargetID);
 		return true;
 	}
 
-	SourcePrimitive->ConnectedPrimitives.Add(TargetPrimitive);
 	UE_LOG(LogUWScripting, Log, TEXT("ConnectPrimitives: connected '%s' -> '%s'"), *SourceID, *TargetID);
 	return true;
 }
@@ -217,8 +230,8 @@ bool UUWScriptingSubsystem::DisconnectPrimitives(const FString& SourceID, const 
 		return false;
 	}
 
-	int32 Removed = SourcePrimitive->ConnectedPrimitives.Remove(TargetPrimitive);
-	if (Removed > 0)
+	// RemoveConnection handles push-model dirty marking
+	if (SourcePrimitive->RemoveConnection(TargetPrimitive))
 	{
 		UE_LOG(LogUWScripting, Log, TEXT("DisconnectPrimitives: disconnected '%s' -> '%s'"), *SourceID, *TargetID);
 		return true;
@@ -311,13 +324,25 @@ void UUWScriptingSubsystem::SetGameVariable(FName Key, float Value)
 float UUWScriptingSubsystem::GetPlayerHealthPercent() const
 {
 	UWorld* World = GetGameInstance()->GetWorld();
-	if (!World) return 0.0f;
+	if (!World) return 1.0f;
 
 	APlayerController* PC = World->GetFirstPlayerController();
-	if (!PC || !PC->GetCharacter()) return 0.0f;
+	if (!PC) return 1.0f;
 
-	// Try to get health via GAS attribute set
-	// This is a simplified version — real implementation would use ASC
+	APawn* Pawn = PC->GetPawn();
+	if (!Pawn) return 1.0f;
+
+	// Call GetHealthPercent() via UE reflection to avoid compile-time dependency on UWCharacter module.
+	// AUWCharacter::GetHealthPercent() is a BlueprintPure UFUNCTION returning float (no input params).
+	UFunction* Func = Pawn->GetClass()->FindFunctionByName(TEXT("GetHealthPercent"));
+	if (Func)
+	{
+		struct { float ReturnValue; } Params;
+		Params.ReturnValue = 1.0f;
+		Pawn->ProcessEvent(Func, &Params);
+		return Params.ReturnValue;
+	}
+
 	return 1.0f;
 }
 
@@ -336,9 +361,16 @@ FVector UUWScriptingSubsystem::GetPlayerLocation() const
 
 bool UUWScriptingSubsystem::GivePlayerCurrency(FName CurrencyID, int64 Amount)
 {
-	// Delegate to Economy Subsystem
-	UE_LOG(LogUWScripting, Log, TEXT("GivePlayerCurrency: %s x%lld"), *CurrencyID.ToString(), Amount);
-	return false; // Requires cross-module integration
+	if (FUWCoreDelegates::OnGivePlayerCurrency.IsBound())
+	{
+		bool bSuccess = FUWCoreDelegates::OnGivePlayerCurrency.Execute(CurrencyID, Amount);
+		UE_LOG(LogUWScripting, Log, TEXT("GivePlayerCurrency: %s x%lld → %s"),
+			*CurrencyID.ToString(), Amount, bSuccess ? TEXT("Success") : TEXT("Failed"));
+		return bSuccess;
+	}
+
+	UE_LOG(LogUWScripting, Warning, TEXT("GivePlayerCurrency: no economy handler bound (UWProgression module may not be loaded)"));
+	return false;
 }
 
 // ========== Messaging ==========
@@ -346,7 +378,19 @@ bool UUWScriptingSubsystem::GivePlayerCurrency(FName CurrencyID, int64 Amount)
 void UUWScriptingSubsystem::BroadcastMessage(FGameplayTag Channel, const FString& Payload)
 {
 	UE_LOG(LogUWScripting, Log, TEXT("BroadcastMessage: [%s] %s"), *Channel.ToString(), *Payload);
-	// Delegate to GameplayMessageSubsystem
+
+	UUWGameplayMessageSubsystem* MessageSub = UUWGameplayMessageSubsystem::Get(this);
+	if (MessageSub)
+	{
+		FUWGameplayMessage Message;
+		Message.Channel = Channel;
+		Message.Metadata.Add(FName("Payload"), Payload);
+		MessageSub->BroadcastMessage(Channel, Message);
+	}
+	else
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("BroadcastMessage: UUWGameplayMessageSubsystem not available"));
+	}
 }
 
 void UUWScriptingSubsystem::ScriptLog(const FString& Message)
@@ -380,7 +424,29 @@ int32 UUWScriptingSubsystem::RandomInt(int32 Min, int32 Max)
 void UUWScriptingSubsystem::DelayedCall(float Seconds, const FString& CallbackName)
 {
 	UE_LOG(LogUWScripting, Log, TEXT("DelayedCall: %fs -> %s"), Seconds, *CallbackName);
-	// Integrate with UWDeferredTaskSubsystem for actual delayed execution
+
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World)
+	{
+		UE_LOG(LogUWScripting, Warning, TEXT("DelayedCall: no world available"));
+		return;
+	}
+
+	FTimerHandle Handle;
+	FString CapturedCallback = CallbackName;
+	World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this,
+		[this, CapturedCallback]()
+		{
+			UFunction* Func = GetClass()->FindFunctionByName(*CapturedCallback);
+			if (Func)
+			{
+				ProcessEvent(Func, nullptr);
+			}
+			else
+			{
+				UE_LOG(LogUWScripting, Warning, TEXT("DelayedCall: callback '%s' not found as UFUNCTION"), *CapturedCallback);
+			}
+		}), Seconds, false);
 }
 
 // ========== Actor Transforms (NEW — for AI Editor Lua) ==========
@@ -461,6 +527,35 @@ bool UUWScriptingSubsystem::SetActorProperty(const FString& ActorID, FName Prope
 		UE_LOG(LogUWScripting, Warning,
 			TEXT("SetActorProperty: BLOCKED write to '%s.%s' (actor '%s'): %s"),
 			*Container->GetClass()->GetName(), *PropertyName.ToString(), *ActorID, *BlockReason);
+		return false;
+	}
+
+	// SECURITY: ImportText_Direct supports object refs, struct literals, and complex
+	// types that we don't want scripts to forge.
+	//   - FObjectProperty: would let a script point any UObject* at an arbitrary asset/actor
+	//     ("/Game/...") and bypass authority checks.
+	//   - FStructProperty: structs may embed object refs / replicated state we can't
+	//     individually filter.
+	//   - FStrProperty: cap to 1KB to prevent unbounded heap blow-up.
+	if (CastField<FObjectProperty>(Prop) != nullptr)
+	{
+		UE_LOG(LogUWScripting, Warning,
+			TEXT("SetActorProperty: rejected FObjectProperty '%s' on '%s' — object refs cannot be set via script"),
+			*PropertyName.ToString(), *ActorID);
+		return false;
+	}
+	if (CastField<FStructProperty>(Prop) != nullptr)
+	{
+		UE_LOG(LogUWScripting, Warning,
+			TEXT("SetActorProperty: rejected FStructProperty '%s' on '%s' — struct literals not allowed via script"),
+			*PropertyName.ToString(), *ActorID);
+		return false;
+	}
+	if (CastField<FStrProperty>(Prop) != nullptr && Value.Len() > 1024)
+	{
+		UE_LOG(LogUWScripting, Warning,
+			TEXT("SetActorProperty: rejected FStrProperty '%s' on '%s' — value length %d exceeds 1024-byte cap"),
+			*PropertyName.ToString(), *ActorID, Value.Len());
 		return false;
 	}
 
@@ -601,114 +696,28 @@ FString UUWScriptingSubsystem::GetActorClass(const FString& ActorID) const
 
 bool UUWScriptingSubsystem::Undo()
 {
-	// UWCreatorSubsystem is a UWorldSubsystem in the UWCreator module.
-	// We avoid a compile-time dependency by looking up the class and calling Undo() via
-	// UE reflection (FindFunctionByName + ProcessEvent). This keeps UEWorldsCore free of
-	// circular dependencies on UWCreator.
-	UWorld* World = GetGameInstance()->GetWorld();
-	if (!World)
+	if (FUWCoreDelegates::OnUndoRequested.IsBound())
 	{
-		UE_LOG(LogUWScripting, Warning, TEXT("Undo: No world available"));
-		return false;
+		bool bResult = FUWCoreDelegates::OnUndoRequested.Execute();
+		UE_LOG(LogUWScripting, Log, TEXT("Undo: %s"), bResult ? TEXT("Success") : TEXT("Nothing to undo"));
+		return bResult;
 	}
 
-	// Find the UWCreatorSubsystem class at runtime
-	static UClass* CreatorSubsystemClass = FindObject<UClass>(nullptr, TEXT("/Script/UWCreator.UWCreatorSubsystem"));
-	if (!CreatorSubsystemClass)
-	{
-		// Try loading the class if not yet found (module may not be loaded yet)
-		CreatorSubsystemClass = LoadClass<UWorldSubsystem>(nullptr, TEXT("/Script/UWCreator.UWCreatorSubsystem"));
-	}
-
-	if (!CreatorSubsystemClass)
-	{
-		UE_LOG(LogUWScripting, Warning, TEXT("Undo: UWCreatorSubsystem class not found — UWCreator module may not be loaded"));
-		return false;
-	}
-
-	UWorldSubsystem* CreatorSubsystem = World->GetSubsystemBase(CreatorSubsystemClass);
-	if (!CreatorSubsystem)
-	{
-		UE_LOG(LogUWScripting, Warning, TEXT("Undo: UWCreatorSubsystem instance not found in world"));
-		return false;
-	}
-
-	// Call Undo() via UE reflection.
-	// UFunction with bool return: ProcessEvent expects a params buffer where the return
-	// property is written by the callee.
-	UFunction* UndoFunc = CreatorSubsystemClass->FindFunctionByName(TEXT("Undo"));
-	if (!UndoFunc)
-	{
-		UE_LOG(LogUWScripting, Warning, TEXT("Undo: Undo function not found on UWCreatorSubsystem"));
-		return false;
-	}
-
-	// Allocate a buffer for the function params (includes return value)
-	uint8 ParamsBuffer[256];
-	FMemory::Memzero(ParamsBuffer, sizeof(ParamsBuffer));
-	CreatorSubsystem->ProcessEvent(UndoFunc, ParamsBuffer);
-
-	// Extract the return value — for a simple bool UFUNCTION, it's the only property
-	bool bResult = false;
-	FProperty* ReturnProp = UndoFunc->GetReturnProperty();
-	if (ReturnProp)
-	{
-		ReturnProp->CopyCompleteValue(&bResult, ReturnProp->ContainerPtrToValuePtr<void>(ParamsBuffer));
-	}
-
-	UE_LOG(LogUWScripting, Log, TEXT("Undo: %s"), bResult ? TEXT("Success") : TEXT("Nothing to undo"));
-	return bResult;
+	UE_LOG(LogUWScripting, Warning, TEXT("Undo: no handler bound (UWCreator module may not be loaded)"));
+	return false;
 }
 
 bool UUWScriptingSubsystem::Redo()
 {
-	// Same reflection-based approach as Undo() to avoid circular dependency.
-	UWorld* World = GetGameInstance()->GetWorld();
-	if (!World)
+	if (FUWCoreDelegates::OnRedoRequested.IsBound())
 	{
-		UE_LOG(LogUWScripting, Warning, TEXT("Redo: No world available"));
-		return false;
+		bool bResult = FUWCoreDelegates::OnRedoRequested.Execute();
+		UE_LOG(LogUWScripting, Log, TEXT("Redo: %s"), bResult ? TEXT("Success") : TEXT("Nothing to redo"));
+		return bResult;
 	}
 
-	static UClass* CreatorSubsystemClass = FindObject<UClass>(nullptr, TEXT("/Script/UWCreator.UWCreatorSubsystem"));
-	if (!CreatorSubsystemClass)
-	{
-		CreatorSubsystemClass = LoadClass<UWorldSubsystem>(nullptr, TEXT("/Script/UWCreator.UWCreatorSubsystem"));
-	}
-
-	if (!CreatorSubsystemClass)
-	{
-		UE_LOG(LogUWScripting, Warning, TEXT("Redo: UWCreatorSubsystem class not found — UWCreator module may not be loaded"));
-		return false;
-	}
-
-	UWorldSubsystem* CreatorSubsystem = World->GetSubsystemBase(CreatorSubsystemClass);
-	if (!CreatorSubsystem)
-	{
-		UE_LOG(LogUWScripting, Warning, TEXT("Redo: UWCreatorSubsystem instance not found in world"));
-		return false;
-	}
-
-	UFunction* RedoFunc = CreatorSubsystemClass->FindFunctionByName(TEXT("Redo"));
-	if (!RedoFunc)
-	{
-		UE_LOG(LogUWScripting, Warning, TEXT("Redo: Redo function not found on UWCreatorSubsystem"));
-		return false;
-	}
-
-	uint8 ParamsBuffer[256];
-	FMemory::Memzero(ParamsBuffer, sizeof(ParamsBuffer));
-	CreatorSubsystem->ProcessEvent(RedoFunc, ParamsBuffer);
-
-	bool bResult = false;
-	FProperty* ReturnProp = RedoFunc->GetReturnProperty();
-	if (ReturnProp)
-	{
-		ReturnProp->CopyCompleteValue(&bResult, ReturnProp->ContainerPtrToValuePtr<void>(ParamsBuffer));
-	}
-
-	UE_LOG(LogUWScripting, Log, TEXT("Redo: %s"), bResult ? TEXT("Success") : TEXT("Nothing to redo"));
-	return bResult;
+	UE_LOG(LogUWScripting, Warning, TEXT("Redo: no handler bound (UWCreator module may not be loaded)"));
+	return false;
 }
 
 // ========== Scene Context (NEW) ==========
@@ -931,7 +940,8 @@ AActor* UUWScriptingSubsystem::FindActorByID(const FString& ActorID) const
 void UUWScriptingSubsystem::ClearActorCache()
 {
 	ActorIDCache.Empty();
-	UE_LOG(LogUWScripting, Log, TEXT("ClearActorCache: actor ID cache cleared"));
+	ClassPathCache.Empty();
+	UE_LOG(LogUWScripting, Log, TEXT("ClearActorCache: actor ID cache and class path cache cleared"));
 }
 
 void UUWScriptingSubsystem::InvalidateSpawnableCache()

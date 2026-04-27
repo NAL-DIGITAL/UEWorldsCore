@@ -65,6 +65,9 @@ namespace UWTags
     extern UEWORLDSCORE_API FNativeGameplayTag Damage_Void;
     extern UEWORLDSCORE_API FNativeGameplayTag Damage_Environment;
 
+    // SetByCaller magnitude tags
+    extern UEWORLDSCORE_API FNativeGameplayTag Damage_Overflow;
+
     // Modifier Operations
     extern UEWORLDSCORE_API FNativeGameplayTag Modifier_Op_Additive;
     extern UEWORLDSCORE_API FNativeGameplayTag Modifier_Op_Multiplicative;

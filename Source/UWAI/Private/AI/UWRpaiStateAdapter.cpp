@@ -11,7 +11,11 @@
 #include "AI/UWNPCTypes.h"
 #include "AI/UWAITypes.h"
 #include "AI/UWAITags.h"
+#include "AI/UWAISubsystem.h"
+#include "AI/UWNPCCharacter.h"
 #include "Core/RpaiState.h"
+#include "GameplayTagAssetInterface.h"
+#include "EngineUtils.h"
 #include "UWAI.h"
 
 UUWRpaiStateAdapter::UUWRpaiStateAdapter()
@@ -190,10 +194,75 @@ void UUWRpaiStateAdapter::SyncToRpaiState(URpaiState* State) const
 		}
 	}
 
-	// Ally state — count nearby allies from perceived actors
+	// Ally state — count nearby allies in the same group or with matching NPCType tags
 	int32 AllyCount = 0;
 	float LowestAllyHP = 1.0f;
-	// Ally detection via perception is simplified — full integration in Task 11
+	if (UWorld* AllyWorld = Owner->GetWorld())
+	{
+		if (UUWAISubsystem* AISub = AllyWorld->GetSubsystem<UUWAISubsystem>())
+		{
+			// Query NPCs within ally detection range
+			constexpr float AllyDetectionRadius = 2000.0f;
+			TArray<AUWCharacter*> NearbyNPCs = AISub->GetNPCsInRange(OwnerLocation, AllyDetectionRadius);
+
+			// Get our group handle (if any) for group-based ally detection
+			FUWGroupHandle MyGroupHandle;
+			if (UUWNPCGroupSubsystem* GroupSys = AllyWorld->GetSubsystem<UUWNPCGroupSubsystem>())
+			{
+				MyGroupHandle = GroupSys->GetNPCGroup(FUWNPCHandle(Owner->GetUniqueID()));
+			}
+
+			for (AUWCharacter* NearbyNPC : NearbyNPCs)
+			{
+				if (!NearbyNPC || NearbyNPC == Owner)
+				{
+					continue;
+				}
+
+				// Check if ally: same group, or same NPCType tag (faction)
+				bool bIsAlly = false;
+
+				// Group-based check
+				if (MyGroupHandle.IsValid())
+				{
+					if (UUWNPCGroupSubsystem* GroupSys = AllyWorld->GetSubsystem<UUWNPCGroupSubsystem>())
+					{
+						FUWGroupHandle TheirGroup = GroupSys->GetNPCGroup(FUWNPCHandle(NearbyNPC->GetUniqueID()));
+						if (TheirGroup == MyGroupHandle)
+						{
+							bIsAlly = true;
+						}
+					}
+				}
+
+				// Tag-based check: NPC with matching NPCType (e.g., both are Guards)
+				if (!bIsAlly)
+				{
+					const AUWNPCCharacter* MyNPC = Cast<AUWNPCCharacter>(Owner);
+					const AUWNPCCharacter* OtherNPC = Cast<AUWNPCCharacter>(NearbyNPC);
+					if (MyNPC && OtherNPC && MyNPC->NPCData && OtherNPC->NPCData)
+					{
+						if (MyNPC->NPCData->NPCType.IsValid() &&
+							MyNPC->NPCData->NPCType == OtherNPC->NPCData->NPCType)
+						{
+							bIsAlly = true;
+						}
+					}
+				}
+
+				if (bIsAlly)
+				{
+					++AllyCount;
+					// Track lowest ally health
+					if (UUWRpaiStateAdapter* AllyAdapter = NearbyNPC->FindComponentByClass<UUWRpaiStateAdapter>())
+					{
+						const float AllyHP = AllyAdapter->GetOwnerHealthPercent();
+						LowestAllyHP = FMath::Min(LowestAllyHP, AllyHP);
+					}
+				}
+			}
+		}
+	}
 	State->SetInt(UWAIStateKeys::NearbyAllyCount, AllyCount);
 	State->SetFloat(UWAIStateKeys::LowestAllyHealth, LowestAllyHP);
 
@@ -209,8 +278,44 @@ void UUWRpaiStateAdapter::SyncToRpaiState(URpaiState* State) const
 		State->SetInt(UWAIStateKeys::BossPhaseIndex, 0);
 	}
 
-	// Affordance — nearby usable objects count (full scan deferred to Task 11)
-	State->SetInt(UWAIStateKeys::NearbyAffordanceCount, 0);
+	// Affordance — count nearby actors with UW affordance tags (Interact, Use, etc.)
+	int32 AffordanceCount = 0;
+	if (UWorld* AffordWorld = Owner->GetWorld())
+	{
+		constexpr float AffordanceRadius = 1500.0f;
+		const float AffordRadiusSq = AffordanceRadius * AffordanceRadius;
+
+		for (TActorIterator<AActor> It(AffordWorld); It; ++It)
+		{
+			AActor* CandidateActor = *It;
+			if (!CandidateActor || CandidateActor == Owner || CandidateActor->IsPendingKillPending())
+			{
+				continue;
+			}
+
+			if (FVector::DistSquared(OwnerLocation, CandidateActor->GetActorLocation()) > AffordRadiusSq)
+			{
+				continue;
+			}
+
+			const IGameplayTagAssetInterface* TagInterface = Cast<IGameplayTagAssetInterface>(CandidateActor);
+			if (!TagInterface)
+			{
+				continue;
+			}
+
+			FGameplayTagContainer ActorTags;
+			TagInterface->GetOwnedGameplayTags(ActorTags);
+
+			// Check for any UW.Affordance.* tag
+			const FGameplayTag AffordanceParent = FGameplayTag::RequestGameplayTag(TEXT("UW.Affordance"), false);
+			if (AffordanceParent.IsValid() && ActorTags.HasTag(AffordanceParent))
+			{
+				++AffordanceCount;
+			}
+		}
+	}
+	State->SetInt(UWAIStateKeys::NearbyAffordanceCount, AffordanceCount);
 }
 
 FVector UUWRpaiStateAdapter::GetNextPatrolPoint()

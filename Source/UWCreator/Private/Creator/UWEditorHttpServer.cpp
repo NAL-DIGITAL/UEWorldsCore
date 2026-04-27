@@ -23,7 +23,7 @@
 
 static TAutoConsoleVariable<int32> CVarHttpPort(
 	TEXT("uw.EditorHttpPort"),
-	8090,
+	8095,
 	TEXT("Port for the UW Editor HTTP server. Set to 0 to disable auto-start."),
 	ECVF_Default);
 
@@ -39,7 +39,12 @@ static TAutoConsoleVariable<FString> CVarHttpAllowedOrigin(
 
 bool UUWEditorHttpServer::ShouldCreateSubsystem(UObject* Outer) const
 {
+#if UE_BUILD_SHIPPING
+	// HTTP editor server must not exist in shipping builds — attack surface reduction.
+	return false;
+#else
 	return true;
+#endif
 }
 
 void UUWEditorHttpServer::Initialize(FSubsystemCollectionBase& Collection)
@@ -82,7 +87,7 @@ void UUWEditorHttpServer::StartServer(int32 Port)
 
 	// Generate authentication token
 	AuthToken = FGuid::NewGuid().ToString();
-	UE_LOG(LogUWCreator, Log, TEXT("UWEditorHttpServer: Auth token generated: %s"), *AuthToken);
+	UE_LOG(LogUWCreator, Log, TEXT("UWEditorHttpServer: Auth token generated: ...%s"), *AuthToken.Right(4));
 
 	// Set allowed CORS origin
 	AllowedOrigin = CVarHttpAllowedOrigin.GetValueOnGameThread();
@@ -288,7 +293,8 @@ TSharedPtr<FJsonObject> UUWEditorHttpServer::ParseRequestBody(const FHttpServerR
 		return nullptr;
 	}
 
-	const FString BodyString = FString(UTF8_TO_TCHAR(reinterpret_cast<const char*>(Request.Body.GetData())));
+	const FUTF8ToTCHAR Converter(reinterpret_cast<const ANSICHAR*>(Request.Body.GetData()), Request.Body.Num());
+	const FString BodyString(Converter.Length(), Converter.Get());
 
 	TSharedPtr<FJsonObject> JsonObject;
 	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(BodyString);
@@ -307,8 +313,17 @@ FUWPropertyValue UUWEditorHttpServer::JsonToPropertyValue(const TSharedPtr<FJson
 		return FUWPropertyValue::FromString(TEXT(""));
 	}
 
-	const FString Type = PropObj->GetStringField(TEXT("type"));
-	const FString Value = PropObj->GetStringField(TEXT("value"));
+	// Use TryGetStringField to avoid assertion on missing fields
+	FString Type;
+	if (!PropObj->TryGetStringField(TEXT("type"), Type))
+	{
+		return FUWPropertyValue::FromString(TEXT(""));
+	}
+	FString Value;
+	if (!PropObj->TryGetStringField(TEXT("value"), Value))
+	{
+		return FUWPropertyValue::FromString(TEXT(""));
+	}
 
 	if (Type == TEXT("bool"))
 	{
@@ -363,7 +378,11 @@ void UUWEditorHttpServer::SendJsonResponse(const FHttpResultCallback& OnComplete
 
 void UUWEditorHttpServer::SendErrorResponse(const FHttpResultCallback& OnComplete, int32 StatusCode, const FString& Message)
 {
-	const FString ErrorJson = FString::Printf(TEXT("{\"error\":\"%s\"}"), *Message.ReplaceCharWithEscapedChar());
+	TSharedPtr<FJsonObject> ErrorObj = MakeShared<FJsonObject>();
+	ErrorObj->SetStringField(TEXT("error"), Message);
+	FString ErrorJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&ErrorJson);
+	FJsonSerializer::Serialize(ErrorObj.ToSharedRef(), Writer);
 	SendJsonResponse(OnComplete, StatusCode, ErrorJson);
 }
 
@@ -515,7 +534,8 @@ bool UUWEditorHttpServer::HandlePostWorld(const FHttpServerRequest& Request, con
 		return true;
 	}
 
-	const FString BodyString = FString(UTF8_TO_TCHAR(reinterpret_cast<const char*>(Request.Body.GetData())));
+	const FUTF8ToTCHAR WorldConverter(reinterpret_cast<const ANSICHAR*>(Request.Body.GetData()), Request.Body.Num());
+	const FString BodyString(WorldConverter.Length(), WorldConverter.Get());
 
 	if (!Creator->LoadWorldFromJson(BodyString))
 	{
@@ -988,7 +1008,8 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 		return true;
 	}
 
-	const FString Description = Body->GetStringField(TEXT("description"));
+	FString Description;
+	Body->TryGetStringField(TEXT("description"), Description);
 
 	const TArray<TSharedPtr<FJsonValue>>* CommandsArray;
 	if (!Body->TryGetArrayField(TEXT("commands"), CommandsArray))
@@ -997,8 +1018,16 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 		return true;
 	}
 
-	int32 SuccessCount = 0;
+	// Enforce maximum batch size to prevent a single request from bypassing rate limits
+	static constexpr int32 MaxBatchSize = 50;
+	if (CommandsArray->Num() > MaxBatchSize)
+	{
+		SendErrorResponse(OnComplete, 400,
+			FString::Printf(TEXT("Batch too large: %d commands exceeds maximum of %d"), CommandsArray->Num(), MaxBatchSize));
+		return true;
+	}
 
+	// Validation pass: check all commands are well-formed before executing any
 	for (int32 i = 0; i < CommandsArray->Num(); ++i)
 	{
 		const TSharedPtr<FJsonObject> CmdObj = (*CommandsArray)[i]->AsObject();
@@ -1008,11 +1037,84 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 			return true;
 		}
 
-		const FString Action = CmdObj->GetStringField(TEXT("action"));
+		FString Action;
+		if (!CmdObj->TryGetStringField(TEXT("action"), Action) || Action.IsEmpty())
+		{
+			SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Command %d: missing or empty 'action' field"), i));
+			return true;
+		}
 
 		if (Action == TEXT("spawn"))
 		{
-			const FString ClassPath = CmdObj->GetStringField(TEXT("classPath"));
+			if (!CmdObj->HasField(TEXT("classPath")))
+			{
+				SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Command %d: spawn requires classPath"), i));
+				return true;
+			}
+		}
+		else if (Action == TEXT("delete"))
+		{
+			FString ActorID;
+			CmdObj->TryGetStringField(TEXT("actorId"), ActorID);
+			if (ActorID.IsEmpty() || !Creator->FindActorByID(ActorID))
+			{
+				SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Command %d: actor '%s' not found"), i, *ActorID));
+				return true;
+			}
+		}
+		else if (Action == TEXT("transform"))
+		{
+			FString ActorID;
+			CmdObj->TryGetStringField(TEXT("actorId"), ActorID);
+			if (ActorID.IsEmpty() || !Creator->FindActorByID(ActorID))
+			{
+				SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Command %d: actor '%s' not found"), i, *ActorID));
+				return true;
+			}
+		}
+		else if (Action == TEXT("setProperty"))
+		{
+			FString ActorID;
+			CmdObj->TryGetStringField(TEXT("actorId"), ActorID);
+			if (ActorID.IsEmpty() || !Creator->FindActorByID(ActorID))
+			{
+				SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Command %d: actor '%s' not found"), i, *ActorID));
+				return true;
+			}
+		}
+		else if (Action == TEXT("connect"))
+		{
+			// Connect validation — both IDs must be present
+			if (!CmdObj->HasField(TEXT("sourceId")) || !CmdObj->HasField(TEXT("targetId")))
+			{
+				SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Command %d: connect requires sourceId and targetId"), i));
+				return true;
+			}
+		}
+		else
+		{
+			SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Unknown action '%s' at command %d"), *Action, i));
+			return true;
+		}
+	}
+
+	// Execution pass: record undo stack depth so we can roll back on failure
+	UUWCommandHistory* History = Creator->GetCommandHistory();
+	const int32 UndoDepthBefore = History ? History->GetHistoryDepth() : 0;
+	int32 SuccessCount = 0;
+	bool bFailed = false;
+	FString FailureReason;
+
+	for (int32 i = 0; i < CommandsArray->Num(); ++i)
+	{
+		const TSharedPtr<FJsonObject> CmdObj = (*CommandsArray)[i]->AsObject();
+		FString Action;
+		CmdObj->TryGetStringField(TEXT("action"), Action);
+
+		if (Action == TEXT("spawn"))
+		{
+			FString ClassPath;
+			CmdObj->TryGetStringField(TEXT("classPath"), ClassPath);
 
 			FVector Location = FVector::ZeroVector;
 			const TSharedPtr<FJsonObject>* LocationObj;
@@ -1057,33 +1159,28 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 			const FString ActorID = Creator->SpawnActor(ClassPath, Location, Rotation, Properties);
 			if (ActorID.IsEmpty())
 			{
-				SendErrorResponse(OnComplete, 500,
-					FString::Printf(TEXT("Batch failed at command %d: spawn '%s' failed"), i, *ClassPath));
-				return true;
+				bFailed = true;
+				FailureReason = FString::Printf(TEXT("Batch failed at command %d: spawn '%s' failed"), i, *ClassPath);
+				break;
 			}
 		}
 		else if (Action == TEXT("delete"))
 		{
-			const FString ActorID = CmdObj->GetStringField(TEXT("actorId"));
+			FString ActorID;
+			CmdObj->TryGetStringField(TEXT("actorId"), ActorID);
 			if (!Creator->DeleteActor(ActorID))
 			{
-				SendErrorResponse(OnComplete, 500,
-					FString::Printf(TEXT("Batch failed at command %d: delete '%s' failed"), i, *ActorID));
-				return true;
+				bFailed = true;
+				FailureReason = FString::Printf(TEXT("Batch failed at command %d: delete '%s' failed"), i, *ActorID);
+				break;
 			}
 		}
 		else if (Action == TEXT("transform"))
 		{
-			const FString ActorID = CmdObj->GetStringField(TEXT("actorId"));
+			FString ActorID;
+			CmdObj->TryGetStringField(TEXT("actorId"), ActorID);
 
 			AActor* Actor = Creator->FindActorByID(ActorID);
-			if (!Actor)
-			{
-				SendErrorResponse(OnComplete, 500,
-					FString::Printf(TEXT("Batch failed at command %d: actor '%s' not found"), i, *ActorID));
-				return true;
-			}
-
 			FVector Location = Actor->GetActorLocation();
 			FRotator Rotation = Actor->GetActorRotation();
 			FVector Scale = Actor->GetActorScale3D();
@@ -1114,15 +1211,17 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 
 			if (!Creator->TransformActor(ActorID, Location, Rotation, Scale))
 			{
-				SendErrorResponse(OnComplete, 500,
-					FString::Printf(TEXT("Batch failed at command %d: transform '%s' failed"), i, *ActorID));
-				return true;
+				bFailed = true;
+				FailureReason = FString::Printf(TEXT("Batch failed at command %d: transform '%s' failed"), i, *ActorID);
+				break;
 			}
 		}
 		else if (Action == TEXT("setProperty"))
 		{
-			const FString ActorID = CmdObj->GetStringField(TEXT("actorId"));
-			const FString PropertyName = CmdObj->GetStringField(TEXT("propertyName"));
+			FString ActorID;
+			CmdObj->TryGetStringField(TEXT("actorId"), ActorID);
+			FString PropertyName;
+			CmdObj->TryGetStringField(TEXT("propertyName"), PropertyName);
 
 			FUWPropertyValue PropValue;
 			const TSharedPtr<FJsonObject>* PropValueObj;
@@ -1130,38 +1229,51 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 			{
 				PropValue = JsonToPropertyValue(*PropValueObj);
 			}
-			else if (CmdObj->HasField(TEXT("value")))
+			else
 			{
-				PropValue = FUWPropertyValue::FromString(CmdObj->GetStringField(TEXT("value")));
+				FString StrVal;
+				if (CmdObj->TryGetStringField(TEXT("value"), StrVal))
+				{
+					PropValue = FUWPropertyValue::FromString(StrVal);
+				}
 			}
 
 			if (!Creator->SetActorProperty(ActorID, PropertyName, PropValue))
 			{
-				SendErrorResponse(OnComplete, 500,
-					FString::Printf(TEXT("Batch failed at command %d: setProperty '%s.%s' failed"), i, *ActorID, *PropertyName));
-				return true;
+				bFailed = true;
+				FailureReason = FString::Printf(TEXT("Batch failed at command %d: setProperty '%s.%s' failed"), i, *ActorID, *PropertyName);
+				break;
 			}
 		}
 		else if (Action == TEXT("connect"))
 		{
-			const FString SourceID = CmdObj->GetStringField(TEXT("sourceId"));
-			const FString TargetID = CmdObj->GetStringField(TEXT("targetId"));
+			FString SourceID;
+			CmdObj->TryGetStringField(TEXT("sourceId"), SourceID);
+			FString TargetID;
+			CmdObj->TryGetStringField(TEXT("targetId"), TargetID);
 
 			if (!Creator->ConnectPrimitives(SourceID, TargetID))
 			{
-				SendErrorResponse(OnComplete, 500,
-					FString::Printf(TEXT("Batch failed at command %d: connect '%s' -> '%s' failed"), i, *SourceID, *TargetID));
-				return true;
+				bFailed = true;
+				FailureReason = FString::Printf(TEXT("Batch failed at command %d: connect '%s' -> '%s' failed"), i, *SourceID, *TargetID);
+				break;
 			}
-		}
-		else
-		{
-			SendErrorResponse(OnComplete, 400,
-				FString::Printf(TEXT("Unknown action '%s' at command %d"), *Action, i));
-			return true;
 		}
 
 		SuccessCount++;
+	}
+
+	// On failure, roll back all commands executed in this batch
+	if (bFailed && History)
+	{
+		const int32 CommandsToUndo = History->GetHistoryDepth() - UndoDepthBefore;
+		for (int32 j = 0; j < CommandsToUndo; ++j)
+		{
+			Creator->Undo();
+		}
+
+		SendErrorResponse(OnComplete, 500, FailureReason);
+		return true;
 	}
 
 	InvalidateWorldCache();

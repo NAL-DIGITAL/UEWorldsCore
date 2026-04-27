@@ -85,9 +85,13 @@ void UUWSaveSubsystem::SaveGameAsync(const FString& SlotName, int32 UserIndex)
 	FString FullSlotName = GetFullSlotName(SlotName);
 
 	FAsyncSaveGameToSlotDelegate Delegate;
-	Delegate.BindLambda([this, SlotName](const FString& InSlotName, const int32 InUserIndex, bool bSuccess)
+	TWeakObjectPtr<UUWSaveSubsystem> WeakThis(this);
+	Delegate.BindLambda([WeakThis, SlotName](const FString& InSlotName, const int32 InUserIndex, bool bSuccess)
 	{
-		HandleAsyncSaveComplete(SlotName, bSuccess);
+		if (UUWSaveSubsystem* Self = WeakThis.Get())
+		{
+			Self->HandleAsyncSaveComplete(SlotName, bSuccess);
+		}
 	});
 	UGameplayStatics::AsyncSaveGameToSlot(CurrentSave, FullSlotName, UserIndex, Delegate);
 }
@@ -147,9 +151,13 @@ void UUWSaveSubsystem::LoadGameAsync(const FString& SlotName, int32 UserIndex)
 	}
 
 	FAsyncLoadGameFromSlotDelegate Delegate;
-	Delegate.BindLambda([this, SlotName](const FString& InSlotName, const int32 InUserIndex, USaveGame* LoadedGame)
+	TWeakObjectPtr<UUWSaveSubsystem> WeakThis(this);
+	Delegate.BindLambda([WeakThis, SlotName](const FString& InSlotName, const int32 InUserIndex, USaveGame* LoadedGame)
 	{
-		HandleAsyncLoadComplete(SlotName, LoadedGame);
+		if (UUWSaveSubsystem* Self = WeakThis.Get())
+		{
+			Self->HandleAsyncLoadComplete(SlotName, LoadedGame);
+		}
 	});
 	UGameplayStatics::AsyncLoadGameFromSlot(FullSlotName, UserIndex, Delegate);
 }
@@ -386,7 +394,7 @@ void UUWSaveSubsystem::CollectModuleSaveData()
 	}
 
 	// Iterate all GameInstance subsystems looking for IUWModuleSaveable implementors
-	const TArray<UGameInstanceSubsystem*>& Subsystems = GI->GetSubsystemArray<UGameInstanceSubsystem>();
+	const TArray<UGameInstanceSubsystem*> Subsystems = GI->GetSubsystemArrayCopy<UGameInstanceSubsystem>();
 	for (UGameInstanceSubsystem* Subsystem : Subsystems)
 	{
 		if (!Subsystem)
@@ -412,10 +420,12 @@ void UUWSaveSubsystem::CollectModuleSaveData()
 		FMemoryWriter Writer(Buffer);
 		Saveable->WriteSaveData(Writer);
 
-		CurrentSave->ModuleSaveData.Add(SaveKey, MoveTemp(Buffer));
+		FUWModuleSaveBuffer SaveBuffer;
+		SaveBuffer.Data = MoveTemp(Buffer);
+		CurrentSave->ModuleSaveData.Add(SaveKey, MoveTemp(SaveBuffer));
 
 		UE_LOG(LogUEWorldsCore, Log, TEXT("UWSaveSubsystem::CollectModuleSaveData - Collected %d bytes from module '%s'"),
-			CurrentSave->ModuleSaveData[SaveKey].Num(), *SaveKey.ToString());
+			CurrentSave->ModuleSaveData[SaveKey].Data.Num(), *SaveKey.ToString());
 	}
 }
 
@@ -434,7 +444,7 @@ void UUWSaveSubsystem::RestoreModuleSaveData()
 	}
 
 	// Iterate all GameInstance subsystems looking for IUWModuleSaveable implementors
-	const TArray<UGameInstanceSubsystem*>& Subsystems = GI->GetSubsystemArray<UGameInstanceSubsystem>();
+	const TArray<UGameInstanceSubsystem*> Subsystems = GI->GetSubsystemArrayCopy<UGameInstanceSubsystem>();
 	for (UGameInstanceSubsystem* Subsystem : Subsystems)
 	{
 		if (!Subsystem)
@@ -454,19 +464,19 @@ void UUWSaveSubsystem::RestoreModuleSaveData()
 			continue;
 		}
 
-		TArray<uint8>* DataPtr = CurrentSave->ModuleSaveData.Find(SaveKey);
-		if (!DataPtr || DataPtr->Num() == 0)
+		FUWModuleSaveBuffer* BufferPtr = CurrentSave->ModuleSaveData.Find(SaveKey);
+		if (!BufferPtr || BufferPtr->Data.Num() == 0)
 		{
 			UE_LOG(LogUEWorldsCore, Verbose, TEXT("UWSaveSubsystem::RestoreModuleSaveData - No saved data for module '%s'"),
 				*SaveKey.ToString());
 			continue;
 		}
 
-		FMemoryReader Reader(*DataPtr);
+		FMemoryReader Reader(BufferPtr->Data);
 		Saveable->ReadSaveData(Reader);
 
 		UE_LOG(LogUEWorldsCore, Log, TEXT("UWSaveSubsystem::RestoreModuleSaveData - Restored %d bytes to module '%s'"),
-			DataPtr->Num(), *SaveKey.ToString());
+			BufferPtr->Data.Num(), *SaveKey.ToString());
 	}
 }
 

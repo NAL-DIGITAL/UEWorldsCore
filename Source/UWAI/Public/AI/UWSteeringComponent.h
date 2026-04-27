@@ -77,6 +77,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "UW|AI|Steering")
 	int32 AvoidanceRays = 5;
 
+	/** Multiplier for obstacle avoidance force intensity. */
+	UPROPERTY(EditAnywhere, Category = "UW|AI|Steering", meta = (ClampMin = "10.0"))
+	float AvoidanceStrength = 500.0f;
+
 private:
 	TArray<FUWSteeringWeight> ActiveBehaviors;
 	FVector Velocity = FVector::ZeroVector;
@@ -92,7 +96,8 @@ private:
 	static FVector CalcEvade(const FVector& Location, const FVector& ThreatLocation,
 	                         const FVector& ThreatVelocity, float InMaxSpeed);
 	static FVector CalcObstacleAvoidance(const FVector& Location, const FVector& Forward,
-	                                      float Speed, int32 NumRays, UWorld* World);
+	                                      float Speed, int32 NumRays, UWorld* World,
+	                                      float InAvoidanceStrength = 500.0f);
 	static FVector CalcAltitudeKeep(const FVector& Location, float MinAlt, float MaxAlt, UWorld* World);
 	static FVector CalcLeaderFollow(const FVector& Location, const FVector& LeaderLocation,
 	                                 const FVector& Offset, float InMaxSpeed);

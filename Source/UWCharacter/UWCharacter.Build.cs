@@ -32,6 +32,7 @@ public class UWCharacter : ModuleRules
 			"Slate",
 			"SlateCore",
 			"UMG",
+			"HTTP",                // Avatar UGC subsystem (FHttpModule::Get)
 			"Json",                // Avatar UGC subsystem (JSON serialization)
 			"JsonUtilities",
 			"VRExpansionPlugin",   // VR hand provider (private — doesn't leak to dependents)
@@ -42,9 +43,10 @@ public class UWCharacter : ModuleRules
 			"UWObjects"            // UWWater.h included in UWCharacter.cpp only (private, not public)
 		});
 
-		// Circular dependencies BROKEN (2026-03-26):
-		// - UWGameplay REMOVED: feedback now via FUWCoreDelegates::OnGameFeedbackRequested
-		// - UWCombat REMOVED: damage visuals now via FUWCoreDelegates::OnDamageVisualRequested
-		// - UWObjects moved from PUBLIC to PRIVATE: UWCharacter.h only forward-declares AUWWater
+		// Break circular dependency: UWCharacter <-> UWObjects
+		CircularlyReferencedDependentModules.AddRange(new string[]
+		{
+			"UWObjects"
+		});
 	}
 }

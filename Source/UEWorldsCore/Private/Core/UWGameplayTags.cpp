@@ -54,6 +54,7 @@ namespace UWTags
     UE_DEFINE_GAMEPLAY_TAG(Damage_Acid, "UW.Damage.Acid");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Void, "UW.Damage.Void");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Environment, "UW.Damage.Environment");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Overflow, "UW.Damage.Overflow");
 
     UE_DEFINE_GAMEPLAY_TAG(Modifier_Op_Additive, "UW.Modifier.Op.Additive");
     UE_DEFINE_GAMEPLAY_TAG(Modifier_Op_Multiplicative, "UW.Modifier.Op.Multiplicative");

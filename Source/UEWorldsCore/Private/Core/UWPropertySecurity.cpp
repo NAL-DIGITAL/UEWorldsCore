@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Core/UWPropertySecurity.h"
+#include "Core/UWScriptableTarget.h"
 #include "GameFramework/Actor.h"
 #include "Components/ActorComponent.h"
 
@@ -16,6 +17,7 @@ const TSet<FName>& FUWPropertySecurity::GetDeniedPropertyNames()
 		// Replication / networking
 		FName(TEXT("bReplicates")),
 		FName(TEXT("bAlwaysRelevant")),
+		FName(TEXT("bNetStartup")),
 		FName(TEXT("NetDormancy")),
 		FName(TEXT("NetUpdateFrequency")),
 		FName(TEXT("MinNetUpdateFrequency")),
@@ -24,6 +26,7 @@ const TSet<FName>& FUWPropertySecurity::GetDeniedPropertyNames()
 		FName(TEXT("bNetLoadOnClient")),
 		FName(TEXT("bOnlyRelevantToOwner")),
 		FName(TEXT("bReplicateMovement")),
+		FName(TEXT("bNetUseOwnerRelevancy")),
 
 		// Ownership / authority
 		FName(TEXT("Role")),
@@ -32,6 +35,9 @@ const TSet<FName>& FUWPropertySecurity::GetDeniedPropertyNames()
 		FName(TEXT("Instigator")),
 		FName(TEXT("OwningPlayerId")),
 		FName(TEXT("AuthorityPlayerId")),
+
+		// GAS / ability system — prevent overwriting ability/attribute pointers
+		FName(TEXT("AbilitySystemComponent")),
 
 		// Lua sandbox flags
 		FName(TEXT("bAllowIO")),
@@ -83,18 +89,16 @@ bool FUWPropertySecurity::IsOwnerAllowedForScripting(const UObject* OwnerObject)
 		return false;
 	}
 
-	// The actor (or its parent class) must be from a UW module.
-	// We check this by looking for "UW" prefix in the class hierarchy.
-	// AUWPrimitive is resolved at runtime to avoid hard include dependency on UWPrimitive.h
-	// which might create circular module dependencies. Instead we check the class name prefix.
-	for (const UClass* TestClass = OwnerActor->GetClass(); TestClass != nullptr; TestClass = TestClass->GetSuperClass())
+	// SECURITY: previously this used StartsWith("UW") on the class name, which is
+	// trivially bypassable — any plugin naming a class "UWAttacker" would pass.
+	// Instead we require the class to explicitly implement IUWScriptableTarget,
+	// which is an opt-in marker that AUWPrimitive / AUWCharacter implement.
+	for (UClass* TestClass = OwnerActor->GetClass(); TestClass != nullptr; TestClass = TestClass->GetSuperClass())
 	{
-		const FString ClassName = TestClass->GetName();
-		if (ClassName.StartsWith(TEXT("UW")))
+		if (TestClass->ImplementsInterface(UUWScriptableTarget::StaticClass()))
 		{
 			return true;
 		}
-		// Stop at AActor — don't need to walk further up
 		if (TestClass == AActor::StaticClass())
 		{
 			break;
@@ -126,6 +130,16 @@ bool FUWPropertySecurity::IsPropertyWritable(
 	if (GetDeniedPropertyNames().Contains(PropName))
 	{
 		OutReason = FString::Printf(TEXT("Property '%s' is on the security denylist"), *PropName.ToString());
+		UE_LOG(LogUWPropertySecurity, Warning, TEXT("BLOCKED: %s"), *OutReason);
+		return false;
+	}
+
+	// 1b. Pattern-based denylist — block replication internal properties (Rep_*)
+	//     and any property whose name contains "Authority" (e.g., bHasAuthority, AuthorityState)
+	const FString PropNameStr = PropName.ToString();
+	if (PropNameStr.StartsWith(TEXT("Rep_")) || PropNameStr.Contains(TEXT("Authority")))
+	{
+		OutReason = FString::Printf(TEXT("Property '%s' matches a denied pattern (Rep_* or *Authority*)"), *PropNameStr);
 		UE_LOG(LogUWPropertySecurity, Warning, TEXT("BLOCKED: %s"), *OutReason);
 		return false;
 	}

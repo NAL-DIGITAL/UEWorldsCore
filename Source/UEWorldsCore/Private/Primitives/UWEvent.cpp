@@ -65,7 +65,9 @@ void AUWEvent::Execute(AActor* EventInstigator)
 				DelayedExecuteHandle,
 				FTimerDelegate::CreateWeakLambda(this, [this]()
 				{
-					Internal_Execute(PendingInstigator.Get());
+					AActor* DelayedInstigator = PendingInstigator.Get();
+					// PendingInstigator may have been destroyed during the delay — safe to pass nullptr
+					Internal_Execute(DelayedInstigator);
 				}),
 				ExecutionDelay,
 				false
@@ -96,15 +98,16 @@ void AUWEvent::Internal_Execute(AActor* EventInstigator)
 	{
 		if (Effect.EffectDelay > 0.0f)
 		{
-			// Schedule delayed effect
+			// Schedule delayed effect — capture instigator as WeakObjectPtr to avoid dangling pointer
 			if (UWorld* World = GetWorld())
 			{
 				FTimerHandle EffectTimerHandle;
+				TWeakObjectPtr<AActor> WeakInstigator = EventInstigator;
 				World->GetTimerManager().SetTimer(
 					EffectTimerHandle,
-					FTimerDelegate::CreateWeakLambda(this, [this, Effect, EventInstigator]()
+					FTimerDelegate::CreateWeakLambda(this, [this, Effect, WeakInstigator]()
 					{
-						ExecuteEffect(Effect, EventInstigator);
+						ExecuteEffect(Effect, WeakInstigator.Get());
 					}),
 					Effect.EffectDelay,
 					false

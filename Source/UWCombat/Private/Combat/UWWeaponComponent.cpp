@@ -306,8 +306,29 @@ bool UUWWeaponComponent::CanFire() const
 // Server RPCs
 // ========================================================================
 
+bool UUWWeaponComponent::ServerStartFire_Validate()
+{
+	// No payload — accept on the validator and let _Implementation enforce fire-rate.
+	return true;
+}
+
 void UUWWeaponComponent::ServerStartFire_Implementation()
 {
+	// SECURITY: enforce server-side fire rate. Allow ~10% leeway to absorb network jitter.
+	// A cheat client can spam this RPC to fire faster than its weapon's FireRate.
+	const FUWWeaponStats Stats = GetCurrentWeaponStats();
+	const float FireRate = FMath::Max(Stats.FireRate, 0.01f);
+	const float MinInterval = (1.0f / FireRate) * 0.9f;
+	if (UWorld* World = GetWorld())
+	{
+		const float Now = World->GetTimeSeconds();
+		if ((Now - LastServerFireTime) < MinInterval)
+		{
+			// Rate-violation: silently drop the request.
+			return;
+		}
+		LastServerFireTime = Now;
+	}
 	StartFire();
 }
 
@@ -321,8 +342,22 @@ void UUWWeaponComponent::ServerReload_Implementation()
 	Reload();
 }
 
+bool UUWWeaponComponent::ServerSwitchWeapon_Validate(EUWWeaponSlot Slot)
+{
+	// EUWWeaponSlot has 4 valid entries (Primary..Special). Reject anything else.
+	const uint8 Raw = static_cast<uint8>(Slot);
+	const uint8 MaxValid = static_cast<uint8>(EUWWeaponSlot::Special);
+	return Raw <= MaxValid;
+}
+
 void UUWWeaponComponent::ServerSwitchWeapon_Implementation(EUWWeaponSlot Slot)
 {
+	// SECURITY: ensure the requested slot actually has a weapon equipped.
+	// Without this, a client could "switch" to a weapon that was never granted.
+	if (!EquippedWeapons.Contains(Slot) || EquippedWeapons[Slot] == nullptr)
+	{
+		return;
+	}
 	SwitchWeapon(Slot);
 }
 

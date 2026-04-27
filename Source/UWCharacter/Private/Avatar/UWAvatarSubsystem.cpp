@@ -669,3 +669,82 @@ void UUWAvatarSubsystem::SaveData()
 
 	UGameplayStatics::SaveGameToSlot(AvatarSave, AvatarSlotName, UserIndex);
 }
+
+// ---------------------------------------------------------------------------
+// IUWModuleSaveable — central save pipeline integration
+// ---------------------------------------------------------------------------
+
+void UUWAvatarSubsystem::WriteSaveData(FMemoryWriter& Ar)
+{
+	// Serialize owned items
+	Ar << OwnedItems;
+
+	// Serialize current avatar ID
+	FString CurrentID = CurrentAvatar.AvatarID;
+	Ar << CurrentID;
+
+	// Serialize saved avatar count and their IDs + display names
+	int32 AvatarCount = SavedAvatars.Num();
+	Ar << AvatarCount;
+	for (const FUWAvatarConfiguration& Avatar : SavedAvatars)
+	{
+		FString ID = Avatar.AvatarID;
+		FString Name = Avatar.DisplayName;
+		Ar << ID << Name;
+	}
+
+	// Serialize saved outfit count and their IDs
+	int32 OutfitCount = SavedOutfits.Num();
+	Ar << OutfitCount;
+	for (const FUWAvatarOutfit& Outfit : SavedOutfits)
+	{
+		FString ID = Outfit.OutfitID;
+		FString Name = Outfit.OutfitName;
+		Ar << ID << Name;
+	}
+}
+
+void UUWAvatarSubsystem::ReadSaveData(FMemoryReader& Ar)
+{
+	// Deserialize owned items
+	Ar << OwnedItems;
+
+	// Deserialize current avatar ID and find the matching avatar
+	FString CurrentID;
+	Ar << CurrentID;
+
+	// Deserialize saved avatar count (metadata only — full configs come from the avatar-specific slot)
+	int32 AvatarCount = 0;
+	Ar << AvatarCount;
+	for (int32 i = 0; i < AvatarCount; ++i)
+	{
+		FString ID, Name;
+		Ar << ID << Name;
+	}
+
+	// Deserialize saved outfit count (metadata only)
+	int32 OutfitCount = 0;
+	Ar << OutfitCount;
+	for (int32 i = 0; i < OutfitCount; ++i)
+	{
+		FString ID, Name;
+		Ar << ID << Name;
+	}
+
+	// Reload full avatar/outfit data from the dedicated avatar save slot
+	// to get the complete FUWAvatarConfiguration structs including meshes, proportions, etc.
+	LoadSavedData();
+
+	// If the central save specified a current avatar, apply it
+	if (!CurrentID.IsEmpty())
+	{
+		for (const FUWAvatarConfiguration& Avatar : SavedAvatars)
+		{
+			if (Avatar.AvatarID == CurrentID)
+			{
+				CurrentAvatar = Avatar;
+				break;
+			}
+		}
+	}
+}

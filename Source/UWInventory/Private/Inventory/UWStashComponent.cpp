@@ -109,7 +109,9 @@ bool UUWStashComponent::AddToStash(const FUWItemStack& Item)
 					OnStashChanged.Broadcast(this, i);
 
 					UE_LOG(LogUWInventory, Verbose, TEXT("Stash: Stacked %d x %s into slot %d"),
-						Item.Count, *Item.Item->DisplayName.ToString(), i);
+						Item.Count,
+						Item.Item ? *Item.Item->DisplayName.ToString() : TEXT("(null)"),
+						i);
 					return true;
 				}
 			}
@@ -121,7 +123,8 @@ bool UUWStashComponent::AddToStash(const FUWItemStack& Item)
 	if (EmptySlot < 0)
 	{
 		UE_LOG(LogUWInventory, Warning, TEXT("Stash: No room for %s (stash full, %d/%d slots)"),
-			*Item.Item->DisplayName.ToString(), GetOccupiedSlots(), MaxStashSlots);
+			Item.Item ? *Item.Item->DisplayName.ToString() : TEXT("(null)"),
+			GetOccupiedSlots(), MaxStashSlots);
 		return false;
 	}
 
@@ -129,7 +132,9 @@ bool UUWStashComponent::AddToStash(const FUWItemStack& Item)
 	OnStashChanged.Broadcast(this, EmptySlot);
 
 	UE_LOG(LogUWInventory, Verbose, TEXT("Stash: Added %d x %s to slot %d"),
-		Item.Count, *Item.Item->DisplayName.ToString(), EmptySlot);
+		Item.Count,
+		Item.Item ? *Item.Item->DisplayName.ToString() : TEXT("(null)"),
+		EmptySlot);
 
 	return true;
 }

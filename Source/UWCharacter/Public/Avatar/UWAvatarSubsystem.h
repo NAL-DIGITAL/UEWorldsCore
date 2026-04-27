@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "GameFramework/SaveGame.h"
+#include "Save/IUWModuleSaveable.h"
 #include "UWAvatarTypes.h"
 #include "UWAvatarSubsystem.generated.h"
 
@@ -39,13 +40,18 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAvatarItemUnlocked, const FUWAvat
  * Avatar subsystem - manages avatar items, configurations, and outfits
  */
 UCLASS()
-class UWCHARACTER_API UUWAvatarSubsystem : public UGameInstanceSubsystem
+class UWCHARACTER_API UUWAvatarSubsystem : public UGameInstanceSubsystem, public IUWModuleSaveable
 {
 	GENERATED_BODY()
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
+
+	// IUWModuleSaveable interface — enables participation in central UWSaveSubsystem pipeline
+	virtual FName GetSaveKey() const override { return FName("Avatar"); }
+	virtual void WriteSaveData(FMemoryWriter& Ar) override;
+	virtual void ReadSaveData(FMemoryReader& Ar) override;
 
 	// --- Item Database ---
 

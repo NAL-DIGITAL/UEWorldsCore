@@ -209,11 +209,11 @@ void UUWCompanionComponent::Feed(FName ItemID)
 		return;
 	}
 
-	// Restore hunger (reduce by 30 points, clamped)
-	Stats.Hunger = FMath::Max(0.0f, Stats.Hunger - 30.0f);
+	// Restore hunger (reduce by configured amount, clamped)
+	Stats.Hunger = FMath::Max(0.0f, Stats.Hunger - FeedHungerRestore);
 
-	// Increase loyalty by 5 (clamped to 100)
-	Stats.Loyalty = FMath::Min(100.0f, Stats.Loyalty + 5.0f);
+	// Increase loyalty by configured bonus (clamped to 100)
+	Stats.Loyalty = FMath::Min(100.0f, Stats.Loyalty + FeedLoyaltyBonus);
 
 	// Feeding always improves mood
 	if (CurrentMood == EUWCompanionMood::Hungry || CurrentMood == EUWCompanionMood::Sad)

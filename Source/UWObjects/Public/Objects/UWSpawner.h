@@ -212,6 +212,9 @@ protected:
 	/** Handle activation */
 	virtual void Activate() override;
 
+	/** Handle incoming signals for spawner control */
+	virtual void ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const FUWSignalPayload& Payload) override;
+
 private:
 	/** Currently spawned actors */
 	TArray<TWeakObjectPtr<AActor>> SpawnedActors;

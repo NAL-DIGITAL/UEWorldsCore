@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Objects/UWExtractionZone.h"
+#include "Engine/OverlapResult.h"
 #include "Inventory/UWInventoryComponent.h"
 #include "Inventory/UWStashComponent.h"
 #include "Components/BoxComponent.h"
@@ -10,11 +11,45 @@
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/SpectatorPawn.h"
+#include "GenericTeamAgentInterface.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Net/Core/PushModel/PushModel.h"
 #include "EngineUtils.h"
 #include "UWObjects.h"
+
+namespace
+{
+	// Resolve the team identifier for a player using IGenericTeamAgentInterface
+	// (PC or Pawn may implement it). Falls back to PlayerId if no team interface
+	// is exposed — this means FFA worlds still get a stable per-player bucket.
+	int32 ResolveTeamId(APlayerController* PC)
+	{
+		if (!PC)
+		{
+			return -1;
+		}
+
+		if (IGenericTeamAgentInterface* TI = Cast<IGenericTeamAgentInterface>(PC))
+		{
+			return static_cast<int32>(TI->GetGenericTeamId().GetId());
+		}
+
+		if (APawn* Pawn = PC->GetPawn())
+		{
+			if (IGenericTeamAgentInterface* TIPawn = Cast<IGenericTeamAgentInterface>(Pawn))
+			{
+				return static_cast<int32>(TIPawn->GetGenericTeamId().GetId());
+			}
+		}
+
+		if (APlayerState* PS = PC->PlayerState)
+		{
+			return PS->GetPlayerId();
+		}
+		return -1;
+	}
+}
 
 AUWExtractionZone::AUWExtractionZone()
 {
@@ -276,21 +311,29 @@ bool AUWExtractionZone::CheckContested() const
 
 	const FVector ZoneCenter = GetActorLocation();
 
-	// Collect team IDs of players currently in the extraction zone
+	// Collect team IDs (NOT player IDs!) of players currently in the extraction zone.
+	// Two teammates standing in the zone is *not* a contest; two enemies is.
 	TSet<int32> ExtractingTeams;
 	for (const TWeakObjectPtr<APlayerController>& WeakPC : PlayersInZone)
 	{
 		if (APlayerController* PC = WeakPC.Get())
 		{
-			if (APlayerState* PS = PC->PlayerState)
+			const int32 TeamId = ResolveTeamId(PC);
+			if (TeamId != -1)
 			{
-				// Default team = 0 (FFA). In FFA, any other player is an "enemy".
-				ExtractingTeams.Add(PS->GetPlayerId());
+				ExtractingTeams.Add(TeamId);
 			}
 		}
 	}
 
-	// Check for any pawns within ContestRadius that are NOT players in the zone
+	// Multiple teams already inside the zone → contested.
+	if (ExtractingTeams.Num() >= 2)
+	{
+		return true;
+	}
+
+	// Check for any pawns within ContestRadius that belong to a different team
+	// from those already extracting.
 	TArray<FOverlapResult> Overlaps;
 	FCollisionShape ContestSphere = FCollisionShape::MakeSphere(ContestRadius);
 	World->OverlapMultiByChannel(Overlaps, ZoneCenter, FQuat::Identity,
@@ -322,7 +365,14 @@ bool AUWExtractionZone::CheckContested() const
 			continue;
 		}
 
-		// Another player is within contest radius but not extracting — contested
+		const int32 OtherTeamId = ResolveTeamId(OtherPC);
+		// If the nearby player is on the SAME team as someone extracting, ignore them.
+		if (OtherTeamId != -1 && ExtractingTeams.Contains(OtherTeamId))
+		{
+			continue;
+		}
+
+		// Another team's player is within contest radius — contested.
 		return true;
 	}
 

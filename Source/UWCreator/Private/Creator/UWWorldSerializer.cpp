@@ -779,7 +779,7 @@ bool UUWWorldSerializer::DocumentToWorld(const UObject* WorldContextObject, cons
 		AUWPrimitive* TargetPrim = Cast<AUWPrimitive>(*TargetPtr);
 		if (SourcePrim && TargetPrim)
 		{
-			SourcePrim->ConnectedPrimitives.AddUnique(TargetPrim);
+			SourcePrim->AddConnection(TargetPrim);
 		}
 	}
 

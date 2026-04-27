@@ -182,7 +182,7 @@ protected:
 	/** Warmup timer */
 	FTimerHandle WarmupTimerHandle;
 
-	/** Respawn timers */
+	/** Respawn timers — raw keys are safe because Logout() clears them; lambda captures use TWeakObjectPtr */
 	TMap<AController*, FTimerHandle> RespawnTimers;
 
 private:

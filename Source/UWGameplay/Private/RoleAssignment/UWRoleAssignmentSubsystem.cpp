@@ -315,6 +315,17 @@ EUWRoleTeam UUWRoleAssignmentSubsystem::CheckWinConditions()
 	const int32 AliveInnocents = GetAlivePlayerCount(EUWRoleTeam::Innocent);
 	const int32 AliveImpostors = GetAlivePlayerCount(EUWRoleTeam::Impostor);
 
+	// Draw: both sides eliminated simultaneously (e.g., last impostor and last innocent
+	// die in the same tick). Without this case, the function would return Spectator and
+	// the match would deadlock indefinitely waiting for a non-existent winner.
+	if (AliveImpostors == 0 && AliveInnocents == 0)
+	{
+		bMatchDecided = true;
+		UE_LOG(LogUWGameplay, Log, TEXT("UWRoleAssignment: DRAW (no players left on either team)."));
+		OnTeamWins.Broadcast(EUWRoleTeam::Undecided);
+		return EUWRoleTeam::Undecided;
+	}
+
 	// Innocents win: all Impostors eliminated
 	if (AliveImpostors == 0 && AliveInnocents > 0)
 	{
@@ -335,7 +346,7 @@ EUWRoleTeam UUWRoleAssignmentSubsystem::CheckWinConditions()
 		return EUWRoleTeam::Impostor;
 	}
 
-	// No winner yet
+	// No winner yet — return Spectator as a "no decision yet" sentinel.
 	return EUWRoleTeam::Spectator;
 }
 

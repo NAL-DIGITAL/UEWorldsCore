@@ -8,6 +8,11 @@ public class UWAI : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// UWAI is a heavy module (Mass + RPAI + ALSXT + AIModule).
+		// Cap unity batch size so 32-bit cl.exe heap is not exhausted
+		// during PCH creation on machines with smaller paging files.
+		MinSourceFilesForUnityBuildOverride = 32;
+
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core",
@@ -19,7 +24,9 @@ public class UWAI : ModuleRules
 			"UEWorldsCore",
 			"UWCharacter",
 			"MassEntity",
-			"StructUtils"
+			"StructUtils",
+			"OnlineSubsystem",       // FUniqueNetIdWrapper::ToString in pet save serialization
+			"OnlineSubsystemUtils"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

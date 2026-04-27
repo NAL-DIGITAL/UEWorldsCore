@@ -5,9 +5,8 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Animation/UWAnimationTypes.h"
+#include "ML/UWAnimOnnxModel.h"
 #include "UWNNEInferenceComponent.generated.h"
-
-class FUWAnimOnnxModel;
 
 /**
  * UUWNNEInferenceComponent — wraps FUWAnimOnnxModel for per-actor ML inference.

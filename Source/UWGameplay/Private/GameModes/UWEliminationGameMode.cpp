@@ -127,10 +127,10 @@ void AUWEliminationGameMode::OnPlayerDeath(AController* Player, AActor* Killer)
 			// Player has lives remaining, schedule respawn
 			// Use base class respawn with a short delay — weak pointer guards against disconnect
 			FTimerHandle& Timer = RespawnTimers.FindOrAdd(Player);
-			TWeakObjectPtr<AController> WeakPlayer(Player);
-			GetWorldTimerManager().SetTimer(Timer, [this, WeakPlayer]()
+			TWeakObjectPtr<AController> WeakPlayerForRespawn(Player);
+			GetWorldTimerManager().SetTimer(Timer, [this, WeakPlayerForRespawn]()
 			{
-				if (AController* P = WeakPlayer.Get())
+				if (AController* P = WeakPlayerForRespawn.Get())
 				{
 					if (RoundState == EUWRoundState::Active)
 					{

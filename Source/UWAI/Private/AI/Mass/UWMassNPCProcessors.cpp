@@ -222,65 +222,71 @@ void UUWMassFlockProcessor::Execute(FMassEntityManager& EntityManager, FMassExec
 		const auto FlockList = ChunkContext.GetFragmentView<FUWMassFlockFragment>();
 		auto SteeringList = ChunkContext.GetMutableFragmentView<FUWMassSteeringFragment>();
 
-		TArray<FMassEntityHandle> Neighbors;
-
 		for (int32 i = 0; i < NumEntities; ++i)
 		{
 			const FVector MyLocation = TransformList[i].GetTransform().GetLocation();
 			const FUWMassFlockFragment& Flock = FlockList[i];
 			const FMassEntityHandle MyHandle = ChunkContext.GetEntity(i);
 
-			Neighbors.Reset();
-			SpatialHash.QueryNeighbors(MyLocation, NeighborRadius, Neighbors);
+			// Query all neighbors with their locations for full Boids computation
+			TArray<TPair<FMassEntityHandle, FVector>> NeighborsWithLoc;
+			SpatialHash.QueryNeighborsWithLocations(MyLocation, NeighborRadius, NeighborsWithLoc);
 
-			if (Neighbors.Num() <= 1)
+			if (NeighborsWithLoc.Num() <= 1)
 			{
 				continue;
 			}
 
 			FVector Separation = FVector::ZeroVector;
 			FVector Alignment = FVector::ZeroVector;
-			FVector Cohesion = FVector::ZeroVector;
+			FVector CohesionCenter = FVector::ZeroVector;
 			int32 NeighborCount = 0;
 
-			for (const FMassEntityHandle& NeighborHandle : Neighbors)
+			for (const auto& [NHandle, NLocation] : NeighborsWithLoc)
 			{
-				if (NeighborHandle == MyHandle)
+				if (NHandle == MyHandle)
 				{
 					continue;
 				}
 
-				// We only have the entity handle — use spatial hash location data
-				// For a production system we'd read neighbor transforms directly,
-				// but the spatial hash already stores locations.
-				// Since we can't efficiently access arbitrary entity fragments here,
-				// we use the spatial hash's stored locations.
 				++NeighborCount;
+
+				// Cohesion: accumulate neighbor positions for center-of-mass
+				CohesionCenter += NLocation;
+
+				// Alignment: accumulate neighbor velocities (approximated by direction from us)
+				// In a full impl we'd read FMassVelocityFragment; use position delta as proxy
+				const FVector ToNeighbor = NLocation - MyLocation;
+				Alignment += ToNeighbor.GetSafeNormal();
 			}
 
-			// Simple Boids: use spatial hash neighbor locations directly
-			// The hash stores FCellEntry with Location
-			TArray<FMassEntityHandle> SepNeighbors;
-			SpatialHash.QueryNeighbors(MyLocation, SeparationRadius, SepNeighbors);
+			// Separation: steer away from very close neighbors (tighter radius)
+			TArray<TPair<FMassEntityHandle, FVector>> SepNeighbors;
+			SpatialHash.QueryNeighborsWithLocations(MyLocation, SeparationRadius, SepNeighbors);
 
-			// Separation: steer away from very close neighbors
-			for (const FMassEntityHandle& N : SepNeighbors)
+			for (const auto& [NHandle, NLocation] : SepNeighbors)
 			{
-				if (N == MyHandle)
+				if (NHandle == MyHandle)
 				{
 					continue;
 				}
-				// We approximate separation direction as away from center mass
-				Separation += (MyLocation - MyLocation).GetSafeNormal(); // placeholder
+				const FVector Away = MyLocation - NLocation;
+				const float DistSq = Away.SizeSquared();
+				if (DistSq > SMALL_NUMBER)
+				{
+					// Weight inversely by distance — closer neighbors push harder
+					Separation += Away.GetSafeNormal() / FMath::Sqrt(DistSq);
+				}
 			}
 
-			// For a real implementation, we'd need neighbor locations.
-			// The spatial hash stores them — let's use a dedicated query.
-			// For now, apply a simple wander + cohesion to home location.
-
-			// Cohesion toward home (simplified — real impl queries neighbor positions)
-			const FUWMassSteeringFragment& Steer = SteeringList[i];
+			// Finalize Cohesion and Alignment
 			FVector CohesionForce = FVector::ZeroVector;
+			if (NeighborCount > 0)
+			{
+				CohesionCenter /= static_cast<float>(NeighborCount);
+				CohesionForce = (CohesionCenter - MyLocation).GetSafeNormal();
+				Alignment = Alignment.GetSafeNormal();
+			}
 
 			// Apply Boids force to steering
 			SteeringList[i].CurrentForce +=
@@ -448,18 +454,18 @@ void UUWMassCombatProcessor::Execute(FMassEntityManager& EntityManager, FMassExe
 				{
 					Combat.State = EUWMassCombatState::Alert;
 				}
-				else
+				else if (!PlayerLocations.IsEmpty())
 				{
 					// Move toward nearest player
-					FVector NearestPlayer = MyLocation;
-					float MinDist = MAX_FLT;
-					for (const FVector& PLoc : PlayerLocations)
+					FVector NearestPlayer = PlayerLocations[0];
+					float MinDist = FVector::Dist(MyLocation, NearestPlayer);
+					for (int32 p = 1; p < PlayerLocations.Num(); ++p)
 					{
-						const float D = FVector::Dist(MyLocation, PLoc);
+						const float D = FVector::Dist(MyLocation, PlayerLocations[p]);
 						if (D < MinDist)
 						{
 							MinDist = D;
-							NearestPlayer = PLoc;
+							NearestPlayer = PlayerLocations[p];
 						}
 					}
 					Combat.ThreatDirection = (NearestPlayer - MyLocation).GetSafeNormal();

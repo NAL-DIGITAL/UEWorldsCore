@@ -1,8 +1,11 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Social/UWChatSubsystem.h"
+#include "Core/UWGameplayMessageSubsystem.h"
 #include "UWSocial.h"
 #include "Engine/GameInstance.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 
 UUWChatSubsystem* UUWChatSubsystem::Get(const UObject* WorldContextObject)
 {
@@ -30,11 +33,68 @@ void UUWChatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	InitializeDefaultConfigs();
+
+	// Listen for chat messages from other clients via GameplayMessage system
+	if (UUWGameplayMessageSubsystem* MsgSys = UUWGameplayMessageSubsystem::Get(GetGameInstance()))
+	{
+		FGameplayTag ChatChannel = FGameplayTag::RequestGameplayTag(FName("UW.Chat"), false);
+		if (ChatChannel.IsValid())
+		{
+			ChatMessageHandle = MsgSys->ListenForMessage(ChatChannel,
+				[this](FGameplayTag InChannel, const FUWGameplayMessage& Msg)
+				{
+					// Reconstruct chat message from gameplay message metadata
+					const FString* Body = Msg.Metadata.Find(FName("Body"));
+					const FString* SenderID = Msg.Metadata.Find(FName("SenderID"));
+					const FString* SenderName = Msg.Metadata.Find(FName("SenderName"));
+					const FString* MessageID = Msg.Metadata.Find(FName("MessageID"));
+					if (!Body || !SenderID)
+					{
+						return;
+					}
+
+					// Deduplicate: skip if we already have this message locally
+					const EUWChatChannel Channel = static_cast<EUWChatChannel>(Msg.IntValue);
+					const TArray<FUWChatMessage>* History = ChannelHistory.Find(Channel);
+					if (History && MessageID)
+					{
+						for (const FUWChatMessage& Existing : *History)
+						{
+							if (Existing.MessageID == *MessageID)
+							{
+								return; // Already received (local echo)
+							}
+						}
+					}
+
+					FUWChatMessage ChatMsg;
+					ChatMsg.MessageID = MessageID ? *MessageID : FGuid::NewGuid().ToString();
+					ChatMsg.Channel = Channel;
+					ChatMsg.MessageType = EUWChatMessageType::Normal;
+					ChatMsg.Body = *Body;
+					ChatMsg.SenderID = *SenderID;
+					ChatMsg.SenderDisplayName = SenderName ? *SenderName : TEXT("Unknown");
+					ChatMsg.Timestamp = FDateTime::UtcNow();
+
+					ReceiveMessage(ChatMsg);
+				});
+		}
+	}
+
 	UE_LOG(LogUWSocial, Log, TEXT("UWChatSubsystem initialized"));
 }
 
 void UUWChatSubsystem::Deinitialize()
 {
+	// Unsubscribe from chat messages
+	if (ChatMessageHandle.IsValid())
+	{
+		if (UUWGameplayMessageSubsystem* MsgSys = UUWGameplayMessageSubsystem::Get(GetGameInstance()))
+		{
+			MsgSys->StopListening(ChatMessageHandle);
+		}
+	}
+
 	JoinedChannels.Empty();
 	ChannelHistory.Empty();
 	ChannelConfigs.Empty();
@@ -127,8 +187,42 @@ bool UUWChatSubsystem::SendMessage(EUWChatChannel Channel, const FString& Body)
 	Message.MessageType = EUWChatMessageType::Normal;
 	Message.Body = TruncatedBody;
 	Message.Timestamp = FDateTime::UtcNow();
-	// SenderID and SenderDisplayName would be filled by the network layer
+	// SenderID and SenderDisplayName filled from local player
+	if (const UWorld* World = GetGameInstance()->GetWorld())
+	{
+		if (const APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (const APlayerState* PS = PC->GetPlayerState<APlayerState>())
+			{
+				Message.SenderDisplayName = PS->GetPlayerName();
+				Message.SenderID = FString::Printf(TEXT("%d"), PS->GetPlayerId());
+			}
+		}
+	}
 
+	// Broadcast via GameplayMessage system for cross-client replication
+	if (UUWGameplayMessageSubsystem* MsgSys = UUWGameplayMessageSubsystem::Get(GetGameInstance()))
+	{
+		const FString ChannelStr = FString::Printf(TEXT("UW.Chat.%s"),
+			*UEnum::GetValueAsString(Channel).RightChop(Channel == EUWChatChannel::Global ? 22 : 22));
+		FGameplayTag MsgChannel = FGameplayTag::RequestGameplayTag(FName("UW.Chat"), false);
+
+		FUWGameplayMessage GameMsg;
+		GameMsg.Source = nullptr;
+		GameMsg.Location = FVector::ZeroVector;
+		GameMsg.Metadata.Add(FName("Body"), Message.Body);
+		GameMsg.Metadata.Add(FName("SenderID"), Message.SenderID);
+		GameMsg.Metadata.Add(FName("SenderName"), Message.SenderDisplayName);
+		GameMsg.Metadata.Add(FName("MessageID"), Message.MessageID);
+		GameMsg.IntValue = static_cast<int32>(Channel);
+
+		if (MsgChannel.IsValid())
+		{
+			MsgSys->BroadcastMessage(MsgChannel, GameMsg);
+		}
+	}
+
+	// Also add to local history immediately for responsive UI
 	ReceiveMessage(Message);
 
 	LastSendTimes.Add(Channel, FPlatformTime::Seconds());

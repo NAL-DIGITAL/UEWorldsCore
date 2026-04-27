@@ -24,6 +24,10 @@ public:
 	void QueryNeighbors(const FVector& Location, float Radius,
 	                    TArray<FMassEntityHandle>& OutNeighbors) const;
 
+	/** Query entities with their locations (for Boids separation/cohesion) */
+	void QueryNeighborsWithLocations(const FVector& Location, float Radius,
+	                                  TArray<TPair<FMassEntityHandle, FVector>>& OutResults) const;
+
 	/** Get the number of inserted entities */
 	int32 Num() const { return EntityCount; }
 

@@ -40,6 +40,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Taxonomy|Classifier")
 	static TArray<FUWClassificationResult> BatchClassify(const TArray<UStaticMesh*>& Meshes, UUWAssetTaxonomy* Taxonomy);
 
+	/**
+	 * Classify from a vision-model label string (e.g., "wooden chair").
+	 * Bridges CLIP/Florence output to the UW.Taxonomy tag hierarchy via
+	 * a DataTable of FUWLabelTaxonomyMapping rows.
+	 *
+	 * @param Label The raw label from the vision model.
+	 * @param MappingTable DataTable with FUWLabelTaxonomyMapping rows.
+	 * @return Classification result with tags and confidence.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW Taxonomy|Classifier")
+	static FUWClassificationResult ClassifyFromLabel(const FString& Label, UDataTable* MappingTable);
+
 private:
 	/** Extract material-based tags from mesh material slots */
 	static FGameplayTagContainer AnalyzeMaterials(UStaticMesh* Mesh);

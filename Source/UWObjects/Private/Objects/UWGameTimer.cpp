@@ -34,7 +34,9 @@ void AUWGameTimer::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (!bIsRunning)
+	// Timer logic (countdown, fire events, send signals) must only run on the authority.
+	// Clients receive CurrentTime and bIsRunning via replication.
+	if (!HasAuthority() || !bIsRunning)
 	{
 		return;
 	}
@@ -263,10 +265,16 @@ float AUWGameTimer::GetRemainingTime() const
 		return FMath::Max(CurrentTime, 0.0f);
 	}
 
-	// For repeating/stopwatch, remaining until next fire
 	if (Duration > 0.0f)
 	{
-		return FMath::Max(Duration - FMath::Fmod(CurrentTime, Duration), 0.0f);
+		if (TimerMode == EUWTimerMode::Repeating)
+		{
+			// For repeating, remaining until next fire (wrapping)
+			return FMath::Max(Duration - FMath::Fmod(CurrentTime, Duration), 0.0f);
+		}
+
+		// For stopwatch, remaining until the single fire at Duration
+		return FMath::Max(Duration - CurrentTime, 0.0f);
 	}
 
 	return 0.0f;

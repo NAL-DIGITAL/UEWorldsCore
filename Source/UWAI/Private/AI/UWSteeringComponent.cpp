@@ -270,7 +270,8 @@ FVector UUWSteeringComponent::CalcEvade(const FVector& Location, const FVector& 
 }
 
 FVector UUWSteeringComponent::CalcObstacleAvoidance(const FVector& Location, const FVector& Forward,
-                                                      float Speed, int32 NumRays, UWorld* World)
+                                                      float Speed, int32 NumRays, UWorld* World,
+                                                      float InAvoidanceStrength)
 {
 	if (!World || NumRays < 1)
 	{
@@ -305,7 +306,7 @@ FVector UUWSteeringComponent::CalcObstacleAvoidance(const FVector& Location, con
 		{
 			// Steer away from hit normal, weighted by proximity
 			const float Weight = 1.0f - (Hit.Distance / DetectionLength);
-			AvoidForce += Hit.Normal * Weight * 500.0f;
+			AvoidForce += Hit.Normal * Weight * InAvoidanceStrength;
 		}
 	}
 
