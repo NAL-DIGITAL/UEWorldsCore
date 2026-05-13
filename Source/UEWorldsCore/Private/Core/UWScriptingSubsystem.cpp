@@ -4,6 +4,7 @@
 #include "Core/UWPropertySecurity.h"
 #include "Core/UWCoreDelegates.h"
 #include "Core/UWGameplayMessageSubsystem.h"
+#include "Core/UWClassAllowlist.h"
 #include "Primitives/UWPrimitive.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/GameModeBase.h"
@@ -88,6 +89,16 @@ AActor* UUWScriptingSubsystem::SpawnPrimitive(const FString& ClassPath, FVector 
 		if (!ActorClass)
 		{
 			UE_LOG(LogUWScripting, Warning, TEXT("SpawnPrimitive: class not found: %s"), *ClassPath);
+			return nullptr;
+		}
+
+		// SECURITY: defense-in-depth allowlist enforced here as well as the script
+		// callsite. Anything that is NOT a /Script/UWObjects.* or /Script/UEWorldsCore.UW*
+		// class AND does NOT implement IUWScriptableTarget is rejected.
+		if (!UWClassAllowlist::IsSpawnAllowed(ClassPath, ActorClass))
+		{
+			UE_LOG(LogUWScripting, Warning,
+				TEXT("SpawnPrimitive: rejected '%s' — class not on the script allowlist"), *ClassPath);
 			return nullptr;
 		}
 
@@ -558,6 +569,30 @@ bool UUWScriptingSubsystem::SetActorProperty(const FString& ActorID, FName Prope
 			*PropertyName.ToString(), *ActorID, Value.Len());
 		return false;
 	}
+	// SECURITY: container properties (TArray/TMap/TSet) accept literal-form text that
+	// can embed object references and may bypass the per-element checks above.
+	// Block them outright — scripts should use dedicated APIs for array mutations.
+	if (CastField<FArrayProperty>(Prop) != nullptr)
+	{
+		UE_LOG(LogUWScripting, Warning,
+			TEXT("SetActorProperty: rejected FArrayProperty '%s' on '%s' — container literals not allowed via script"),
+			*PropertyName.ToString(), *ActorID);
+		return false;
+	}
+	if (CastField<FMapProperty>(Prop) != nullptr)
+	{
+		UE_LOG(LogUWScripting, Warning,
+			TEXT("SetActorProperty: rejected FMapProperty '%s' on '%s' — container literals not allowed via script"),
+			*PropertyName.ToString(), *ActorID);
+		return false;
+	}
+	if (CastField<FSetProperty>(Prop) != nullptr)
+	{
+		UE_LOG(LogUWScripting, Warning,
+			TEXT("SetActorProperty: rejected FSetProperty '%s' on '%s' — container literals not allowed via script"),
+			*PropertyName.ToString(), *ActorID);
+		return false;
+	}
 
 	// Use UE reflection to set from string
 	void* ValuePtr = Prop->ContainerPtrToValuePtr<void>(Container);
@@ -752,6 +787,15 @@ FRotator UUWScriptingSubsystem::GetCameraRotation() const
 
 bool UUWScriptingSubsystem::SetGameMode(const FString& GameModeClass)
 {
+	// SECURITY: restrict the next-level GameMode to NAL-owned classes so a malicious
+	// script cannot pivot the session into a relaxed/cheat-friendly mode.
+	if (!UWClassAllowlist::IsGameModeAllowed(GameModeClass))
+	{
+		UE_LOG(LogUWScripting, Warning,
+			TEXT("SetGameMode: rejected '%s' — not on the GameMode allowlist"), *GameModeClass);
+		return false;
+	}
+
 	// Validate the class exists and is a GameModeBase subclass
 	UClass* ModeClass = LoadClass<AGameModeBase>(nullptr, *GameModeClass);
 	if (!ModeClass)

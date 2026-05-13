@@ -9,6 +9,7 @@
 #include "Core/UWMOBAGameplayTags.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "TimerManager.h"
 
 // We do not include UWAttackManagerSubsystem.h or UWInfluenceMapSubsystem.h
 // here — those live in UWAI which UWGameplay accesses only privately and via
@@ -47,6 +48,19 @@ void UUWMOBASubsystem::RegisterWard(AUWWardVolume* Ward)
 
 	// Auto-clean stale weak entries opportunistically.
 	ActiveWards.RemoveAll([](const TWeakObjectPtr<AUWWardVolume>& W) { return !W.IsValid(); });
+}
+
+void UUWMOBASubsystem::UnregisterWard(AUWWardVolume* Ward)
+{
+	if (!Ward)
+	{
+		return;
+	}
+
+	ActiveWards.RemoveAll([Ward](const TWeakObjectPtr<AUWWardVolume>& W)
+	{
+		return !W.IsValid() || W.Get() == Ward;
+	});
 }
 
 TArray<AActor*> UUWMOBASubsystem::GetVisibleActorsForTeam(int32 TeamID) const
@@ -105,8 +119,24 @@ void UUWMOBASubsystem::StartMatch()
 	NexusHealth.FindOrAdd(0, 1000);
 	NexusHealth.FindOrAdd(1, 1000);
 
-	// TODO[STUB:agent] Jungle-camp respawn loop driven by a per-camp timer.
-	// Camps live in their own set of actors not yet introduced.
+	// Initialise jungle camps: spawn each camp immediately at match start, and
+	// schedule a recurring tick that drives the respawn FSM thereafter.
+	for (FUWJungleCamp& Camp : JungleCamps)
+	{
+		Camp.bAlive = false;
+		Camp.TimeUntilRespawn = 0.f;
+		Camp.LiveActor.Reset();
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		const float Interval = FMath::Max(JungleTickInterval, 0.1f);
+		World->GetTimerManager().SetTimer(
+			JungleCampTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UUWMOBASubsystem::TickJungleCamps, Interval),
+			Interval,
+			/*bLoop=*/true);
+	}
 }
 
 void UUWMOBASubsystem::EndMatch(int32 WinningTeamID)
@@ -121,6 +151,8 @@ void UUWMOBASubsystem::EndMatch(int32 WinningTeamID)
 
 	if (UWorld* World = GetWorld())
 	{
+		World->GetTimerManager().ClearTimer(JungleCampTimerHandle);
+
 		if (UGameInstance* GI = World->GetGameInstance())
 		{
 			if (UUWGameplayMessageSubsystem* Bus = GI->GetSubsystem<UUWGameplayMessageSubsystem>())
@@ -208,4 +240,76 @@ bool UUWMOBASubsystem::ApplyPurchase(AActor* Buyer, const FUWMOBAItem& Item)
 	Buffs.AppendTags(Item.Effects);
 
 	return true;
+}
+
+// ----------------------------------------------------------------------------
+// Jungle camps
+// ----------------------------------------------------------------------------
+
+void UUWMOBASubsystem::TickJungleCamps(float DeltaTime)
+{
+	for (FUWJungleCamp& Camp : JungleCamps)
+	{
+		// If the live actor was destroyed externally without going through
+		// NotifyJungleCampDied, reconcile state here.
+		if (Camp.bAlive && !Camp.LiveActor.IsValid())
+		{
+			Camp.bAlive = false;
+			Camp.TimeUntilRespawn = FMath::Max(Camp.RespawnSeconds, 1.f);
+		}
+
+		if (Camp.bAlive)
+		{
+			continue;
+		}
+
+		Camp.TimeUntilRespawn -= DeltaTime;
+		if (Camp.TimeUntilRespawn <= 0.f)
+		{
+			SpawnJungleCampActor(Camp);
+		}
+	}
+}
+
+void UUWMOBASubsystem::SpawnJungleCampActor(FUWJungleCamp& Camp)
+{
+	UWorld* World = GetWorld();
+	if (!World || !Camp.MinionClass.Get())
+	{
+		// No class to spawn — stay dead but reset cooldown so we don't churn.
+		Camp.TimeUntilRespawn = FMath::Max(Camp.RespawnSeconds, 1.f);
+		return;
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	AActor* Spawned = World->SpawnActor<AActor>(Camp.MinionClass, Camp.Location, FRotator::ZeroRotator, Params);
+	if (!Spawned)
+	{
+		Camp.TimeUntilRespawn = FMath::Max(Camp.RespawnSeconds, 1.f);
+		return;
+	}
+
+	Camp.LiveActor = Spawned;
+	Camp.bAlive = true;
+	Camp.TimeUntilRespawn = 0.f;
+}
+
+void UUWMOBASubsystem::NotifyJungleCampDied(AActor* DeadCampActor)
+{
+	if (!DeadCampActor)
+	{
+		return;
+	}
+
+	for (FUWJungleCamp& Camp : JungleCamps)
+	{
+		if (Camp.LiveActor.Get() == DeadCampActor)
+		{
+			Camp.bAlive = false;
+			Camp.LiveActor.Reset();
+			Camp.TimeUntilRespawn = FMath::Max(Camp.RespawnSeconds, 1.f);
+			return;
+		}
+	}
 }

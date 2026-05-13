@@ -10,10 +10,18 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 
-// TODO[STUB:agent] AI integration: a UWRpaiTask_LaneAdvance task lives in
-// UWAI/Private/AI/Actions/ on creation.  Until then we run the lane-advance
-// loop directly in Tick() for simplicity.  Refactor to a behaviour-tree task
-// once the RPAI framework is exposed at the UWGameplay layer.
+// Lane-advance AI: runs directly in Tick() — no AI controller / behaviour tree
+// required for lane creeps.  The minion ticks server-only (HasAuthority guard
+// in Tick), repeatedly calls SelectTarget() and either fires TryAttack() if a
+// target is in range or advances along the lane spline by Speed * DT.
+//
+// TODO[STUB:agent] Optional migration target: refactor the loop into a
+// UWRpaiTask_LaneAdvance behaviour-tree task once UWAI exposes the RPAI
+// framework as a public UWGameplay-visible API surface.  The current
+// implementation is fully functional and does not block any feature — RPAI
+// is a refactor for consistency with hero / NPC AI, not a missing
+// capability.  When migrating, drive DistanceAlongLane through the task's
+// EUWAIResult tick state machine and remove the per-tick loop here.
 
 AUWMinion::AUWMinion()
 {

@@ -16,6 +16,9 @@
 #include "GameFramework/PlayerController.h"
 #include "IPAddress.h"
 #include "Misc/Guid.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/PlatformFileManager.h"
 
 // ============================================================================
 // CVar for auto-start
@@ -85,8 +88,30 @@ void UUWEditorHttpServer::StartServer(int32 Port)
 
 	ServerPort = Port;
 
-	// Generate authentication token
+	// Generate authentication token and persist it to a same-machine readable file
+	// so that legitimate localhost clients (AI editor, MCP bridge, curl scripts) can
+	// retrieve it without it ever crossing the network. The file lives under the
+	// project's Saved directory, which on Windows is owned by the running user.
 	AuthToken = FGuid::NewGuid().ToString();
+	{
+		const FString TokenPath = FPaths::ProjectSavedDir() / TEXT("UWAuth") / TEXT("token.txt");
+		const FString TokenDir = FPaths::GetPath(TokenPath);
+		IPlatformFile& PF = FPlatformFileManager::Get().GetPlatformFile();
+		if (!PF.DirectoryExists(*TokenDir))
+		{
+			PF.CreateDirectoryTree(*TokenDir);
+		}
+		// FFileHelper::SaveStringToFile writes the file with the current user's umask
+		// — on Windows that's the user's profile ACL (no Everyone access by default).
+		if (FFileHelper::SaveStringToFile(AuthToken, *TokenPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+		{
+			UE_LOG(LogUWCreator, Log, TEXT("UWEditorHttpServer: Auth token written to %s"), *TokenPath);
+		}
+		else
+		{
+			UE_LOG(LogUWCreator, Warning, TEXT("UWEditorHttpServer: Failed to write auth token to %s"), *TokenPath);
+		}
+	}
 	UE_LOG(LogUWCreator, Log, TEXT("UWEditorHttpServer: Auth token generated: ...%s"), *AuthToken.Right(4));
 
 	// Set allowed CORS origin
@@ -306,6 +331,34 @@ TSharedPtr<FJsonObject> UUWEditorHttpServer::ParseRequestBody(const FHttpServerR
 	return JsonObject;
 }
 
+namespace UWEditorHttpServerJson
+{
+	/** Safe numeric reader: returns false if the field is missing or not numeric,
+	 *  so the caller can issue HTTP 400 instead of relying on GetNumberField's
+	 *  internal assertion (which crashes in non-shipping and returns 0 in shipping). */
+	static bool TryReadNumberField(const TSharedPtr<FJsonObject>& Obj, const FString& FieldName, double& OutValue)
+	{
+		if (!Obj.IsValid()) return false;
+		const TSharedPtr<FJsonValue> Val = Obj->TryGetField(FieldName);
+		if (!Val.IsValid() || Val->Type != EJson::Number) return false;
+		OutValue = Val->AsNumber();
+		return true;
+	}
+
+	/** Read three named numbers; if any is missing/non-numeric, returns false and
+	 *  the caller should HTTP 400. Defaults are written when bRequireAll is false. */
+	static bool TryReadXYZ(const TSharedPtr<FJsonObject>& Obj, const TCHAR* KX, const TCHAR* KY, const TCHAR* KZ,
+		double& OutX, double& OutY, double& OutZ, FString& OutMissing)
+	{
+		double X = 0.0, Y = 0.0, Z = 0.0;
+		if (!TryReadNumberField(Obj, FString(KX), X)) { OutMissing = KX; return false; }
+		if (!TryReadNumberField(Obj, FString(KY), Y)) { OutMissing = KY; return false; }
+		if (!TryReadNumberField(Obj, FString(KZ), Z)) { OutMissing = KZ; return false; }
+		OutX = X; OutY = Y; OutZ = Z;
+		return true;
+	}
+}
+
 FUWPropertyValue UUWEditorHttpServer::JsonToPropertyValue(const TSharedPtr<FJsonObject>& PropObj)
 {
 	if (!PropObj.IsValid())
@@ -339,14 +392,22 @@ FUWPropertyValue UUWEditorHttpServer::JsonToPropertyValue(const TSharedPtr<FJson
 	}
 	else if (Type == TEXT("vector"))
 	{
-		FVector Vec;
-		Vec.InitFromString(Value);
+		FVector Vec = FVector::ZeroVector;
+		// Use the bool-returning overload so malformed input is rejected rather than
+		// silently producing a zero / partially-initialised vector.
+		if (!Vec.InitFromString(Value))
+		{
+			return FUWPropertyValue::FromString(TEXT(""));
+		}
 		return FUWPropertyValue::FromVector(Vec);
 	}
 	else if (Type == TEXT("rotator"))
 	{
-		FRotator Rot;
-		Rot.InitFromString(Value);
+		FRotator Rot = FRotator::ZeroRotator;
+		if (!Rot.InitFromString(Value))
+		{
+			return FUWPropertyValue::FromString(TEXT(""));
+		}
 		return FUWPropertyValue::FromRotator(Rot);
 	}
 	else if (Type == TEXT("tag"))
@@ -399,7 +460,9 @@ bool UUWEditorHttpServer::ValidateRequest(const FHttpServerRequest& Request, con
 		return false; // Response already sent
 	}
 
-	// Rate limiting
+	// Rate limiting is keyed off the presented bearer token (so a malicious client
+	// cannot spoof another IP to drain another tenant's bucket), falling back to
+	// peer address only when no token is presented (the anonymous bucket).
 	if (!CheckRateLimit(Request))
 	{
 		SendErrorResponse(OnComplete, 429, TEXT("Too many requests"));
@@ -460,6 +523,21 @@ FString UUWEditorHttpServer::GetClientIP(const FHttpServerRequest& Request)
 	return TEXT("unknown");
 }
 
+FString UUWEditorHttpServer::ExtractBearerToken(const FHttpServerRequest& Request)
+{
+	const TArray<FString>* AuthHeaders = Request.Headers.Find(TEXT("authorization"));
+	if (!AuthHeaders || AuthHeaders->Num() == 0)
+	{
+		return FString();
+	}
+	const FString& AuthHeader = (*AuthHeaders)[0];
+	if (!AuthHeader.StartsWith(TEXT("Bearer "), ESearchCase::CaseSensitive))
+	{
+		return FString();
+	}
+	return AuthHeader.Mid(7).TrimStartAndEnd();
+}
+
 bool UUWEditorHttpServer::CheckRateLimit(const FHttpServerRequest& Request)
 {
 	const double Now = FPlatformTime::Seconds();
@@ -471,8 +549,21 @@ bool UUWEditorHttpServer::CheckRateLimit(const FHttpServerRequest& Request)
 		RateLimitWindowStart = Now;
 	}
 
-	const FString ClientIP = GetClientIP(Request);
-	int32& Count = RequestCounts.FindOrAdd(ClientIP, 0);
+	// Token-keyed buckets prevent an attacker on a NAT shared with legitimate clients
+	// from starving them out (and vice versa). Requests without a token share the
+	// "anon:<peerAddr>" bucket so unauthenticated brute-force attempts are also bounded.
+	const FString Token = ExtractBearerToken(Request);
+	FString BucketKey;
+	if (!Token.IsEmpty())
+	{
+		BucketKey = FString(TEXT("tok:")) + Token;
+	}
+	else
+	{
+		BucketKey = FString(TEXT("anon:")) + GetClientIP(Request);
+	}
+
+	int32& Count = RequestCounts.FindOrAdd(BucketKey, 0);
 	Count++;
 
 	return Count <= MaxRequestsPerSecond;
@@ -578,14 +669,19 @@ bool UUWEditorHttpServer::HandlePostActor(const FHttpServerRequest& Request, con
 	}
 	const FString ClassPath = Body->GetStringField(TEXT("classPath"));
 
-	// Optional: location
+	// Optional: location — every component must be numeric if 'location' is present.
 	FVector Location = FVector::ZeroVector;
 	const TSharedPtr<FJsonObject>* LocationObj;
 	if (Body->TryGetObjectField(TEXT("location"), LocationObj))
 	{
-		Location.X = (*LocationObj)->GetNumberField(TEXT("x"));
-		Location.Y = (*LocationObj)->GetNumberField(TEXT("y"));
-		Location.Z = (*LocationObj)->GetNumberField(TEXT("z"));
+		double X = 0.0, Y = 0.0, Z = 0.0;
+		FString Missing;
+		if (!UWEditorHttpServerJson::TryReadXYZ(*LocationObj, TEXT("x"), TEXT("y"), TEXT("z"), X, Y, Z, Missing))
+		{
+			SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Invalid 'location.%s' — expected number"), *Missing));
+			return true;
+		}
+		Location = FVector(X, Y, Z);
 	}
 
 	// Optional: rotation
@@ -593,9 +689,14 @@ bool UUWEditorHttpServer::HandlePostActor(const FHttpServerRequest& Request, con
 	const TSharedPtr<FJsonObject>* RotationObj;
 	if (Body->TryGetObjectField(TEXT("rotation"), RotationObj))
 	{
-		Rotation.Pitch = (*RotationObj)->GetNumberField(TEXT("pitch"));
-		Rotation.Yaw = (*RotationObj)->GetNumberField(TEXT("yaw"));
-		Rotation.Roll = (*RotationObj)->GetNumberField(TEXT("roll"));
+		double Pitch = 0.0, Yaw = 0.0, Roll = 0.0;
+		FString Missing;
+		if (!UWEditorHttpServerJson::TryReadXYZ(*RotationObj, TEXT("pitch"), TEXT("yaw"), TEXT("roll"), Pitch, Yaw, Roll, Missing))
+		{
+			SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Invalid 'rotation.%s' — expected number"), *Missing));
+			return true;
+		}
+		Rotation = FRotator(Pitch, Yaw, Roll);
 	}
 
 	// Optional: properties
@@ -716,23 +817,38 @@ bool UUWEditorHttpServer::HandlePatchActor(const FHttpServerRequest& Request, co
 
 		if (bHasLocation)
 		{
-			Location.X = (*LocationObj)->GetNumberField(TEXT("x"));
-			Location.Y = (*LocationObj)->GetNumberField(TEXT("y"));
-			Location.Z = (*LocationObj)->GetNumberField(TEXT("z"));
+			double X = 0.0, Y = 0.0, Z = 0.0;
+			FString Missing;
+			if (!UWEditorHttpServerJson::TryReadXYZ(*LocationObj, TEXT("x"), TEXT("y"), TEXT("z"), X, Y, Z, Missing))
+			{
+				SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Invalid 'location.%s' — expected number"), *Missing));
+				return true;
+			}
+			Location = FVector(X, Y, Z);
 		}
 
 		if (bHasRotation)
 		{
-			Rotation.Pitch = (*RotationObj)->GetNumberField(TEXT("pitch"));
-			Rotation.Yaw = (*RotationObj)->GetNumberField(TEXT("yaw"));
-			Rotation.Roll = (*RotationObj)->GetNumberField(TEXT("roll"));
+			double Pitch = 0.0, Yaw = 0.0, Roll = 0.0;
+			FString Missing;
+			if (!UWEditorHttpServerJson::TryReadXYZ(*RotationObj, TEXT("pitch"), TEXT("yaw"), TEXT("roll"), Pitch, Yaw, Roll, Missing))
+			{
+				SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Invalid 'rotation.%s' — expected number"), *Missing));
+				return true;
+			}
+			Rotation = FRotator(Pitch, Yaw, Roll);
 		}
 
 		if (bHasScale)
 		{
-			Scale.X = (*ScaleObj)->GetNumberField(TEXT("x"));
-			Scale.Y = (*ScaleObj)->GetNumberField(TEXT("y"));
-			Scale.Z = (*ScaleObj)->GetNumberField(TEXT("z"));
+			double X = 1.0, Y = 1.0, Z = 1.0;
+			FString Missing;
+			if (!UWEditorHttpServerJson::TryReadXYZ(*ScaleObj, TEXT("x"), TEXT("y"), TEXT("z"), X, Y, Z, Missing))
+			{
+				SendErrorResponse(OnComplete, 400, FString::Printf(TEXT("Invalid 'scale.%s' — expected number"), *Missing));
+				return true;
+			}
+			Scale = FVector(X, Y, Z);
 		}
 
 		if (!Creator->TransformActor(ActorID, Location, Rotation, Scale))
@@ -1120,18 +1236,30 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 			const TSharedPtr<FJsonObject>* LocationObj;
 			if (CmdObj->TryGetObjectField(TEXT("location"), LocationObj))
 			{
-				Location.X = (*LocationObj)->GetNumberField(TEXT("x"));
-				Location.Y = (*LocationObj)->GetNumberField(TEXT("y"));
-				Location.Z = (*LocationObj)->GetNumberField(TEXT("z"));
+				double X = 0.0, Y = 0.0, Z = 0.0;
+				FString Missing;
+				if (!UWEditorHttpServerJson::TryReadXYZ(*LocationObj, TEXT("x"), TEXT("y"), TEXT("z"), X, Y, Z, Missing))
+				{
+					SendErrorResponse(OnComplete, 400,
+						FString::Printf(TEXT("Command %d: invalid 'location.%s' — expected number"), i, *Missing));
+					return true;
+				}
+				Location = FVector(X, Y, Z);
 			}
 
 			FRotator Rotation = FRotator::ZeroRotator;
 			const TSharedPtr<FJsonObject>* RotationObj;
 			if (CmdObj->TryGetObjectField(TEXT("rotation"), RotationObj))
 			{
-				Rotation.Pitch = (*RotationObj)->GetNumberField(TEXT("pitch"));
-				Rotation.Yaw = (*RotationObj)->GetNumberField(TEXT("yaw"));
-				Rotation.Roll = (*RotationObj)->GetNumberField(TEXT("roll"));
+				double Pitch = 0.0, Yaw = 0.0, Roll = 0.0;
+				FString Missing;
+				if (!UWEditorHttpServerJson::TryReadXYZ(*RotationObj, TEXT("pitch"), TEXT("yaw"), TEXT("roll"), Pitch, Yaw, Roll, Missing))
+				{
+					SendErrorResponse(OnComplete, 400,
+						FString::Printf(TEXT("Command %d: invalid 'rotation.%s' — expected number"), i, *Missing));
+					return true;
+				}
+				Rotation = FRotator(Pitch, Yaw, Roll);
 			}
 
 			TMap<FString, FUWPropertyValue> Properties;
@@ -1188,25 +1316,43 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 			const TSharedPtr<FJsonObject>* LocationObj;
 			if (CmdObj->TryGetObjectField(TEXT("location"), LocationObj))
 			{
-				Location.X = (*LocationObj)->GetNumberField(TEXT("x"));
-				Location.Y = (*LocationObj)->GetNumberField(TEXT("y"));
-				Location.Z = (*LocationObj)->GetNumberField(TEXT("z"));
+				double X = 0.0, Y = 0.0, Z = 0.0;
+				FString Missing;
+				if (!UWEditorHttpServerJson::TryReadXYZ(*LocationObj, TEXT("x"), TEXT("y"), TEXT("z"), X, Y, Z, Missing))
+				{
+					SendErrorResponse(OnComplete, 400,
+						FString::Printf(TEXT("Command %d: invalid 'location.%s' — expected number"), i, *Missing));
+					return true;
+				}
+				Location = FVector(X, Y, Z);
 			}
 
 			const TSharedPtr<FJsonObject>* RotationObj;
 			if (CmdObj->TryGetObjectField(TEXT("rotation"), RotationObj))
 			{
-				Rotation.Pitch = (*RotationObj)->GetNumberField(TEXT("pitch"));
-				Rotation.Yaw = (*RotationObj)->GetNumberField(TEXT("yaw"));
-				Rotation.Roll = (*RotationObj)->GetNumberField(TEXT("roll"));
+				double Pitch = 0.0, Yaw = 0.0, Roll = 0.0;
+				FString Missing;
+				if (!UWEditorHttpServerJson::TryReadXYZ(*RotationObj, TEXT("pitch"), TEXT("yaw"), TEXT("roll"), Pitch, Yaw, Roll, Missing))
+				{
+					SendErrorResponse(OnComplete, 400,
+						FString::Printf(TEXT("Command %d: invalid 'rotation.%s' — expected number"), i, *Missing));
+					return true;
+				}
+				Rotation = FRotator(Pitch, Yaw, Roll);
 			}
 
 			const TSharedPtr<FJsonObject>* ScaleObj;
 			if (CmdObj->TryGetObjectField(TEXT("scale"), ScaleObj))
 			{
-				Scale.X = (*ScaleObj)->GetNumberField(TEXT("x"));
-				Scale.Y = (*ScaleObj)->GetNumberField(TEXT("y"));
-				Scale.Z = (*ScaleObj)->GetNumberField(TEXT("z"));
+				double X = 1.0, Y = 1.0, Z = 1.0;
+				FString Missing;
+				if (!UWEditorHttpServerJson::TryReadXYZ(*ScaleObj, TEXT("x"), TEXT("y"), TEXT("z"), X, Y, Z, Missing))
+				{
+					SendErrorResponse(OnComplete, 400,
+						FString::Printf(TEXT("Command %d: invalid 'scale.%s' — expected number"), i, *Missing));
+					return true;
+				}
+				Scale = FVector(X, Y, Z);
 			}
 
 			if (!Creator->TransformActor(ActorID, Location, Rotation, Scale))

@@ -8,14 +8,22 @@
 
 // NOTE: We deliberately do NOT include the Pet School subsystem here — UWObjects
 // must not depend on UWAI directly (UWObjects sits below UWAI in the module
-// graph). Instead we route hatching through the global UWCoreDelegates message
-// bus (see TODO below). This keeps the build graph acyclic.
+// graph and UWAI already depends on UWObjects transitively via UWInventory).
+// Calling UUWPetSchoolSubsystem::RegisterEgg(this) from BeginPlay would
+// introduce a cycle.  Instead we drive the subsystem through the
+// UWGameplayMessageSubsystem channel "UW.Pet.Action.Hatched", which the
+// subsystem listens to in Initialize() (see UWPetSchoolSubsystem.cpp).
 //
-// TODO[STUB:agent] When UWAI/Public/Pets/UWPetSchoolSubsystem.h registers a
-// FUWCoreDelegates::OnEggHatched delegate, broadcast it here with EggID + SpeciesID.
-// For now we send the SignalSystem "OnHatched" payload with CustomStrings, which
-// UWPetSchoolSubsystem listens to via UWGameplayMessageSubsystem channel
-// "UW.Pet.Action.Hatched".
+// The subsystem's HandleEggHatchedMessage() handler synthesises a transient
+// FUWEggInstance from the message metadata when no pre-registered entry
+// exists, so the RegisterEgg call site is effectively covered without a
+// direct dependency.
+//
+// TODO[STUB:agent] Optional improvement: when FUWCoreDelegates gains a
+// dedicated OnPetEggSpawned multicast (publisher: UWObjects, subscriber:
+// UWAI), broadcast EggID + SpeciesID + OwnerID from BeginPlay so the
+// subsystem can register the in-progress egg eagerly instead of recovering
+// from the hatch event.  Not required for the current feature set.
 #include "Core/UWGameplayMessageSubsystem.h"
 #include "Core/UWPetGameplayTags.h"
 

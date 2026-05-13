@@ -11,6 +11,11 @@ DECLARE_DELEGATE_TwoParams(FOnPaymentComplete, bool /* bSuccess */, const FStrin
  * HTTP client for credit payments via worlds-service proxy.
  * All payment operations go through worlds-service (not direct to nal-users)
  * for server-side price validation and fraud prevention.
+ *
+ * Base URL precedence (highest first):
+ *   1. CVar `uw.WorldsServiceBaseUrl`
+ *   2. INI [/Script/UEWorldsCore.UWWorldsServiceClient] BaseUrl (shared with the main client)
+ *   3. Hard-coded default http://localhost:8000
  */
 UCLASS()
 class UEWORLDSCORE_API UUWPaymentClient : public UGameInstanceSubsystem
@@ -20,14 +25,17 @@ class UEWORLDSCORE_API UUWPaymentClient : public UGameInstanceSubsystem
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
-	/** Donate credits to a world owner */
-	void Donate(const FString& WorldId, float Amount, const FString& Message, FOnPaymentComplete Callback);
+	// API change: float Amount -> int32 Amount (currency precision; all currency is integer).
+	/** Donate credits to a world owner. Amount is in whole credits (integer). */
+	void Donate(const FString& WorldId, int32 Amount, const FString& Message, FOnPaymentComplete Callback);
 
-	/** Purchase access or item */
-	void Purchase(const FString& WorldId, const FString& ActorId, const FString& ItemId, float Price, FOnPaymentComplete Callback);
+	// API change: float Price -> int32 Price (currency precision; client value is display-only — backend authoritative).
+	/** Purchase access or item. Price is client-side display value only (server is authoritative). */
+	void Purchase(const FString& WorldId, const FString& ActorId, const FString& ItemId, int32 Price, FOnPaymentComplete Callback);
 
-	/** Get remaining daily spend limit */
-	void GetSpendLimits(TFunction<void(float DailyLimit, float SpentToday, float Remaining)> Callback);
+	// API change: float spend-limit fields -> int32 (currency is integer-only).
+	/** Get remaining daily spend limit (all values in whole credits). */
+	void GetSpendLimits(TFunction<void(int32 DailyLimit, int32 SpentToday, int32 Remaining)> Callback);
 
 	/** Set the Bearer token used for all payment requests */
 	UFUNCTION(BlueprintCallable, Category = "UW|Payment")
@@ -45,6 +53,13 @@ private:
 	UPROPERTY()
 	FString AuthToken;
 
-	/** Send HTTP POST and parse PaymentResponse */
-	void SendPaymentRequest(const FString& Endpoint, const FString& JsonBody, FOnPaymentComplete Callback);
+	/**
+	 * Send HTTP POST with Idempotency-Key header and parse PaymentResponse.
+	 * `IdempotencyKey` is also injected into the JSON body by the caller.
+	 */
+	void SendPaymentRequest(
+		const FString& Endpoint,
+		const FString& JsonBody,
+		const FString& IdempotencyKey,
+		FOnPaymentComplete Callback);
 };

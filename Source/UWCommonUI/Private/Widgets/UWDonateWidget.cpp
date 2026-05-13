@@ -41,7 +41,7 @@ void UUWDonateWidget::ProcessDonation(float Amount)
 
 			PaymentClient->Donate(
 				TEXT(""), // WorldId — resolved from session
-				Amount,
+				static_cast<int32>(FMath::RoundHalfToEven(Amount)), // API change: int32 (currency precision)
 				TEXT(""), // Optional message
 				FOnPaymentComplete::CreateLambda(
 					[WeakThis, CapturedOwnerUsername, CapturedOwnerDisplayName, Amount]

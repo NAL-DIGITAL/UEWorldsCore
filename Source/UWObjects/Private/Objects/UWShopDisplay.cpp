@@ -67,7 +67,7 @@ void AUWShopDisplay::ServerPurchaseItem_Implementation(APlayerController* Buyer,
 				TEXT(""), // WorldId
 				GetName(), // ActorId
 				FString(Item.ItemId.ToString()), // ItemId
-				Item.Price,
+				static_cast<int32>(FMath::RoundHalfToEven(Item.Price)), // API change: int32 (currency precision)
 				FOnPaymentComplete::CreateLambda([WeakThis, CapturedIndex, WeakBuyer](bool bSuccess, const FString& TransactionId)
 				{
 					if (AUWShopDisplay* Shop = WeakThis.Get())

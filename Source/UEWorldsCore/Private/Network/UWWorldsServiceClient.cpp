@@ -1,14 +1,20 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Network/UWWorldsServiceClient.h"
+#include "Network/UWHttpClientUtils.h"
 #include "UEWorldsCore.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "HttpModule.h"
 #include "GenericPlatform/GenericPlatformHttp.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/Guid.h"
 #include "Serialization/JsonSerializer.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "TimerManager.h"
 
 // ========================================================================
 // Lifecycle
@@ -18,8 +24,30 @@ void UUWWorldsServiceClient::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	// Allow CVar override of the base URL (shared with UWPaymentClient)
-	static const auto* CVar = IConsoleManager::Get().FindConsoleVariable(TEXT("uw.WorldsServiceUrl"));
+	// Resolution precedence (highest first):
+	//   1. Console variable  `uw.WorldsServiceBaseUrl`
+	//   2. INI key           [/Script/UEWorldsCore.UWWorldsServiceClient] BaseUrl=...
+	//   3. Hard-coded default `http://localhost:8000` (FastAPI dev).
+	//
+	// API change: CVar renamed `uw.WorldsServiceUrl` -> `uw.WorldsServiceBaseUrl` for clarity
+	// and to disambiguate from the editor HTTP server (port 8090).
+
+	// 2. INI (applied first so CVar can override)
+	{
+		FString IniValue;
+		if (GConfig && GConfig->GetString(
+			TEXT("/Script/UEWorldsCore.UWWorldsServiceClient"),
+			TEXT("BaseUrl"),
+			IniValue,
+			GGameIni)
+			&& !IniValue.IsEmpty())
+		{
+			BaseUrl = IniValue;
+		}
+	}
+
+	// 1. CVar override (wins over INI)
+	static const auto* CVar = IConsoleManager::Get().FindConsoleVariable(TEXT("uw.WorldsServiceBaseUrl"));
 	if (CVar)
 	{
 		const FString CvarValue = CVar->GetString();
@@ -27,6 +55,12 @@ void UUWWorldsServiceClient::Initialize(FSubsystemCollectionBase& Collection)
 		{
 			BaseUrl = CvarValue;
 		}
+	}
+
+	// Strip trailing slash for consistency
+	if (BaseUrl.EndsWith(TEXT("/")))
+	{
+		BaseUrl.LeftChopInline(1);
 	}
 
 	UE_LOG(LogUEWorldsCore, Log, TEXT("UWWorldsServiceClient initialized — BaseUrl: %s"), *BaseUrl);
@@ -44,6 +78,13 @@ void UUWWorldsServiceClient::Deinitialize()
 void UUWWorldsServiceClient::SetAuthToken(const FString& Token)
 {
 	AuthToken = Token;
+
+	// Replay any requests stalled on 401 — they will pick up the new token via
+	// CreateRequest() reading the (now updated) AuthToken member.
+	if (!Token.IsEmpty() && AuthStalledRequests.Num() > 0)
+	{
+		DrainStalledRequests();
+	}
 }
 
 void UUWWorldsServiceClient::SetBaseUrl(const FString& Url)
@@ -129,6 +170,225 @@ void UUWWorldsServiceClient::SendRequest(TSharedRef<IHttpRequest> Request, TFunc
 		});
 
 	Request->ProcessRequest();
+}
+
+// ----------------------------------------------------------------------------
+// Idempotency
+// ----------------------------------------------------------------------------
+
+FString UUWWorldsServiceClient::GenerateIdempotencyKey() const
+{
+	return UW::Http::GenerateIdempotencyKey();
+}
+
+FString UUWWorldsServiceClient::GetOrCreatePendingIdempotencyKey(const FString& PendingPurchaseId)
+{
+	if (PendingPurchaseId.IsEmpty())
+	{
+		return GenerateIdempotencyKey();
+	}
+	if (FString* Existing = PendingIdempotencyKeys.Find(PendingPurchaseId))
+	{
+		return *Existing;
+	}
+	const FString NewKey = GenerateIdempotencyKey();
+	PendingIdempotencyKeys.Add(PendingPurchaseId, NewKey);
+	return NewKey;
+}
+
+void UUWWorldsServiceClient::ClearPendingIdempotencyKey(const FString& PendingPurchaseId)
+{
+	if (!PendingPurchaseId.IsEmpty())
+	{
+		PendingIdempotencyKeys.Remove(PendingPurchaseId);
+	}
+}
+
+// ----------------------------------------------------------------------------
+// Retry / 401 Queue / Sweeper
+// ----------------------------------------------------------------------------
+
+void UUWWorldsServiceClient::SendRequestWithRetry(
+	const FString& Verb,
+	const FString& Endpoint,
+	const FString& Body,
+	const FString& IdempotencyKey,
+	int32 MaxAttempts,
+	TFunction<void(TSharedPtr<IHttpResponse>, bool)> OnResponse)
+{
+	MaxAttempts = FMath::Max(1, MaxAttempts);
+
+	const bool bIsPost = (Verb.Equals(TEXT("POST"), ESearchCase::IgnoreCase));
+	const bool bRetryable = !bIsPost || !IdempotencyKey.IsEmpty();
+
+	// Shared mutable state for the retry chain, held on the heap so the lambda
+	// can recurse safely after returning from the outer scope.
+	struct FAttemptState
+	{
+		int32 Attempt = 0;
+		TFunction<void()> Fire;
+	};
+	TSharedRef<FAttemptState> State = MakeShared<FAttemptState>();
+
+	TWeakObjectPtr<UUWWorldsServiceClient> WeakThis(this);
+
+	State->Fire = [WeakThis, Verb, Endpoint, Body, IdempotencyKey, MaxAttempts, bRetryable, State,
+				   OnResponseShared = MakeShared<TFunction<void(TSharedPtr<IHttpResponse>, bool)>>(MoveTemp(OnResponse))]()
+	{
+		UUWWorldsServiceClient* Self = WeakThis.Get();
+		if (!Self)
+		{
+			return;
+		}
+
+		TSharedRef<IHttpRequest> Request = Self->CreateRequest(Verb, Endpoint);
+		if (!IdempotencyKey.IsEmpty())
+		{
+			Request->SetHeader(TEXT("Idempotency-Key"), IdempotencyKey);
+		}
+		if (!Body.IsEmpty())
+		{
+			Request->SetContentAsString(Body);
+		}
+
+		Request->OnProcessRequestComplete().BindLambda(
+			[WeakThis, State, MaxAttempts, bRetryable, OnResponseShared]
+			(FHttpRequestPtr /*Req*/, FHttpResponsePtr Resp, bool bSuccess)
+			{
+				const int32 StatusCode = (bSuccess && Resp.IsValid()) ? Resp->GetResponseCode() : 0;
+
+				if (StatusCode == 401)
+				{
+					if (UUWWorldsServiceClient* Self2 = WeakThis.Get())
+					{
+						Self2->OnAuthExpired.Broadcast();
+					}
+				}
+
+				const bool bNetworkFailure = !bSuccess || !Resp.IsValid();
+				const bool bServerError = !bNetworkFailure && UW::Http::IsRetryableServerError(StatusCode);
+				const bool bClientError = !bNetworkFailure && UW::Http::IsClientError(StatusCode);
+
+				const bool bShouldRetry =
+					bRetryable
+					&& State->Attempt + 1 < MaxAttempts
+					&& !bClientError
+					&& (bNetworkFailure || bServerError);
+
+				if (!bShouldRetry)
+				{
+					if (*OnResponseShared)
+					{
+						(*OnResponseShared)(Resp, bSuccess);
+					}
+					return;
+				}
+
+				const int32 BackoffMs = UW::Http::GetBackoffMs(State->Attempt);
+				++State->Attempt;
+
+				UE_LOG(LogUEWorldsCore, Log,
+					TEXT("UWWorldsServiceClient: retrying (attempt %d/%d) after %d ms — status=%d"),
+					State->Attempt + 1, MaxAttempts, BackoffMs, StatusCode);
+
+				UUWWorldsServiceClient* Self2 = WeakThis.Get();
+				if (Self2)
+				{
+					if (UGameInstance* GI = Self2->GetGameInstance())
+					{
+						if (UWorld* World = GI->GetWorld())
+						{
+							FTimerHandle Tmp;
+							World->GetTimerManager().SetTimer(
+								Tmp,
+								FTimerDelegate::CreateLambda([State]()
+								{
+									if (State->Fire)
+									{
+										State->Fire();
+									}
+								}),
+								static_cast<float>(BackoffMs) / 1000.0f,
+								/*bLoop=*/false);
+							return;
+						}
+					}
+				}
+
+				// Fallback: no world/timer manager — fire immediately
+				if (State->Fire)
+				{
+					State->Fire();
+				}
+			});
+
+		Request->ProcessRequest();
+	};
+
+	State->Fire();
+}
+
+void UUWWorldsServiceClient::EnqueueStalledRequest(FPendingRequest&& Pending)
+{
+	Pending.QueuedTimeSeconds = FPlatformTime::Seconds();
+	AuthStalledRequests.Add(MoveTemp(Pending));
+
+	// Start the 30s sweeper if not already running
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UWorld* World = GI->GetWorld())
+		{
+			if (!World->GetTimerManager().IsTimerActive(StalledSweepHandle))
+			{
+				World->GetTimerManager().SetTimer(
+					StalledSweepHandle,
+					FTimerDelegate::CreateUObject(this, &UUWWorldsServiceClient::SweepExpiredStalledRequests),
+					/*Rate=*/5.0f,
+					/*bLoop=*/true);
+			}
+		}
+	}
+}
+
+void UUWWorldsServiceClient::DrainStalledRequests()
+{
+	TArray<FPendingRequest> ToReplay = MoveTemp(AuthStalledRequests);
+	AuthStalledRequests.Reset();
+
+	for (FPendingRequest& Pending : ToReplay)
+	{
+		SendRequestWithRetry(
+			Pending.Verb,
+			Pending.Endpoint,
+			Pending.Body,
+			Pending.IdempotencyKey,
+			/*MaxAttempts=*/3,
+			MoveTemp(Pending.OnResponse));
+	}
+}
+
+void UUWWorldsServiceClient::SweepExpiredStalledRequests()
+{
+	const double Now = FPlatformTime::Seconds();
+	for (int32 i = AuthStalledRequests.Num() - 1; i >= 0; --i)
+	{
+		if (Now - AuthStalledRequests[i].QueuedTimeSeconds > 30.0)
+		{
+			OnRequestExpired.Broadcast(AuthStalledRequests[i].Endpoint);
+			AuthStalledRequests.RemoveAt(i);
+		}
+	}
+
+	if (AuthStalledRequests.Num() == 0)
+	{
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UWorld* World = GI->GetWorld())
+			{
+				World->GetTimerManager().ClearTimer(StalledSweepHandle);
+			}
+		}
+	}
 }
 
 // ========================================================================
@@ -342,16 +602,17 @@ FUWPriceOption UUWWorldsServiceClient::ParsePriceOption(const TSharedPtr<FJsonOb
 
 	Obj->TryGetStringField(TEXT("currency_id"), Price.CurrencyId);
 
+	// Currency amounts are integer-only per backend schema; defensive round-half-to-even.
 	double AmtVal = 0;
 	if (Obj->TryGetNumberField(TEXT("amount"), AmtVal))
 	{
-		Price.Amount = static_cast<int32>(AmtVal);
+		Price.Amount = static_cast<int32>(FMath::RoundHalfToEven(AmtVal));
 	}
 
 	double OrigVal = 0;
 	if (Obj->TryGetNumberField(TEXT("original_amount"), OrigVal))
 	{
-		Price.OriginalAmount = static_cast<int32>(OrigVal);
+		Price.OriginalAmount = static_cast<int32>(FMath::RoundHalfToEven(OrigVal));
 	}
 
 	return Price;
@@ -429,23 +690,29 @@ FUWCurrencyBalanceInfo UUWWorldsServiceClient::ParseCurrencyBalance(const TShare
 
 	Obj->TryGetStringField(TEXT("currency_id"), Balance.CurrencyId);
 
-	double AmtVal = 0;
-	if (Obj->TryGetNumberField(TEXT("amount"), AmtVal))
+	// Currency amounts MUST be integers per backend schema. We defensively round
+	// half-to-even on the off chance the JSON value has a fractional part (e.g. a
+	// proxy injected a decimal) — and warn so the bug is surfaced.
+	auto ParseCurrencyInt = [](const TSharedPtr<FJsonObject>& O, const TCHAR* Field, int32& Out)
 	{
-		Balance.Amount = static_cast<int32>(AmtVal);
-	}
+		double V = 0.0;
+		if (!O->TryGetNumberField(Field, V))
+		{
+			return;
+		}
+		const double Fractional = FMath::Abs(V - FMath::TruncToDouble(V));
+		if (Fractional > KINDA_SMALL_NUMBER)
+		{
+			UE_LOG(LogUEWorldsCore, Warning,
+				TEXT("ParseCurrencyBalance: field '%s' had fractional part (%f) — rounding half-to-even."),
+				Field, V);
+		}
+		Out = static_cast<int32>(FMath::RoundHalfToEven(V));
+	};
 
-	double EarnedVal = 0;
-	if (Obj->TryGetNumberField(TEXT("lifetime_earned"), EarnedVal))
-	{
-		Balance.LifetimeEarned = static_cast<int32>(EarnedVal);
-	}
-
-	double SpentVal = 0;
-	if (Obj->TryGetNumberField(TEXT("lifetime_spent"), SpentVal))
-	{
-		Balance.LifetimeSpent = static_cast<int32>(SpentVal);
-	}
+	ParseCurrencyInt(Obj, TEXT("amount"),          Balance.Amount);
+	ParseCurrencyInt(Obj, TEXT("lifetime_earned"), Balance.LifetimeEarned);
+	ParseCurrencyInt(Obj, TEXT("lifetime_spent"),  Balance.LifetimeSpent);
 
 	return Balance;
 }
@@ -686,63 +953,80 @@ void UUWWorldsServiceClient::FetchShopItems(const FString& Category, bool bFeatu
 	});
 }
 
-void UUWWorldsServiceClient::PurchaseItem(const FString& ItemId, const FString& CurrencyId, int32 Quantity, FOnPurchaseComplete OnComplete)
+// API change: added optional PendingPurchaseId for sticky idempotency-key reuse across retries.
+void UUWWorldsServiceClient::PurchaseItem(
+	const FString& ItemId,
+	const FString& CurrencyId,
+	int32 Quantity,
+	FOnPurchaseComplete OnComplete,
+	const FString& PendingPurchaseId)
 {
+	// One key reused for header AND body (and across retries if PendingPurchaseId is set).
+	const FString IdemKey = GetOrCreatePendingIdempotencyKey(PendingPurchaseId);
+
 	TSharedPtr<FJsonObject> Body = MakeShareable(new FJsonObject);
 	Body->SetStringField(TEXT("item_id"), ItemId);
 	Body->SetStringField(TEXT("currency_id"), CurrencyId);
 	Body->SetNumberField(TEXT("quantity"), Quantity);
+	Body->SetStringField(TEXT("idempotency_key"), IdemKey);
 
 	FString JsonBody;
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonBody);
 	FJsonSerializer::Serialize(Body.ToSharedRef(), Writer);
 
-	TSharedRef<IHttpRequest> Request = CreateRequest(TEXT("POST"), TEXT("/api/v1/economy/shop/purchase"));
-	Request->SetContentAsString(JsonBody);
-
-	SendRequest(Request, [OnComplete](TSharedPtr<IHttpResponse> Response, bool bSuccess)
-	{
-		FUWApiResult ApiResult = MakeApiResult(Response, bSuccess);
-		FUWPurchaseResult PurchaseResult;
-
-		if (ApiResult.bSuccess)
+	SendRequestWithRetry(
+		TEXT("POST"),
+		TEXT("/api/v1/economy/shop/purchase"),
+		JsonBody,
+		IdemKey,
+		/*MaxAttempts=*/3,
+		[this, OnComplete, PendingPurchaseId](TSharedPtr<IHttpResponse> Response, bool bSuccess)
 		{
-			TSharedPtr<FJsonObject> Json = ParseJsonResponse(Response);
-			if (Json.IsValid())
+			FUWApiResult ApiResult = MakeApiResult(Response, bSuccess);
+			FUWPurchaseResult PurchaseResult;
+
+			if (ApiResult.bSuccess)
 			{
-				Json->TryGetBoolField(TEXT("success"), PurchaseResult.bSuccess);
-				Json->TryGetStringField(TEXT("transaction_id"), PurchaseResult.TransactionId);
-				Json->TryGetStringField(TEXT("item_id"), PurchaseResult.ItemId);
-
-				double QtyVal = 0;
-				if (Json->TryGetNumberField(TEXT("quantity"), QtyVal))
+				TSharedPtr<FJsonObject> Json = ParseJsonResponse(Response);
+				if (Json.IsValid())
 				{
-					PurchaseResult.Quantity = static_cast<int32>(QtyVal);
+					Json->TryGetBoolField(TEXT("success"), PurchaseResult.bSuccess);
+					Json->TryGetStringField(TEXT("transaction_id"), PurchaseResult.TransactionId);
+					Json->TryGetStringField(TEXT("item_id"), PurchaseResult.ItemId);
+
+					double QtyVal = 0;
+					if (Json->TryGetNumberField(TEXT("quantity"), QtyVal))
+					{
+						// Defensive: round half-to-even on the off chance backend sends a float.
+						PurchaseResult.Quantity = static_cast<int32>(FMath::RoundHalfToEven(QtyVal));
+					}
+
+					double CostVal = 0;
+					if (Json->TryGetNumberField(TEXT("cost"), CostVal))
+					{
+						PurchaseResult.Cost = static_cast<int32>(FMath::RoundHalfToEven(CostVal));
+					}
+
+					Json->TryGetStringField(TEXT("currency_id"), PurchaseResult.CurrencyId);
+
+					double BalVal = 0;
+					if (Json->TryGetNumberField(TEXT("new_balance"), BalVal))
+					{
+						PurchaseResult.NewBalance = static_cast<int32>(FMath::RoundHalfToEven(BalVal));
+					}
 				}
-
-				double CostVal = 0;
-				if (Json->TryGetNumberField(TEXT("cost"), CostVal))
+				else
 				{
-					PurchaseResult.Cost = static_cast<int32>(CostVal);
-				}
-
-				Json->TryGetStringField(TEXT("currency_id"), PurchaseResult.CurrencyId);
-
-				double BalVal = 0;
-				if (Json->TryGetNumberField(TEXT("new_balance"), BalVal))
-				{
-					PurchaseResult.NewBalance = static_cast<int32>(BalVal);
+					ApiResult.bSuccess = false;
+					ApiResult.ErrorMessage = TEXT("Failed to parse JSON response");
 				}
 			}
-			else
-			{
-				ApiResult.bSuccess = false;
-				ApiResult.ErrorMessage = TEXT("Failed to parse JSON response");
-			}
-		}
 
-		OnComplete.ExecuteIfBound(ApiResult, PurchaseResult);
-	});
+			// Logical purchase completed (success OR final 4xx failure) — drop the sticky key.
+			ClearPendingIdempotencyKey(PendingPurchaseId);
+
+			OnComplete.ExecuteIfBound(ApiResult, PurchaseResult);
+		});
 }
 
 void UUWWorldsServiceClient::FetchDailyRewardStatus(FOnDailyRewardStatusFetched OnComplete)

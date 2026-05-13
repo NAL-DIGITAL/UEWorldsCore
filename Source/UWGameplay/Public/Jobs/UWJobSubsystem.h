@@ -37,6 +37,17 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWOnShiftComplete, int64, PaymentR
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnPromotionUnlocked, UUWJobDefinition*, NewJob);
 
 /**
+ * Non-dynamic global delegate fired when a job paycheck is credited to a
+ * player.  Lives in UWJobSubsystem until FUWCoreDelegates gains a permanent
+ * slot for paycheck events.
+ *
+ *   PlayerId   — opaque per-player ownership marker (UWGetOwnershipId form)
+ *   JobTag     — FName of the job that paid (UUWJobDefinition::JobID)
+ *   Amount     — currency amount credited (PaycheckAmount)
+ */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnPaycheckPaid, FString /*PlayerId*/, FName /*JobTag*/, int32 /*Amount*/);
+
+/**
  * UWJobSubsystem — Owner-side career and shift state machine.
  *
  * Stores per-player current-job state (CurrentJob, ShiftStartTime,
@@ -129,7 +140,17 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "UW Job|Events")
 	FUWOnPromotionUnlocked OnPromotionUnlocked;
 
+	/**
+	 * Static native delegate fired immediately after a paycheck is credited.
+	 * Subscribed to by analytics / achievement components that should NOT
+	 * round-trip through Blueprint.  Lives statically so listeners can bind
+	 * before any UUWJobSubsystem instance exists.
+	 */
+	static FOnPaycheckPaid& GetOnPaycheckPaidDelegate() { return OnPaycheckPaid; }
+
 protected:
+	static FOnPaycheckPaid OnPaycheckPaid;
+
 	/** Set of FName JobIDs the player has completed at least once.  Drives PrerequisiteJobs check. */
 	UPROPERTY()
 	TSet<FName> CompletedJobIDs;

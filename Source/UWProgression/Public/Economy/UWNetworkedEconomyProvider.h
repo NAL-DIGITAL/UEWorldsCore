@@ -109,9 +109,13 @@ protected:
 	// Each RPC also has _Validate that bounds Amount and rejects empty Currency/TxIDs.
 	// Client_OnBalanceUpdated is now Client (owner-only) instead of NetMulticast so we
 	// don't broadcast every player's balance to every other client.
-
-	UFUNCTION(Server, Reliable, WithValidation)
-	void Server_AddCurrency(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount);
+	//
+	// SECURITY: Server_AddCurrency has been INTENTIONALLY REMOVED.
+	// Currency credits MUST originate from server-side game logic (quest reward,
+	// shop refund, admin grant, etc.) — there is no legitimate reason for a client
+	// to ask the server to credit its own account. Any caller wishing to add
+	// currency on the server should use the IUWEconomyProvider AddCurrency path
+	// directly (HasAuthority == true) which routes through TryMarkTransactionProcessed.
 
 	UFUNCTION(Server, Reliable, WithValidation)
 	void Server_RemoveCurrency(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount);
@@ -131,6 +135,13 @@ protected:
 
 	UFUNCTION(Client, Reliable)
 	void Client_OnPurchaseResult(const FString& TransactionID, EUWPurchaseResult Result);
+
+	/** Notify the owning client that a previously-submitted transaction failed
+	 *  validation on the server so the client can roll back its optimistic UI.
+	 *  Unreliable: if it's dropped, the pending entry will eventually time out
+	 *  client-side via TransactionTimeoutSeconds. */
+	UFUNCTION(Client, Unreliable)
+	void Client_OnTransactionRejected(const FString& TransactionID);
 
 	// ------------------------------------------------------------------
 	// Replicated state
@@ -207,6 +218,15 @@ private:
 	/** Save processed-transaction history to persistent storage (USaveGame slot). */
 	void PersistProcessedTransactions() const;
 
+	/** Schedule a debounced persist — coalesces a burst of transactions into one disk write. */
+	void RequestPersist();
+
+	/** Internal: actually run the persist (called by the debounce timer). */
+	void RunDebouncedPersist();
+
+	/** Timer handle for the persist debounce. 1-second window resets on each new tx. */
+	FTimerHandle PersistDebounceTimer;
+
 	/** Load processed-transaction history from persistent storage. */
 	void LoadProcessedTransactions();
 
@@ -225,8 +245,14 @@ private:
 	/** Sync a single entry from AuthoritativeBalances → ReplicatedBalances TArray. */
 	void SyncReplicatedEntry(const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount);
 
-	/** Generate a new unique transaction ID. */
-	static FString MakeTransactionID();
+	/** Generate a new unique transaction ID.
+	 *  On the server, returns a real FGuid (the authoritative TxID used for dedup).
+	 *  On a client, returns a TEMPORARY placeholder used only for local bookkeeping
+	 *  of the pending transaction — the server MUST mint its own FGuid on receipt
+	 *  and use that as the dedup key. Trusting a client-supplied TxID for dedup
+	 *  would let a malicious client replay other players' transactions.
+	 *  Non-static because the choice depends on this->GetOwner()->HasAuthority(). */
+	FString MakeTransactionID() const;
 
 	/** Submit a pending transaction (client-side bookkeeping). */
 	void AddPendingTransaction(const FString& TransactionID, const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount, const FString& ItemID = FString());

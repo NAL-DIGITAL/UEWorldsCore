@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Engine/EngineTypes.h"
 #include "GameplayTagContainer.h"
 #include "UWMOBASubsystem.generated.h"
 
@@ -45,6 +46,39 @@ struct UWGAMEPLAY_API FUWMOBAItem
 };
 
 /**
+ * Definition + live state for a single jungle camp.  When TimeUntilRespawn
+ * drops to zero and bAlive is false, the subsystem spawns MinionClass at
+ * Location and flips bAlive=true.  Killing the spawned actor (or any external
+ * trigger calling NotifyJungleCampDied) resets TimeUntilRespawn=RespawnSeconds.
+ */
+USTRUCT(BlueprintType)
+struct UWGAMEPLAY_API FUWJungleCamp
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW MOBA|Jungle")
+	FVector Location = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW MOBA|Jungle", meta = (ClampMin = "1.0"))
+	float RespawnSeconds = 60.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW MOBA|Jungle")
+	TSubclassOf<AActor> MinionClass;
+
+	/** Countdown until next respawn (seconds). Set to RespawnSeconds on death. */
+	UPROPERTY(BlueprintReadOnly, Category = "UW MOBA|Jungle")
+	float TimeUntilRespawn = 0.f;
+
+	/** True while the camp has a live actor; false during respawn cooldown. */
+	UPROPERTY(BlueprintReadOnly, Category = "UW MOBA|Jungle")
+	bool bAlive = false;
+
+	/** Live actor handle while bAlive — weak so destroyed actors auto-clear. */
+	UPROPERTY(BlueprintReadOnly, Category = "UW MOBA|Jungle")
+	TWeakObjectPtr<AActor> LiveActor;
+};
+
+/**
  * UWMOBASubsystem — Per-world coordinator for MOBA matches.
  *
  * Tracks lanes, wards, nexus health, item shop, and jungle camp buff state.
@@ -72,6 +106,10 @@ public:
 	/** Wards auto-register; subsystem schedules cleanup as part of registration. */
 	UFUNCTION(BlueprintCallable, Category = "UW MOBA")
 	void RegisterWard(AUWWardVolume* Ward);
+
+	/** Remove a ward from active tracking.  Called by AUWWardVolume::EndPlay. */
+	UFUNCTION(BlueprintCallable, Category = "UW MOBA")
+	void UnregisterWard(AUWWardVolume* Ward);
 
 	// ========== Visibility ==========
 
@@ -113,6 +151,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW MOBA|Shop")
 	TArray<FUWMOBAItem> ItemShop;
 
+	/** Designer-defined jungle camps.  StartMatch() drives the respawn loop. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW MOBA|Jungle")
+	TArray<FUWJungleCamp> JungleCamps;
+
+	/** Seconds between jungle-camp ticks.  Coarse-grained — 1Hz is plenty. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW MOBA|Jungle", meta = (ClampMin = "0.1"))
+	float JungleTickInterval = 1.f;
+
+	/**
+	 * External hook: notify the subsystem that the live actor for a camp was
+	 * killed.  Resets TimeUntilRespawn so the camp re-spawns after the
+	 * configured cooldown.  Safe to call from any thread that holds the GT
+	 * (game thread).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW MOBA|Jungle")
+	void NotifyJungleCampDied(AActor* DeadCampActor);
+
 	/** Per-actor list of active jungle / shop buff IDs, keyed by buffed actor.
 	 *  Not exposed to Blueprint because UHT does not support TMap with TWeakObjectPtr keys. */
 	TMap<TWeakObjectPtr<AActor>, FGameplayTagContainer> ActiveBuffs;
@@ -129,4 +184,13 @@ protected:
 
 	/** Apply purchase: deduct currency, consume components, register buffs. */
 	bool ApplyPurchase(AActor* Buyer, const FUWMOBAItem& Item);
+
+	/** Drives the jungle-camp respawn FSM.  Called by JungleCampTimerHandle. */
+	void TickJungleCamps(float DeltaTime);
+
+	/** Server-side spawn of a jungle camp's MinionClass at its Location. */
+	void SpawnJungleCampActor(FUWJungleCamp& Camp);
+
+	/** Timer handle for the recurring camp tick. */
+	FTimerHandle JungleCampTimerHandle;
 };

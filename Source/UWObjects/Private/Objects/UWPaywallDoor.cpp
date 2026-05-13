@@ -99,7 +99,7 @@ void AUWPaywallDoor::ServerRequestPayment_Implementation(APlayerController* Payi
 				TEXT(""), // WorldId — resolved by worlds-service from session context
 				GetName(), // ActorId
 				TEXT(""), // No item — this is access purchase
-				Price,
+				static_cast<int32>(FMath::RoundHalfToEven(Price)), // API change: int32 (currency precision)
 				FOnPaymentComplete::CreateLambda([WeakThis, CapturedPlayerId](bool bSuccess, const FString& TransactionId)
 				{
 					if (AUWPaywallDoor* Door = WeakThis.Get())

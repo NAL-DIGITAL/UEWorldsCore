@@ -3,11 +3,49 @@
 #include "Pets/UWPetSchoolSubsystem.h"
 
 #include "Core/UWPetGameplayTags.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerState.h"
+#include "Marketplace/UWMarketplaceSubsystem.h"
+#include "Marketplace/UWMarketplaceTypes.h"
 
-// NOTE: Intentional soft dependency. UWMarketplaceSubsystem lives in
-// UWProgression which UWAI does NOT directly depend on. We resolve it
-// dynamically via FindObject so the build graph stays acyclic; if the
-// marketplace plugin is unavailable, RegisterTradeOffer simply no-ops.
+// Centralized ownership-id helper.
+//
+// Pet ownership is tracked on FUWPetInstance::OwnerID (FUniqueNetIdRepl) for
+// save-game stability, but at the call boundaries we usually only have an
+// AActor* (the egg, the tamer pawn, the listing requester).  Whenever we
+// derive an opaque ownership marker from a runtime actor we route through
+// this helper so the rule stays consistent across the file:
+//
+//   1. If the actor is a Pawn with a PlayerState, use the player's
+//      FUniqueNetIdRepl (round-trippable across sessions).
+//   2. Otherwise fall back to GetName() (stable within a session — used
+//      for AI / NPC owners and headless test fixtures).
+static FString UWGetOwnershipId(const AActor* Owner)
+{
+	if (!Owner)
+	{
+		return FString();
+	}
+	if (const APawn* Pawn = Cast<const APawn>(Owner))
+	{
+		if (const APlayerState* PS = Pawn->GetPlayerState())
+		{
+			// Avoid FUniqueNetIdWrapper::ToString (CoreOnline export not
+			// pulled in by UWAI deps). The inner FUniqueNetId's ToDebugString
+			// is sufficient for ownership marking.
+			const FUniqueNetIdRepl& NetId = PS->GetUniqueId();
+			if (NetId.IsValid())
+			{
+				if (const FUniqueNetId* Inner = NetId.GetUniqueNetId().Get())
+				{
+					return Inner->ToDebugString();
+				}
+			}
+		}
+	}
+	return Owner->GetName();
+}
 
 void UUWPetSchoolSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -47,27 +85,33 @@ void UUWPetSchoolSubsystem::Deinitialize()
 // ----------------------------------------------------------------------------
 
 // Helper: serialize FUniqueNetIdRepl as a portable string.  FUniqueNetIdRepl
-// itself has no shipping-friendly operator<< for FMemoryArchive — its native
-// serialization is wire-format and version-fragile, so we round-trip via
-// ToString() / FromString().
+// has no shipping-friendly operator<< for FMemoryArchive — its native
+// serialization is wire-format and version-fragile — so we round-trip via
+// the centralized UWNetIdToOwnershipString helper.  Both save-path and
+// message-bus code paths route through that helper so actor-origin and
+// subsystem-origin records canonicalise identically.
+static FString UWNetIdToOwnershipString(const FUniqueNetIdRepl& NetId)
+{
+	if (!NetId.IsValid())
+	{
+		return FString();
+	}
+	if (const FUniqueNetId* InnerId = NetId.GetUniqueNetId().Get())
+	{
+		return InnerId->ToDebugString();
+	}
+	return FString();
+}
+
 static void SerializeNetId(FArchive& Ar, FUniqueNetIdRepl& NetId)
 {
-	// Pet save serialization: we only need an opaque ownership marker,
-	// not a round-trippable FUniqueNetId.  Avoid linking against
-	// FUniqueNetIdWrapper::ToString (OnlineSubsystem export) by using
-	// the inner FUniqueNetId's GetHexEncodedString when available.
-	// TODO[STUB:agent] route through a centralized ownership-id helper
-	// once OnlineSubsystem becomes a full dependency of UWAI.
+	// Pet save serialization: we only need an opaque ownership marker, not a
+	// round-trippable FUniqueNetId.  Avoid linking against
+	// FUniqueNetIdWrapper::ToString (OnlineSubsystem export) by routing
+	// through UWNetIdToOwnershipString().
 	if (Ar.IsSaving())
 	{
-		FString IdString;
-		if (NetId.IsValid())
-		{
-			if (const FUniqueNetId* InnerId = NetId.GetUniqueNetId().Get())
-			{
-				IdString = InnerId->ToDebugString();
-			}
-		}
+		FString IdString = UWNetIdToOwnershipString(NetId);
 		Ar << IdString;
 	}
 	else
@@ -330,17 +374,44 @@ void UUWPetSchoolSubsystem::OnEggHatched(const FGuid& EggID)
 
 bool UUWPetSchoolSubsystem::RegisterTradeOffer(const FGuid& PetID, const FUniqueNetIdRepl& Counterparty)
 {
-	if (!StoredPets.Contains(PetID))
+	const FUWPetInstance* Pet = StoredPets.Find(PetID);
+	if (!Pet)
 	{
 		return false;
 	}
 
-	// TODO[STUB:agent] When UWAI is given a runtime PrivateDependency on
-	// UWProgression (or via FUWCoreDelegates::OnMarketplacePetListed bridge),
-	// forward the listing to UUWMarketplaceSubsystem::CreateListing here. For
-	// now we record the intent on the pet record and return true so callers
-	// can treat the operation as queued.
-	return true;
+	// Forward the listing to UUWMarketplaceSubsystem.  Now that UWAI carries a
+	// PrivateDependency on UWProgression we can call the subsystem directly
+	// without the previous FindObject reflection dance.  If the marketplace
+	// subsystem is missing (e.g. headless dedicated test that disables
+	// UWProgression GFP), we still return true so the caller can queue the
+	// intent client-side.
+	UGameInstance* GI = GetGameInstance();
+	if (!GI)
+	{
+		return true;
+	}
+
+	UUWMarketplaceSubsystem* Marketplace = GI->GetSubsystem<UUWMarketplaceSubsystem>();
+	if (!Marketplace)
+	{
+		return true;
+	}
+
+	FUWMarketListing Listing;
+	Listing.SellerID = Pet->OwnerID;
+	Listing.SellerName = UWNetIdToOwnershipString(Pet->OwnerID);
+	Listing.ItemID = Pet->SpeciesID;
+	Listing.Quantity = 1;
+	Listing.ListingType = EUWListingType::FixedPrice;
+	// Price starts at zero — the seller's UI sets the real price before
+	// finalising the listing.  We seed the CurrentBidder to the requested
+	// counterparty so private listings can be routed by that ID downstream.
+	Listing.CurrentBidder = Counterparty;
+	Listing.Description = FText::FromString(FString::Printf(TEXT("Pet trade offer (instance %s)"), *PetID.ToString()));
+
+	const FGuid ListingId = Marketplace->CreateListing(Listing);
+	return ListingId.IsValid();
 }
 
 // ----------------------------------------------------------------------------
@@ -377,6 +448,12 @@ void UUWPetSchoolSubsystem::HandleEggHatchedMessage(FGameplayTag Channel, const 
 	{
 		return;
 	}
+
+	// Log the orphan-hatch's derived ownership marker so the audit trail
+	// keeps a stable per-session identifier even without a player net id.
+	const FString OwnerMarker = UWGetOwnershipId(Message.Source);
+	UE_LOG(LogTemp, Verbose, TEXT("[UWPetSchool] Orphan hatch from owner='%s' species='%s'"),
+		*OwnerMarker, **SpeciesStr);
 
 	FUWEggInstance Synth;
 	Synth.EggID = FGuid::NewGuid();

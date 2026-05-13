@@ -2,6 +2,7 @@
 
 #include "Core/UWLuaState.h"
 #include "Core/UWScriptingSubsystem.h"
+#include "Core/UWClassAllowlist.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/GameStateBase.h"
@@ -67,7 +68,12 @@ void UUWLuaState::LuaStateInit()
 // Registry key for execution deadline (seconds since epoch)
 static const char* UW_DEADLINE_REGISTRY_KEY = "UW_ExecDeadline";
 
-/** Hook function called every N Lua instructions to enforce execution timeout. */
+/** Maximum Lua VM heap usage (KB) before the hook aborts the script.
+ *  64MB is generous for legitimate scripts but cheap enough to cap an OOM attack. */
+static constexpr int32 UW_LUA_MEMORY_BUDGET_KB = 64 * 1024;
+
+/** Hook function called every N Lua instructions to enforce execution timeout
+ *  AND a memory budget. Aborts with luaL_error on violation. */
 static void UWLuaTimeoutHook(lua_State* L, lua_Debug* /*ar*/)
 {
 	// Retrieve the deadline from the registry
@@ -86,6 +92,13 @@ static void UWLuaTimeoutHook(lua_State* L, lua_Debug* /*ar*/)
 	{
 		lua_pop(L, 1);
 	}
+
+	// Memory budget: lua_gc(L, LUA_GCCOUNT, 0) returns total bytes / 1024 (KB).
+	const int32 UsedKB = lua_gc(L, LUA_GCCOUNT, 0);
+	if (UsedKB > UW_LUA_MEMORY_BUDGET_KB)
+	{
+		luaL_error(L, "memory budget exceeded (%d KB used, limit %d KB)", UsedKB, UW_LUA_MEMORY_BUDGET_KB);
+	}
 }
 
 bool UUWLuaState::ExecuteLuaString(const FString& Code, FString& OutError)
@@ -98,14 +111,15 @@ bool UUWLuaState::ExecuteLuaString(const FString& Code, FString& OutError)
 		return false;
 	}
 
-	// Install timeout hook: check every 1000 instructions
+	// Install timeout/memory hook: check every 500 instructions so we react quickly to
+	// runaway scripts without paying too much per-instruction overhead.
 	if (MaxExecutionTime > 0.0f)
 	{
 		const double Deadline = FPlatformTime::Seconds() + static_cast<double>(MaxExecutionTime);
 		lua_pushstring(InternalL, UW_DEADLINE_REGISTRY_KEY);
 		lua_pushnumber(InternalL, Deadline);
 		lua_settable(InternalL, LUA_REGISTRYINDEX);
-		lua_sethook(InternalL, UWLuaTimeoutHook, LUA_MASKCOUNT, 1000);
+		lua_sethook(InternalL, UWLuaTimeoutHook, LUA_MASKCOUNT, 500);
 	}
 
 	// Reset per-execution rate limiters
@@ -257,8 +271,26 @@ int UUWLuaState::Lua_Spawn(lua_State* L)
 	float Y = static_cast<float>(luaL_checknumber(L, 3));
 	float Z = static_cast<float>(luaL_checknumber(L, 4));
 
+	// SECURITY: enforce the spawn-class allowlist *before* resolving the class,
+	// so a malicious script cannot trigger an async asset load on an arbitrary
+	// path under /Game/... and side-channel data via the loader.
+	const FString ClassPathStr(ClassPath);
+	if (!UWClassAllowlist::MatchesPrefix(ClassPathStr,
+			UWClassAllowlist::AllowedSpawnPrefixes,
+			UE_ARRAY_COUNT(UWClassAllowlist::AllowedSpawnPrefixes)))
+	{
+		// Permit classes that explicitly opt-in by implementing IUWScriptableTarget,
+		// but resolve them with a synchronous LoadClass first (cheap if already cached).
+		UClass* Resolved = LoadClass<AActor>(nullptr, *ClassPathStr);
+		if (!UWClassAllowlist::IsSpawnAllowed(ClassPathStr, Resolved))
+		{
+			return luaL_error(L, "spawn rejected: class '%s' is not on the script allowlist",
+				TCHAR_TO_UTF8(*ClassPathStr));
+		}
+	}
+
 	GET_SCRIPTING(Scripting);
-	AActor* Spawned = Scripting->SpawnPrimitive(FString(ClassPath), FVector(X, Y, Z));
+	AActor* Spawned = Scripting->SpawnPrimitive(ClassPathStr, FVector(X, Y, Z));
 	if (Spawned)
 	{
 		if (Self) Self->SpawnsThisExecution++;
@@ -479,8 +511,20 @@ int UUWLuaState::Lua_GetTime(lua_State* L)
 
 int UUWLuaState::Lua_SetGameMode(lua_State* L)
 {
+	const char* GameModePath = luaL_checkstring(L, 1);
+	const FString GameModePathStr(GameModePath);
+
+	// SECURITY: only NAL-owned game modes can be selected from script. This prevents
+	// a script from forcing the next-level transition into an arbitrary GameMode
+	// class (which could be a project-internal mode with relaxed cheat checks).
+	if (!UWClassAllowlist::IsGameModeAllowed(GameModePathStr))
+	{
+		return luaL_error(L, "set_game_mode rejected: '%s' is not on the allowlist",
+			TCHAR_TO_UTF8(*GameModePathStr));
+	}
+
 	GET_SCRIPTING(Scripting);
-	lua_pushboolean(L, Scripting->SetGameMode(FString(luaL_checkstring(L, 1))));
+	lua_pushboolean(L, Scripting->SetGameMode(GameModePathStr));
 	return 1;
 }
 

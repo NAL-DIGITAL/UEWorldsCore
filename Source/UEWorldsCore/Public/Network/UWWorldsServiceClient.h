@@ -11,6 +11,20 @@ class IHttpRequest;
 class IHttpResponse;
 
 /**
+ * Multicast delegate broadcast when ANY response returns 401 Unauthorized.
+ * Consumers (e.g. FUWEditorAuth, runtime auth subsystem) should subscribe and
+ * trigger re-login. After re-login, call SetAuthToken() within 30 seconds to
+ * have queued requests replayed automatically.
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnAuthExpired);
+
+/**
+ * Broadcast when a queued request is dropped because no new auth token arrived
+ * within the 30-second replay window.
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRequestExpired, const FString&, Endpoint);
+
+/**
  * HTTP client subsystem for all communication with the worlds-service backend.
  *
  * Provides async methods for:
@@ -23,10 +37,13 @@ class IHttpResponse;
  * All methods are async and fire callbacks on the game thread.
  * Requires an auth token (JWT) to be set before making authenticated calls.
  *
- * Base URL defaults to http://localhost:8090 and can be overridden via the
- * uw.WorldsServiceUrl console variable or SetBaseUrl().
+ * Base URL defaults to http://localhost:8000 (FastAPI default) and can be
+ * overridden via:
+ *   - The console variable `uw.WorldsServiceBaseUrl` (highest precedence)
+ *   - The INI key [/Script/UEWorldsCore.UWWorldsServiceClient] BaseUrl=...
+ *   - SetBaseUrl() at runtime.
  */
-UCLASS()
+UCLASS(Config=Game)
 class UEWORLDSCORE_API UUWWorldsServiceClient : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
@@ -37,9 +54,19 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
+	// -- Auth lifecycle delegates --
+
+	/** Broadcast when ANY response returns HTTP 401 — consumer should trigger re-login. */
+	UPROPERTY(BlueprintAssignable, Category = "UW|WorldsService|Auth")
+	FOnAuthExpired OnAuthExpired;
+
+	/** Broadcast when a queued request was dropped (no re-auth within 30s). */
+	UPROPERTY(BlueprintAssignable, Category = "UW|WorldsService|Auth")
+	FOnRequestExpired OnRequestExpired;
+
 	// -- Configuration --
 
-	/** Set the Bearer token used for all authenticated requests. */
+	/** Set the Bearer token used for all authenticated requests. Replays queued 401-stalled requests. */
 	UFUNCTION(BlueprintCallable, Category = "UW|WorldsService")
 	void SetAuthToken(const FString& Token);
 
@@ -81,8 +108,19 @@ public:
 
 	DECLARE_DELEGATE_TwoParams(FOnPurchaseComplete, const FUWApiResult& /*Result*/, const FUWPurchaseResult& /*Purchase*/);
 
-	/** Purchase a shop item. */
-	void PurchaseItem(const FString& ItemId, const FString& CurrencyId, int32 Quantity, FOnPurchaseComplete OnComplete);
+	/**
+	 * Purchase a shop item.
+	 *
+	 * `PendingPurchaseId` (optional): caller-supplied stable handle for this logical
+	 * purchase. While set, the same Idempotency-Key is reused for any retry, so the
+	 * backend can de-duplicate. Pass empty to mint a fresh key per call.
+	 */
+	void PurchaseItem(
+		const FString& ItemId,
+		const FString& CurrencyId,
+		int32 Quantity,
+		FOnPurchaseComplete OnComplete,
+		const FString& PendingPurchaseId = FString());
 
 	DECLARE_DELEGATE_TwoParams(FOnDailyRewardStatusFetched, const FUWApiResult& /*Result*/, const FUWDailyRewardStatus& /*Status*/);
 
@@ -140,10 +178,47 @@ private:
 	UPROPERTY()
 	FString AuthToken;
 
-	/** Base URL of the worlds-service (no trailing slash). */
-	FString BaseUrl = TEXT("http://localhost:8090");
+	/**
+	 * Base URL of the worlds-service (no trailing slash).
+	 * Config key: [/Script/UEWorldsCore.UWWorldsServiceClient] BaseUrl=...
+	 * Default targets the FastAPI dev server, NOT UWEditorHttpServer (which uses 8090).
+	 */
+	UPROPERTY(Config)
+	FString BaseUrl = TEXT("http://localhost:8000");
+
+	/**
+	 * Pending idempotency keys, keyed by a caller-provided pending-purchase ID.
+	 * Reused across retries of the same logical purchase, then cleared on completion.
+	 */
+	TMap<FString, FString> PendingIdempotencyKeys;
+
+	/** A request that was deferred because of HTTP 401; replayed when SetAuthToken fires. */
+	struct FPendingRequest
+	{
+		FString Verb;
+		FString Endpoint;
+		FString Body;
+		FString IdempotencyKey;       // empty if not idempotent
+		double  QueuedTimeSeconds = 0.0;
+		TFunction<void(TSharedPtr<IHttpResponse>, bool)> OnResponse;
+	};
+
+	/** FIFO of requests stalled by 401. Drained on next SetAuthToken (within 30s). */
+	TArray<FPendingRequest> AuthStalledRequests;
+
+	/** Handle for the 30s sweeper that drops expired stalled requests. */
+	FTimerHandle StalledSweepHandle;
 
 	// -- Internal helpers --
+
+	/** Generate a fresh idempotency key (uuid-v4 lower, hyphenated). */
+	FString GenerateIdempotencyKey() const;
+
+	/** Look up or create the sticky idempotency key for a given PendingPurchaseId. */
+	FString GetOrCreatePendingIdempotencyKey(const FString& PendingPurchaseId);
+
+	/** Drop a sticky idempotency key after the logical purchase completes. */
+	void ClearPendingIdempotencyKey(const FString& PendingPurchaseId);
 
 	/** Create a pre-configured HTTP request with auth and content-type headers. */
 	TSharedRef<IHttpRequest> CreateRequest(const FString& Verb, const FString& Endpoint) const;
@@ -153,6 +228,34 @@ private:
 
 	/** Fire an HTTP request and invoke the callback with the raw response. */
 	void SendRequest(TSharedRef<IHttpRequest> Request, TFunction<void(TSharedPtr<IHttpResponse>, bool)> OnResponse) const;
+
+	/**
+	 * Fire an HTTP request with retry on 5xx / network failure.
+	 *
+	 * - MaxAttempts: total attempts including the first (default 3).
+	 * - Exponential backoff: 200ms, 600ms, 1800ms.
+	 * - Does NOT retry on 4xx.
+	 * - Does NOT retry POSTs unless `IdempotencyKey` is non-empty.
+	 *
+	 * For POSTs, pass the Idempotency-Key as both HTTP header and (separately) inject
+	 * into the JSON body at the call site (backend `PurchaseRequest.idempotency_key`).
+	 */
+	void SendRequestWithRetry(
+		const FString& Verb,
+		const FString& Endpoint,
+		const FString& Body,
+		const FString& IdempotencyKey,
+		int32 MaxAttempts,
+		TFunction<void(TSharedPtr<IHttpResponse>, bool)> OnResponse);
+
+	/** Internal: enqueue a request that hit 401, to be replayed after re-auth. */
+	void EnqueueStalledRequest(FPendingRequest&& Pending);
+
+	/** Internal: replay any stalled requests after a new auth token arrived. */
+	void DrainStalledRequests();
+
+	/** Internal: timer-driven sweep that drops requests stalled > 30 s. */
+	void SweepExpiredStalledRequests();
 
 	// -- JSON parsing helpers --
 

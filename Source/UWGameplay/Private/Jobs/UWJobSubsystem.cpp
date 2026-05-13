@@ -6,6 +6,7 @@
 #include "Core/UWJobGameplayTags.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "UObject/UObjectIterator.h"
 
@@ -13,8 +14,14 @@
 // to keep UWGameplay free of run-time dependencies on UWProgression. The bridges
 // below resolve target subsystems / components by class name via FindObject.
 //
-// TODO[STUB:agent] When FUWCoreDelegates exposes named bridges (OnPaycheckPaid,
-// OnXPGranted), prefer those over class-name lookup.
+// Paycheck observation: rather than wait for FUWCoreDelegates to gain a
+// permanent slot, UUWJobSubsystem now declares a local static
+// FOnPaycheckPaid delegate (see UWJobSubsystem.h) and broadcasts it whenever
+// a paycheck is credited.  Subscribers that previously had no hook (analytics,
+// achievement systems) can bind via UUWJobSubsystem::GetOnPaycheckPaidDelegate().
+
+// Definition of the static delegate declared in the header.
+FOnPaycheckPaid UUWJobSubsystem::OnPaycheckPaid;
 
 void UUWJobSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -280,6 +287,25 @@ void UUWJobSubsystem::ApplyPaycheck(const UUWJobDefinition& Job)
 				Params.Reason = 0; // 0 = Reward in EUWTransactionType (defensive default)
 				Params.bReturnValue = false;
 				Sub->ProcessEvent(AddFn, &Params);
+
+				if (Params.bReturnValue)
+				{
+					// Broadcast paycheck-paid so analytics / achievement
+					// systems can react without round-tripping through BP.
+					FString PlayerId;
+					if (APlayerController* PC = GI->GetFirstLocalPlayerController())
+					{
+						if (APlayerState* PS = PC->PlayerState)
+						{
+							PlayerId = PS->GetUniqueId().ToString();
+						}
+						else
+						{
+							PlayerId = PC->GetName();
+						}
+					}
+					OnPaycheckPaid.Broadcast(PlayerId, Job.JobID, (int32)Job.PaycheckAmount);
+				}
 			}
 			break;
 		}
@@ -307,6 +333,12 @@ void UUWJobSubsystem::ApplyXPReward(const UUWJobDefinition& Job)
 	}
 
 	// UUWLevelingComponent lives in UWProgression.  Find by class name.
+	// AddXP signature: void AddXP(int32 Amount, FGameplayTag Source).
+	// FGameplayTag is a USTRUCT — ProcessEvent serialises it correctly when
+	// the params struct lays out the fields in declaration order, so we can
+	// call it via reflection just like any other UFUNCTION (see
+	// UWAgentCommands_Player.cpp::TryActivateAbilityByTag for the same
+	// pattern with FGameplayTag-by-value).
 	for (UActorComponent* Comp : Pawn->GetComponents())
 	{
 		if (!Comp) continue;
@@ -320,19 +352,20 @@ void UUWJobSubsystem::ApplyXPReward(const UUWJobDefinition& Job)
 				struct FParams
 				{
 					int32 Amount;
-					uint8 Source; // FGameplayTag-by-value packs as struct; see TODO
-					bool bReturnValue;
+					FGameplayTag Source;
 				};
 				FParams Params;
 				Params.Amount = (int32)Job.XPRewardOnShiftComplete;
-				Params.Source = 0;
-				Params.bReturnValue = false;
-				// TODO[STUB:agent] AddXP signature uses FGameplayTag, which
-				// cannot be passed via the simplified ProcessEvent shim above.
-				// Once the FUWCoreDelegates::OnXPGranted bridge exists, route
-				// through it.  For now, prefer the bridge over reflection
-				// when present; if absent, log and continue.
-				UE_LOG(LogTemp, Verbose, TEXT("[UWJob] XP reward bridge stub — %d XP unawarded"), Params.Amount);
+
+				// Build the FGameplayTag source.  Job definitions don't
+				// currently expose an XP source tag, so fall back to the
+				// generic shift-complete event tag when available.  The
+				// real subsystem only needs a stable tag for analytics
+				// bucketing, not a specific category.
+				Params.Source = UWTags::Job_Event_ShiftComplete.GetTag();
+
+				Comp->ProcessEvent(AddXP, &Params);
+				UE_LOG(LogTemp, Verbose, TEXT("[UWJob] Awarded %d XP via UWLevelingComponent"), Params.Amount);
 			}
 			return;
 		}

@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "MOBA/UWWardVolume.h"
+#include "MOBA/UWMOBASubsystem.h"
 
 #include "Components/SphereComponent.h"
 #include "Engine/OverlapResult.h"
@@ -38,9 +39,10 @@ void AUWWardVolume::BeginPlay()
 		VisionSphere->SetSphereRadius(VisionRadius);
 	}
 
-	// Schedule self-destruction.
-	if (UWorld* World = GetWorld())
+	UWorld* World = GetWorld();
+	if (World)
 	{
+		// Schedule self-destruction.
 		bExpiresAtTime = World->GetTimeSeconds() + LifetimeSeconds;
 
 		World->GetTimerManager().SetTimer(ExpiryTimer, FTimerDelegate::CreateLambda([WeakSelf = TWeakObjectPtr<AUWWardVolume>(this)]()
@@ -50,11 +52,30 @@ void AUWWardVolume::BeginPlay()
 				WeakSelf->Destroy();
 			}
 		}), LifetimeSeconds, /*bLoop=*/false);
+
+		// Auto-register with UWMOBASubsystem (per-world).  EndPlay mirrors the
+		// unregister call so stale weak entries are pruned eagerly.
+		if (UUWMOBASubsystem* MOBA = World->GetSubsystem<UUWMOBASubsystem>())
+		{
+			MOBA->RegisterWard(this);
+		}
+	}
+}
+
+void AUWWardVolume::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (HasAuthority())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			if (UUWMOBASubsystem* MOBA = World->GetSubsystem<UUWMOBASubsystem>())
+			{
+				MOBA->UnregisterWard(this);
+			}
+		}
 	}
 
-	// TODO[STUB:agent] Auto-register with UWMOBASubsystem here once the
-	// subsystem registers a "OnWardCreated" delegate or exposes a global
-	// accessor.  For now the ward is queryable via TActorIterator<AUWWardVolume>.
+	Super::EndPlay(EndPlayReason);
 }
 
 void AUWWardVolume::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

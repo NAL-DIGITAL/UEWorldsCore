@@ -48,7 +48,8 @@ public class UWAI : ModuleRules
 			"MassSpawner",           // Entity spawning and pooling
 			"MassLOD",               // LOD management
 			"MassSimulation",        // Core simulation framework
-			"ProceduralDungeon"      // UWDungeonGenerator pacing-aware room selection
+			"ProceduralDungeon",     // UWDungeonGenerator pacing-aware room selection
+			"UWProgression"          // UUWMarketplaceSubsystem (pet trade listings)
 		});
 	}
 }

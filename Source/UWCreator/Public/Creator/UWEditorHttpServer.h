@@ -117,6 +117,9 @@ private:
 	/** Extract client IP string from request PeerAddress. */
 	static FString GetClientIP(const FHttpServerRequest& Request);
 
+	/** Extract the bearer token presented by the client, empty if absent / malformed. */
+	static FString ExtractBearerToken(const FHttpServerRequest& Request);
+
 	/** Handles for built-in routes — used for clean unbinding in StopServer. */
 	TArray<FHttpRouteHandle> BuiltinRouteHandles;
 

@@ -3,13 +3,80 @@
 #include "UWRemoteControlComponent.h"
 #include "AIController.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
-#include "Navigation/PathFollowingComponent.h"
-#include "GameFramework/Pawn.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
+#include "Interfaces/UWInteractable.h"
+#include "Kismet/GameplayStatics.h"
+#include "Navigation/PathFollowingComponent.h"
+
+// All player-action hooks below resolve target subsystems by reflection or by
+// well-known UInterface metadata so this Game Feature plugin keeps a narrow
+// dependency surface (only UEWorldsCore + UWGameplay).  Inventory / GAS calls
+// route through UFunction::ProcessEvent so the implementation does not require
+// compile-time visibility of UAbilitySystemComponent or UUWInventoryComponent.
 
 UUWRemoteControlComponent::UUWRemoteControlComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+}
+
+namespace UWRemoteControlInternal
+{
+	/** Locate an actor by GetName().  Returns nullptr when not found. */
+	static AActor* FindActorById(UWorld* World, const FString& ActorId)
+	{
+		if (!World || ActorId.IsEmpty()) return nullptr;
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			if (It->GetName() == ActorId)
+			{
+				return *It;
+			}
+		}
+		return nullptr;
+	}
+
+	/** Find the nearest pawn / actor (excluding Self) within MaxRange.  Used
+	 *  when an action is called without an explicit target id. */
+	static AActor* FindNearestActor(UWorld* World, AActor* Self, float MaxRange = 1000.f)
+	{
+		if (!World || !Self) return nullptr;
+		AActor* Best = nullptr;
+		float BestSq = MaxRange * MaxRange;
+		const FVector SelfLoc = Self->GetActorLocation();
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			AActor* Other = *It;
+			if (!Other || Other == Self) continue;
+			if (Other->ActorHasTag(FName("Hidden"))) continue;
+			const float DSq = FVector::DistSquared(SelfLoc, Other->GetActorLocation());
+			if (DSq < BestSq)
+			{
+				BestSq = DSq;
+				Best = Other;
+			}
+		}
+		return Best;
+	}
+
+	/** Try to find a component on TargetActor whose class name matches the
+	 *  given short type name.  Returns the first match or nullptr. */
+	static UActorComponent* FindComponentByClassName(AActor* Target, const TCHAR* ClassShortName)
+	{
+		if (!Target) return nullptr;
+		for (UActorComponent* Comp : Target->GetComponents())
+		{
+			if (!Comp) continue;
+			if (Comp->GetClass()->GetName() == ClassShortName)
+			{
+				return Comp;
+			}
+		}
+		return nullptr;
+	}
 }
 
 FString UUWRemoteControlComponent::MoveTo(const FVector& Location)
@@ -133,16 +200,43 @@ void UUWRemoteControlComponent::Interact(const FString& ActorId)
 {
 	if (!RequirePlayerMode(TEXT("Interact"))) return;
 
-	if (ActorId.IsEmpty())
+	AActor* Owner = GetOwner();
+	UWorld* World = Owner ? Owner->GetWorld() : nullptr;
+	if (!World)
 	{
-		UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: Interact with nearest actor"));
+		UE_LOG(LogTemp, Warning, TEXT("UWRemoteControl: Interact failed — no world"));
+		return;
+	}
+
+	AActor* Target = ActorId.IsEmpty()
+		? UWRemoteControlInternal::FindNearestActor(World, Owner)
+		: UWRemoteControlInternal::FindActorById(World, ActorId);
+
+	if (!Target)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWRemoteControl: Interact failed — no target"));
+		return;
+	}
+
+	// Route through the IUWInteractable interface (BlueprintNativeEvent).  The
+	// Execute_* shim safely handles both C++ and BP implementers.
+	if (Target->GetClass()->ImplementsInterface(UUWInteractable::StaticClass()))
+	{
+		if (IUWInteractable::Execute_CanInteract(Target, Owner))
+		{
+			const bool bOK = IUWInteractable::Execute_Interact(Target, Owner);
+			UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: Interact with '%s' -> %s"),
+				*Target->GetName(), bOK ? TEXT("ok") : TEXT("rejected"));
+		}
+		else
+		{
+			UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: '%s' cannot be interacted with"), *Target->GetName());
+		}
 	}
 	else
 	{
-		UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: Interact with actor '%s'"), *ActorId);
+		UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: '%s' does not implement IUWInteractable"), *Target->GetName());
 	}
-
-	// TODO: Hook into actual interaction system (UWInteractable interface) when ready
 }
 
 void UUWRemoteControlComponent::UseAbility(FGameplayTag AbilityTag)
@@ -151,8 +245,59 @@ void UUWRemoteControlComponent::UseAbility(FGameplayTag AbilityTag)
 
 	UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: UseAbility '%s'"), *AbilityTag.ToString());
 
-	// TODO: Hook into GAS — GetOwner()->FindComponentByClass<UAbilitySystemComponent>()
-	// then TryActivateAbilityByTag
+	APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!Pawn || !AbilityTag.IsValid())
+	{
+		return;
+	}
+
+	// Resolve UAbilitySystemComponent via reflection — keeps GFRemoteControl
+	// free of a hard link against GameplayAbilities.  AUWCharacter exposes a
+	// UFUNCTION-decorated GetAbilitySystemComponent override that mirrors the
+	// IAbilitySystemInterface contract.
+	UFunction* GetASCFn = Pawn->FindFunction(FName("GetAbilitySystemComponent"));
+	UObject* ASC = nullptr;
+	if (GetASCFn)
+	{
+		struct { UObject* ReturnValue; } Out;
+		Out.ReturnValue = nullptr;
+		Pawn->ProcessEvent(GetASCFn, &Out);
+		ASC = Out.ReturnValue;
+	}
+	if (!ASC)
+	{
+		// Fallback: search components for any class whose name ends in
+		// "AbilitySystemComponent" — covers subclasses + the engine type.
+		for (UActorComponent* Comp : Pawn->GetComponents())
+		{
+			if (Comp && Comp->GetClass()->GetName().EndsWith(TEXT("AbilitySystemComponent")))
+			{
+				ASC = Comp;
+				break;
+			}
+		}
+	}
+	if (!ASC)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWRemoteControl: UseAbility — no AbilitySystemComponent on owner"));
+		return;
+	}
+
+	if (UFunction* ActivateFn = ASC->FindFunction(FName("TryActivateAbilitiesByTag")))
+	{
+		FGameplayTagContainer TagContainer;
+		TagContainer.AddTag(AbilityTag);
+		struct { FGameplayTagContainer GameplayTagContainer; bool bAllowRemoteActivation; bool ReturnValue; } Params;
+		Params.GameplayTagContainer = TagContainer;
+		// Remote-control hook = local pawn — predicted activation only.  Never
+		// allow remote activation here (security: an external client could
+		// otherwise fire server-side abilities that bypass input gating).
+		Params.bAllowRemoteActivation = false;
+		Params.ReturnValue = false;
+		ASC->ProcessEvent(ActivateFn, &Params);
+		UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: UseAbility '%s' -> %s"),
+			*AbilityTag.ToString(), Params.ReturnValue ? TEXT("activated") : TEXT("rejected"));
+	}
 }
 
 void UUWRemoteControlComponent::UseItem(const FString& ItemId)
@@ -161,21 +306,96 @@ void UUWRemoteControlComponent::UseItem(const FString& ItemId)
 
 	UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: UseItem '%s'"), *ItemId);
 
-	// TODO: Hook into inventory system when ready
+	AActor* Owner = GetOwner();
+	if (!Owner || ItemId.IsEmpty())
+	{
+		return;
+	}
+
+	// Locate the inventory component by short class name to avoid a hard
+	// link-time dependency on UWInventory.  The expected entry point is
+	// UseItemByID(FName) on the real subsystem; falls back to UseItem(FString)
+	// when present.
+	UActorComponent* Inv = UWRemoteControlInternal::FindComponentByClassName(Owner, TEXT("UWInventoryComponent"));
+	if (!Inv)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWRemoteControl: UseItem — no UWInventoryComponent on owner"));
+		return;
+	}
+
+	// First try: integer-slot signature, which matches the real
+	// UUWInventoryComponent::UseItem(int32 SlotIndex) UFUNCTION.  We attempt
+	// to interpret ItemId as a base-10 slot index.
+	int32 SlotIndex = INDEX_NONE;
+	if (ItemId.IsNumeric())
+	{
+		SlotIndex = FCString::Atoi(*ItemId);
+	}
+	if (SlotIndex >= 0)
+	{
+		if (UFunction* SlotFn = Inv->FindFunction(FName("UseItem")))
+		{
+			struct { int32 SlotIndex; bool bReturnValue; } Params;
+			Params.SlotIndex = SlotIndex;
+			Params.bReturnValue = false;
+			Inv->ProcessEvent(SlotFn, &Params);
+			UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: UseItem slot=%d -> %s"),
+				SlotIndex, Params.bReturnValue ? TEXT("ok") : TEXT("rejected"));
+			return;
+		}
+	}
+
+	// Second try: name-based lookup signature (future API). If/when
+	// UUWInventoryComponent exposes UseItemByID(FName), this will activate.
+	if (UFunction* NameFn = Inv->FindFunction(FName("UseItemByID")))
+	{
+		struct { FName ItemID; bool bReturnValue; } Params;
+		Params.ItemID = FName(*ItemId);
+		Params.bReturnValue = false;
+		Inv->ProcessEvent(NameFn, &Params);
+		UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: UseItem '%s' via UseItemByID -> %s"),
+			*ItemId, Params.bReturnValue ? TEXT("ok") : TEXT("rejected"));
+		return;
+	}
+
+	// STUB:agent — caller supplied a non-numeric ItemId but
+	// UUWInventoryComponent does not yet expose a UseItemByID(FName)
+	// UFUNCTION.  Required signature for full coverage:
+	//   UFUNCTION(BlueprintCallable) bool UseItemByID(FName ItemID);
+	UE_LOG(LogTemp, Warning, TEXT("UWRemoteControl: UseItem '%s' — non-numeric id and no UseItemByID UFUNCTION (STUB:agent)"), *ItemId);
 }
 
 void UUWRemoteControlComponent::Attack(const FString& TargetId)
 {
 	if (!RequirePlayerMode(TEXT("Attack"))) return;
 
-	if (TargetId.IsEmpty())
+	AActor* Owner = GetOwner();
+	UWorld* World = Owner ? Owner->GetWorld() : nullptr;
+	if (!World)
 	{
-		UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: Attack nearest target"));
-	}
-	else
-	{
-		UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: Attack target '%s'"), *TargetId);
+		return;
 	}
 
-	// TODO: Hook into combat system — trigger primary attack ability
+	AActor* Target = TargetId.IsEmpty()
+		? UWRemoteControlInternal::FindNearestActor(World, Owner)
+		: UWRemoteControlInternal::FindActorById(World, TargetId);
+
+	if (!Target)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UWRemoteControl: Attack — no target found"));
+		return;
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("UWRemoteControl: Attack target '%s'"), *Target->GetName());
+
+	// Engine-standard damage path.  UWCombat's TakeDamage override consumes
+	// FDamageEvent and feeds it into the GAS pipeline; characters without
+	// GAS still take direct health damage via ACharacter::TakeDamage.
+	AController* InstigatorCtrl = nullptr;
+	if (APawn* OwnerPawn = Cast<APawn>(Owner))
+	{
+		InstigatorCtrl = OwnerPawn->GetController();
+	}
+	constexpr float DefaultDamage = 10.f;
+	UGameplayStatics::ApplyDamage(Target, DefaultDamage, InstigatorCtrl, Owner, /*DamageTypeClass=*/nullptr);
 }

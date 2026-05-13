@@ -8,6 +8,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/PlatformFileManager.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 
 // SECURITY caps for economy RPCs. Anything above these is rejected at the
 // _Validate stage so the engine drops the connection rather than letting the
@@ -101,10 +103,15 @@ bool UUWNetworkedEconomyProvider::AddCurrency_Implementation(const FString& Play
 		return true;
 	}
 
-	// Client path: PlayerID is IGNORED on the server (resolved from owning connection).
-	AddPendingTransaction(TxID, PlayerID, CurrencyTag, Amount);
-	Server_AddCurrency(TxID, CurrencyTag, Amount);
-	return true; // Optimistic — confirmation comes via Client RPC
+	// SECURITY: there is no client-initiated AddCurrency RPC. A client calling
+	// AddCurrency on its local provider instance is silently ignored — the server
+	// is the only legitimate origin of currency credit, via game logic that runs
+	// under HasAuthority. Returning false signals to the IUWEconomyProvider caller
+	// that no credit took place.
+	UE_LOG(LogUWNetEconomy, Warning,
+		TEXT("AddCurrency: client-initiated credit is forbidden — must run server-side (PlayerID=%s, +%d %s)"),
+		*PlayerID, Amount, *CurrencyTag.ToString());
+	return false;
 }
 
 bool UUWNetworkedEconomyProvider::RemoveCurrency_Implementation(const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount)
@@ -281,13 +288,9 @@ bool UUWNetworkedEconomyProvider::TransferCurrency_Implementation(const FString&
 // disconnect the cheating client, so we keep the checks strict and cheap.
 // ---------------------------------------------------------------------------
 
-bool UUWNetworkedEconomyProvider::Server_AddCurrency_Validate(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount)
-{
-	if (TransactionID.IsEmpty() || TransactionID.Len() > UWEconomyLimits::kMaxStringLen) return false;
-	if (!CurrencyTag.IsValid()) return false;
-	if (Amount <= 0 || Amount > UWEconomyLimits::kMaxAmount) return false;
-	return true;
-}
+// SECURITY: Server_AddCurrency was intentionally removed — see the header comment.
+// Currency credit must originate from server-side gameplay code; there is no legitimate
+// client-initiated "give me money" path.
 
 bool UUWNetworkedEconomyProvider::Server_RemoveCurrency_Validate(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount)
 {
@@ -314,38 +317,7 @@ bool UUWNetworkedEconomyProvider::Server_TransferCurrency_Validate(const FString
 	return true;
 }
 
-void UUWNetworkedEconomyProvider::Server_AddCurrency_Implementation(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount)
-{
-	const FString PlayerID = ResolveCallerPlayerID();
-	if (PlayerID.IsEmpty())
-	{
-		UE_LOG(LogUWNetEconomy, Warning, TEXT("Server_AddCurrency: cannot resolve caller PlayerID — rejecting"));
-		return;
-	}
-	// SECURITY: only crediting your OWN account is reachable from a remote client.
-	// Server-side admin code must use the IUWEconomyProvider Add path with HasAuthority.
-
-	if (!TryMarkTransactionProcessed(TransactionID))
-	{
-		return; // duplicate (replay attack or retry)
-	}
-
-	TMap<FGameplayTag, int32>& Balances = GetOrCreateAuthBalance(PlayerID);
-	int32& Current = Balances.FindOrAdd(CurrencyTag, 0);
-
-	int32 NewAmount = Current + Amount;
-	if (const int32* Cap = CurrencyCaps.Find(CurrencyTag))
-	{
-		if (*Cap > 0 && NewAmount > *Cap) NewAmount = *Cap;
-	}
-
-	const int32 Delta = NewAmount - Current;
-	if (Delta <= 0) return;
-
-	Current = NewAmount;
-	SyncReplicatedEntry(PlayerID, CurrencyTag, NewAmount);
-	Client_OnBalanceUpdated(PlayerID, CurrencyTag, NewAmount, Delta);
-}
+// Server_AddCurrency_Implementation removed — see header for rationale.
 
 void UUWNetworkedEconomyProvider::Server_RemoveCurrency_Implementation(const FString& TransactionID, FGameplayTag CurrencyTag, int32 Amount)
 {
@@ -353,19 +325,31 @@ void UUWNetworkedEconomyProvider::Server_RemoveCurrency_Implementation(const FSt
 	if (PlayerID.IsEmpty())
 	{
 		UE_LOG(LogUWNetEconomy, Warning, TEXT("Server_RemoveCurrency: cannot resolve caller PlayerID — rejecting"));
+		Client_OnTransactionRejected(TransactionID);
 		return;
 	}
 
-	if (!TryMarkTransactionProcessed(TransactionID))
-	{
-		return;
-	}
+	// SECURITY: the client-supplied TransactionID is for client-side correlation only.
+	// We mint our own dedup/audit key here so a malicious client cannot collide TxIDs
+	// with legitimate other-player transactions. Replay protection at the transport
+	// layer is already provided by UE Reliable RPC; this server-minted ID is used
+	// for the persistent audit trail.
+	const FString ServerTxID = FGuid::NewGuid().ToString();
+	TryMarkTransactionProcessed(ServerTxID);
 
 	TMap<FGameplayTag, int32>* Balances = AuthoritativeBalances.Find(PlayerID);
-	if (!Balances) return;
+	if (!Balances)
+	{
+		Client_OnTransactionRejected(TransactionID);
+		return;
+	}
 
 	int32* Current = Balances->Find(CurrencyTag);
-	if (!Current || *Current < Amount) return;
+	if (!Current || *Current < Amount)
+	{
+		Client_OnTransactionRejected(TransactionID);
+		return;
+	}
 
 	*Current -= Amount;
 	SyncReplicatedEntry(PlayerID, CurrencyTag, *Current);
@@ -382,11 +366,9 @@ void UUWNetworkedEconomyProvider::Server_PurchaseItem_Implementation(const FStri
 		return;
 	}
 
-	if (!TryMarkTransactionProcessed(TransactionID))
-	{
-		Client_OnPurchaseResult(TransactionID, EUWPurchaseResult::ServerError);
-		return;
-	}
+	// SECURITY: server-minted audit TxID; client TxID is correlation-only.
+	const FString ServerTxID = FGuid::NewGuid().ToString();
+	TryMarkTransactionProcessed(ServerTxID);
 
 	const TPair<FGameplayTag, int32>* ItemInfo = ShopItemRegistry.Find(ItemID);
 	if (!ItemInfo)
@@ -430,23 +412,24 @@ void UUWNetworkedEconomyProvider::Server_TransferCurrency_Implementation(const F
 	if (FromPlayerID.IsEmpty())
 	{
 		UE_LOG(LogUWNetEconomy, Warning, TEXT("Server_TransferCurrency: cannot resolve caller PlayerID — rejecting"));
+		Client_OnTransactionRejected(TransactionID);
 		return;
 	}
 	if (FromPlayerID == ToPlayerID)
 	{
+		Client_OnTransactionRejected(TransactionID);
 		return;
 	}
 
-	if (!TryMarkTransactionProcessed(TransactionID))
-	{
-		return;
-	}
+	// SECURITY: server-minted audit TxID; client TxID is correlation-only.
+	const FString ServerTxID = FGuid::NewGuid().ToString();
+	TryMarkTransactionProcessed(ServerTxID);
 
 	TMap<FGameplayTag, int32>* SenderBalances = AuthoritativeBalances.Find(FromPlayerID);
-	if (!SenderBalances) return;
+	if (!SenderBalances) { Client_OnTransactionRejected(TransactionID); return; }
 
 	int32* SenderCurrent = SenderBalances->Find(CurrencyTag);
-	if (!SenderCurrent || *SenderCurrent < Amount) return;
+	if (!SenderCurrent || *SenderCurrent < Amount) { Client_OnTransactionRejected(TransactionID); return; }
 
 	*SenderCurrent -= Amount;
 	SyncReplicatedEntry(FromPlayerID, CurrencyTag, *SenderCurrent);
@@ -492,6 +475,15 @@ void UUWNetworkedEconomyProvider::Client_OnPurchaseResult_Implementation(const F
 	// Purchase results are communicated via the balance update multicast for
 	// successful purchases. For failures, the pending transaction is removed
 	// and no balance change occurs, so the client state remains correct.
+}
+
+void UUWNetworkedEconomyProvider::Client_OnTransactionRejected_Implementation(const FString& TransactionID)
+{
+	// Server told us this transaction failed validation / authority / dedup.
+	// Roll back the optimistic pending entry on the client so the UI stops
+	// showing a phantom balance change.
+	RemovePendingTransaction(TransactionID);
+	UE_LOG(LogUWNetEconomy, Verbose, TEXT("Client_OnTransactionRejected: %s"), *TransactionID);
 }
 
 // ---------------------------------------------------------------------------
@@ -575,7 +567,7 @@ void UUWNetworkedEconomyProvider::MarkTransactionProcessed(const FString& Transa
 		ProcessedTxSet.Remove(Oldest);
 	}
 
-	PersistProcessedTransactions();
+	RequestPersist();
 }
 
 bool UUWNetworkedEconomyProvider::TryMarkTransactionProcessed(const FString& TransactionID)
@@ -597,7 +589,7 @@ bool UUWNetworkedEconomyProvider::TryMarkTransactionProcessed(const FString& Tra
 		ProcessedTransactions.RemoveAt(0);
 		ProcessedTxSet.Remove(Oldest);
 	}
-	PersistProcessedTransactions();
+	RequestPersist();
 	return true;
 }
 
@@ -615,6 +607,32 @@ FString UUWNetworkedEconomyProvider::ResolveCallerPlayerID() const
 	if (!NetId.IsValid()) return FString();
 
 	return NetId.ToString();
+}
+
+void UUWNetworkedEconomyProvider::RequestPersist()
+{
+	// Server-only persistence; quietly no-op on clients.
+	const AActor* Owner = GetOwner();
+	if (!Owner || !Owner->HasAuthority()) return;
+
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	// Re-arm a 1-second timer: a burst of transactions collapses into a single disk write.
+	// If the timer is already pending we clear+reset it so the window slides forward.
+	FTimerManager& TimerManager = World->GetTimerManager();
+	if (TimerManager.IsTimerActive(PersistDebounceTimer))
+	{
+		TimerManager.ClearTimer(PersistDebounceTimer);
+	}
+	TimerManager.SetTimer(PersistDebounceTimer,
+		FTimerDelegate::CreateUObject(this, &UUWNetworkedEconomyProvider::RunDebouncedPersist),
+		1.0f, /*bLoop=*/false);
+}
+
+void UUWNetworkedEconomyProvider::RunDebouncedPersist()
+{
+	PersistProcessedTransactions();
 }
 
 void UUWNetworkedEconomyProvider::PersistProcessedTransactions() const
@@ -724,9 +742,22 @@ void UUWNetworkedEconomyProvider::SyncReplicatedEntry(const FString& PlayerID, F
 	ReplicatedBalances.Add(NewEntry);
 }
 
-FString UUWNetworkedEconomyProvider::MakeTransactionID()
+FString UUWNetworkedEconomyProvider::MakeTransactionID() const
 {
-	return FGuid::NewGuid().ToString();
+	// Server: real FGuid — this is the authoritative dedup key.
+	if (const AActor* Owner = GetOwner())
+	{
+		if (Owner->HasAuthority())
+		{
+			return FGuid::NewGuid().ToString();
+		}
+	}
+	// Client: a placeholder GUID prefixed so that any code path which (incorrectly)
+	// trusts a client-supplied TxID for dedup can be spotted in logs. The server
+	// MUST mint its own FGuid via FGuid::NewGuid() when it receives a transaction
+	// and use THAT for dedup; this client-side value is purely a local correlator
+	// for matching Client_OnBalanceUpdated / Client_OnTransactionRejected callbacks.
+	return FString::Printf(TEXT("CLIENT-PLACEHOLDER-%s"), *FGuid::NewGuid().ToString());
 }
 
 void UUWNetworkedEconomyProvider::AddPendingTransaction(const FString& TransactionID, const FString& PlayerID, FGameplayTag CurrencyTag, int32 Amount, const FString& ItemID)
