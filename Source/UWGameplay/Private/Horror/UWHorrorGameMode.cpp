@@ -10,6 +10,7 @@
 #include "GameModes/UWGameStateBase.h"
 #include "GameModes/UWPlayerState.h"
 #include "Core/UWGameplayTags.h"
+#include "Core/UWMessageTags.h"
 #include "UWGameplay.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"

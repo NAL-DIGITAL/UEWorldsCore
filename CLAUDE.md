@@ -1,6 +1,6 @@
 # UEWorldsCore — Compact Reference
 
-Tag-based game mechanics plugin for UE 5.7. 15 runtime modules + 1 test module, 32 primitives, signal system, 8+ game modes.
+Tag-based game mechanics plugin for UE 5.7. 30 runtime modules + 1 test module, 32 primitives, signal system, 11 game modes + 15 new genre modules (2026-05-13).
 
 ## Modules
 
@@ -22,6 +22,26 @@ Tag-based game mechanics plugin for UE 5.7. 15 runtime modules + 1 test module, 
 | UWFlowNodes | Runtime | FlowGraph visual scripting (18 nodes) |
 | UWCommonUI | Runtime | HUD, scoreboards, widgets (CommonUI + LGUI) |
 | UWTests | DeveloperTool | Automation tests for all modules above |
+
+### Sub-modules added 2026-05-13 (15 new feature folders, 22.7K LOC)
+
+| Path | Purpose | LOC |
+|------|---------|-----|
+| UWAI/Crowd/ | RTS unit selection, formations (Line/Wedge/Box/Column), boids forces | 2091 |
+| UWAI/BTPP/ | Behavior Tree++ — XML-authored reactive trees, Groot-style, 9 node types | 2816 |
+| UWProgression/Incremental/ | Idle/clicker: BigNumber (mantissa/exponent), generators, prestige system | 2151 |
+| UWProgression/QuestGen/ | Tracery grammar quest generator — 5 baked motifs (Kill/Gather/Deliver/Escort/Investigate) | 2324 |
+| UWProgression/TechTree/ | Research/unlock DAG with prereqs, Kahn topological sort, completion tracking | 1430 |
+| UWGameplay/VehicleAdvanced/ | Pacejka tire physics, engine RPM, auto-shift transmission, drift (5 presets: Sport/Drift/Offroad/Truck/Hypercar) | 2020 |
+| UWGameplay/Puzzles/MatchThree/ | Match-3 board (8x8), cascades, combo multipliers, specials | 993 |
+| UWGameplay/Puzzles/Stacking/ | Tetris-like grid (10x20), 7-bag piece randomization, SRS rotation system | 1067 |
+| UWGameplay/AutoBattler/ | TFT-style autochess, 10Hz fixed-step combat simulator, synergy system, economy shop | 1692 |
+| UWGameplay/Asymmetric/ | Asymmetric multiplayer base classes (HunterVsSurvivors, AsymmetricCoop) | 897 |
+| UWGameplay/FogOfWar/ | Per-team R8 texture visibility, Unexplored/Explored/Visible levels | 750 |
+| UWGameplay/TimeRewind/ | Ring buffer snapshots, radius-based rewind + world freeze mechanics | 1500 |
+| UWGameplay/Flight/ | 6DoF flight physics (Atmospheric/Space/Hover modes), autopilot assistant | 1287 |
+| UWSocial/Affinity/ | Per-player NPC relationship meter, 5 brackets (Stranger→Friend→Ally→Trusted→Lover) | 865 |
+| UWInventory/Cooking/ | Recipe-based cooking stations, ingredient heat tags, completion tracking | 850 |
 
 ## Primitives Quick Reference
 
@@ -88,6 +108,18 @@ All primitives inherit `AUWPrimitive`. ClassPath format: `/Script/UEWorldsGamepl
 | **UWTDLane** | Tower defense lane |
 | **UWTowerBase** | Tower defense tower placement |
 | **UWPatrolPath** | AI patrol waypoint system |
+
+### Genre Boards & Specialized Primitives (2026-05-13)
+
+| Primitive | Module | Purpose | Signal IN | Signal OUT |
+|-----------|--------|---------|-----------|------------|
+| **UWMatchThreeBoardPrimitive** | UWGameplay/Puzzles/MatchThree | 8x8 match-3 board, cascades, combos | "Swap" (CustomFloats X1/Y1/X2/Y2) | "OnMatch", "OnCascade", "OnGameOver" |
+| **UWStackingGridPrimitive** | UWGameplay/Puzzles/Stacking | Tetris-like 10x20 grid, piece preview, hold queue | "MoveLeft/MoveRight/Rotate/Drop/Hold" (any) | "OnLineCleared", "OnGameOver" |
+| **UWAutoBattlerBoardPrimitive** | UWGameplay/AutoBattler | 8x8 autochess board, unit placement, synergy calc | "PhaseChanged" (CustomStrings.PhaseName) | "OnUnitPlaced", "OnBattleResult" |
+| **UWTimeRewindPrimitive** | UWGameplay/TimeRewind | Triggers radius rewind, world freezes time | "Trigger", "Stop", "Arm", "Disarm" | "OnRewindStarted", "OnRewindEnded", "OnTimeResumed" |
+| **UWCookingStationPrimitive** | UWInventory/Cooking | Recipe-based cooking, ingredient validation | "Insert" (CustomStrings.ItemID) | "OnCooked", "OnBurned", "OnRecipeUnlocked" |
+| **UWFlightPawnBase** | UWGameplay/Flight | Player-controlled 6DoF flight pawn | Network replicated | Custom cosmetic signals |
+| **UWTechTreePrimitive** | UWProgression/TechTree | Grants research nodes on interaction | "UnlockResearch" (CustomStrings.ResearchID) | "OnResearchCompleted", "OnPrereqMet" |
 
 ## Signal System
 
