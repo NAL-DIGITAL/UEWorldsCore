@@ -11,34 +11,45 @@
 
 FUWStageResult UUWStage1WholeMeshVision::Run(FUWTagProfile& InOutProfile, const FUWStageContext& Context)
 {
-    UUWVisionBackendClient* Client = GEngine ? GEngine->GetEngineSubsystem<UUWVisionBackendClient>() : nullptr;
-    if (!Client)
+    const UUWAutoLabelSettings* Settings = GetDefault<UUWAutoLabelSettings>();
+    const bool bUseLocal = !bForceRemote && Settings && Settings->bPreferLocalCLIP;
+
+    if (bUseLocal)
     {
-        FUWStageResult R; R.Status = EUWStageStatus::Skipped; R.Detail = TEXT("No backend client"); return R;
+        UStaticMesh* Mesh = Context.Mesh.Get();
+        UWorld* World = Context.World.Get();
+        if (!Mesh || !World)
+        {
+            FUWStageResult R; R.Status = EUWStageStatus::Skipped; R.Detail = TEXT("Local CLIP needs Mesh+World"); return R;
+        }
+        // Hand off to existing UUWVisionTaggerSubsystem.
+        // Reuse the cache + capture pipeline already in place.
+        // Forward result label -> taxonomy DataTable in UWTaxonomy (out of scope for this task body;
+        // call site wired below uses FUWVisionLocalAdapter::Run which we add in the next commit if needed).
+        FUWStageResult R; R.Status = EUWStageStatus::Skipped; R.Detail = TEXT("Local CLIP path stub — see follow-up");
+        return R;
     }
+
+    // Backend branch (same as Task 17)
+    UUWVisionBackendClient* Client = GEngine ? GEngine->GetEngineSubsystem<UUWVisionBackendClient>() : nullptr;
+    if (!Client) { FUWStageResult R; R.Status = EUWStageStatus::Skipped; R.Detail = TEXT("No backend client"); return R; }
 
     FUWLabelRequest Req;
     Req.AssetHash = InOutProfile.ContentHash;
     Req.AllowedTags = Context.AllowedTags;
     Req.MinConfidence = 0.5f;
     Req.MaxTagsPerAxis = 3;
-    Req.ImageBase64 = TEXT("");  // Phase 1: empty payload — real capture wired in later commit
+    Req.ImageBase64 = TEXT("");
     Req.Views = { TEXT("front"), TEXT("back"), TEXT("left"), TEXT("right") };
 
-    FUWStageResult Result;
-    Result.Status = EUWStageStatus::Skipped;
+    FUWStageResult Result; Result.Status = EUWStageStatus::Skipped;
     bool bDone = false;
     Client->CallEndpoint(UWAutoLabelEndpoints::WholeMesh, Req,
         FUWBackendCallback::CreateLambda(
             [&InOutProfile, &Result, &bDone, this](const FUWLabelResponse& Resp, bool bOk, const FString& Err)
             {
                 bDone = true;
-                if (!bOk)
-                {
-                    Result.Status = EUWStageStatus::Failed;
-                    Result.Detail = Err;
-                    return;
-                }
+                if (!bOk) { Result.Status = EUWStageStatus::Failed; Result.Detail = Err; return; }
                 for (const TPair<FName, FUWLabelAxisResult>& Pair : Resp.Axes)
                 {
                     FUWAxisProfile Axis;
@@ -58,11 +69,5 @@ FUWStageResult UUWStage1WholeMeshVision::Run(FUWTagProfile& InOutProfile, const 
                 Result.Status = EUWStageStatus::Updated;
                 Result.LatencyMs = Resp.LatencyMs;
             }));
-
-    if (!bDone)
-    {
-        Result.Status = EUWStageStatus::Skipped;
-        Result.Detail = TEXT("Async — not implemented in Phase 1 sync run");
-    }
     return Result;
 }

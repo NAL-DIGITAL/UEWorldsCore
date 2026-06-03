@@ -34,6 +34,7 @@ bool FAutoLabelStage1MergesAxisFromMockBackend::RunTest(const FString& Parameter
     })"));
 
     UUWStage1WholeMeshVision* Stage = NewObject<UUWStage1WholeMeshVision>();
+    Stage->bForceRemote = true;
     FUWTagProfile Profile;
     Profile.AssetPath = TEXT("/Game/Mesh.Mesh");
     FUWStageContext Ctx;
@@ -60,6 +61,21 @@ bool FAutoLabelStage1MergesAxisFromMockBackend::RunTest(const FString& Parameter
         FString(TEXT("siglip-test")));
 
     Client->ClearMockTransportForTests();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoLabelStage1LocalCLIPSkippedWithoutMesh,
+    "UEWorlds.AutoLabel.Stage1.LocalCLIPSkippedWithoutMesh",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FAutoLabelStage1LocalCLIPSkippedWithoutMesh::RunTest(const FString& Parameters)
+{
+    UUWStage1WholeMeshVision* Stage = NewObject<UUWStage1WholeMeshVision>();
+    Stage->bForceRemote = false;
+    FUWTagProfile Profile;
+    FUWStageContext Ctx;
+    const FUWStageResult R = Stage->Run(Profile, Ctx);
+    TestEqual(TEXT("No mesh + local mode -> Skipped"), R.Status, EUWStageStatus::Skipped);
     return true;
 }
 
