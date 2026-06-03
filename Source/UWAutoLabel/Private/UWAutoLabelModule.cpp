@@ -1,12 +1,31 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "UWAutoLabel.h"
+#include "Engine/Engine.h"
+#include "Cascade/UWCascadeOrchestrator.h"
+#include "TagProfile/UWAxisDefinitions.h"
+#include "Stages/UWStage0ZeroCost.h"
+#include "Stages/UWStage1WholeMeshVision.h"
+#include "Stages/UWStage5BehaviorInference.h"
+#include "Stages/UWStage6Validation.h"
 
 DEFINE_LOG_CATEGORY(LogUWAutoLabel);
 
 void FUWAutoLabelModule::StartupModule()
 {
     UE_LOG(LogUWAutoLabel, Log, TEXT("UWAutoLabel module started"));
+
+    FCoreDelegates::OnPostEngineInit.AddLambda([]()
+    {
+        if (!GEngine) return;
+        UUWCascadeOrchestrator* Orch = GEngine->GetEngineSubsystem<UUWCascadeOrchestrator>();
+        if (!Orch) return;
+        Orch->ResetStages();
+        Orch->RegisterStage(NewObject<UUWStage0ZeroCost>(Orch));
+        Orch->RegisterStageRequiringAxis(NewObject<UUWStage1WholeMeshVision>(Orch), UWAutoLabelAxes::Taxonomy);
+        Orch->RegisterStage(NewObject<UUWStage5BehaviorInference>(Orch));
+        Orch->RegisterStage(NewObject<UUWStage6Validation>(Orch));
+    });
 }
 
 void FUWAutoLabelModule::ShutdownModule()

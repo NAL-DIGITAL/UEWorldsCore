@@ -1,0 +1,65 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+#include "Misc/AutomationTest.h"
+#include "Engine/Engine.h"
+#include "Cascade/UWCascadeOrchestrator.h"
+#include "Backend/UWVisionBackendClient.h"
+#include "TagProfile/UWAxisDefinitions.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoLabelCascadeIntegrationStage0Stage5Stage6,
+    "UEWorlds.AutoLabel.Cascade.Integration",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FAutoLabelCascadeIntegrationStage0Stage5Stage6::RunTest(const FString& Parameters)
+{
+    UUWCascadeOrchestrator* Orch = GEngine->GetEngineSubsystem<UUWCascadeOrchestrator>();
+    if (!Orch) return false;
+
+    UUWVisionBackendClient* Client = GEngine->GetEngineSubsystem<UUWVisionBackendClient>();
+    if (Client) Client->SetMockTransportForTests(TEXT(R"(
+    {
+      "axes": {
+        "Taxonomy": {
+          "tags": ["UW.Taxonomy.Category.Furniture.Chair"],
+          "confidence": 0.95,
+          "source": "siglip"
+        }
+      },
+      "provenance": { "model": "siglip-test", "latency_ms": 5 }
+    })"));
+
+    FUWTagProfile Profile;
+    Profile.AssetPath = TEXT("/Game/Furniture/SM_Chair_Wooden_01.SM_Chair_Wooden_01");
+    Profile.SchemaVersion = 1;
+
+    FUWStageContext Ctx;
+    Ctx.GateThresholds = UWAutoLabelAxes::GetDefaultGateThresholds();
+
+    FGameplayTagContainer AllowedTax;
+    AllowedTax.AddTag(FGameplayTag::RequestGameplayTag(TEXT("UW.Taxonomy.Category.Furniture.Chair"), false));
+    Ctx.AllowedTags.Add(UWAutoLabelAxes::Taxonomy, AllowedTax);
+    FGameplayTagContainer AllowedMat;
+    AllowedMat.AddTag(FGameplayTag::RequestGameplayTag(TEXT("UW.Taxonomy.Material.Wood"), false));
+    Ctx.AllowedTags.Add(UWAutoLabelAxes::Material, AllowedMat);
+
+    Orch->RunCascade(Profile, Ctx);
+
+    const FUWAxisProfile* Tax = Profile.FindAxis(UWAutoLabelAxes::Taxonomy);
+    TestNotNull(TEXT("Taxonomy filled"), Tax);
+    if (Tax) { TestTrue(TEXT("Confidence at least Stage 0 rule level"), Tax->Confidence >= 0.6f); }
+    const FUWAxisProfile* Audio = Profile.FindAxis(UWAutoLabelAxes::AudioSurface);
+    TestNotNull(TEXT("Stage5 added audio surface"), Audio);
+    if (Audio)
+    {
+        TestTrue(TEXT("Wood -> Audio.Surface.Wood"),
+            Audio->Tags.HasTagExact(FGameplayTag::RequestGameplayTag(TEXT("UW.Audio.Surface.Wood"), false)));
+    }
+    TestFalse(TEXT("Review flag clear"), Profile.bRequiresReview);
+
+    if (Client) Client->ClearMockTransportForTests();
+    return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS
