@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "UWAutoLabel.h"
+#include "UWAutoLabelConsole.h"
 #include "Engine/Engine.h"
 #include "Cascade/UWCascadeOrchestrator.h"
 #include "TagProfile/UWAxisDefinitions.h"
@@ -8,8 +9,11 @@
 #include "Stages/UWStage1WholeMeshVision.h"
 #include "Stages/UWStage5BehaviorInference.h"
 #include "Stages/UWStage6Validation.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY(LogUWAutoLabel);
+
+namespace { static TArray<IConsoleObject*> GConsoleHandles; }
 
 void FUWAutoLabelModule::StartupModule()
 {
@@ -25,11 +29,13 @@ void FUWAutoLabelModule::StartupModule()
         Orch->RegisterStageRequiringAxis(NewObject<UUWStage1WholeMeshVision>(Orch), UWAutoLabelAxes::Taxonomy);
         Orch->RegisterStage(NewObject<UUWStage5BehaviorInference>(Orch));
         Orch->RegisterStage(NewObject<UUWStage6Validation>(Orch));
+        UWAutoLabelConsole::Register(GConsoleHandles);
     });
 }
 
 void FUWAutoLabelModule::ShutdownModule()
 {
+    UWAutoLabelConsole::Unregister(GConsoleHandles);
     UE_LOG(LogUWAutoLabel, Log, TEXT("UWAutoLabel module shut down"));
 }
 
