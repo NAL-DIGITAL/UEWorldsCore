@@ -29,6 +29,7 @@ public class UWTests : ModuleRules
 			"UEWorldsCore",
 			"UWCreator",
 			"UWTaxonomy",
+			"UWAutoLabel",
 			"UWCharacter",
 			"UWObjects",
 			"UWEnvironment",
@@ -42,6 +43,13 @@ public class UWTests : ModuleRules
 			"UWCommonUI",
 			"UWAnimation",
 			"UWAvatar",
+			"UWSimulation",
+			"UWMaterial",
+			"UWBio",
+			"UWPsych",
+			"UWLimb",
+			"UWJankYardUI",
+			"UMG",                 // UDragDropOperation base
 			"ModularGameplayExperiences",
 			"PCG",                 // PCG taxonomy tests
 			"AIModule"             // EQS types (UEnvQueryGenerator, UEnvQueryContext)
