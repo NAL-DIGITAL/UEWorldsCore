@@ -1,0 +1,9 @@
+{
+  "asset": "/Game/Natural/Rocks/SM_Rock_Stone_Mossy_01.SM_Rock_Stone_Mossy_01",
+  "expected": {
+    "Taxonomy":      ["UW.Taxonomy.Category.Natural.Rock.Boulder"],
+    "Material":      ["UW.Taxonomy.Material.Stone"],
+    "Audio.Surface": ["UW.Audio.Surface.Stone"]
+  },
+  "min_confidence": { "Taxonomy": 0.4, "Material": 0.6 }
+}

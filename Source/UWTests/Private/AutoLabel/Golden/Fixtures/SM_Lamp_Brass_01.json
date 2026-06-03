@@ -1,0 +1,10 @@
+{
+  "asset": "/Game/Lighting/SM_Lamp_Brass_01.SM_Lamp_Brass_01",
+  "expected": {
+    "Taxonomy":      ["UW.Taxonomy.Category.Lighting.Lamp"],
+    "Material":      ["UW.Taxonomy.Material.Metal"],
+    "Audio.Surface": ["UW.Audio.Surface.Metal"],
+    "Reaction":      ["UW.Reaction.Conductive"]
+  },
+  "min_confidence": { "Taxonomy": 0.6, "Material": 0.6 }
+}

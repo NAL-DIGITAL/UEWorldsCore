@@ -1,0 +1,10 @@
+{
+  "asset": "/Game/Props/SM_Barrel_Wooden_01.SM_Barrel_Wooden_01",
+  "expected": {
+    "Taxonomy":      ["UW.Taxonomy.Category.Prop.Barrel"],
+    "Material":      ["UW.Taxonomy.Material.Wood"],
+    "Audio.Surface": ["UW.Audio.Surface.Wood"],
+    "Reaction":      ["UW.Reaction.Flammable"]
+  },
+  "min_confidence": { "Taxonomy": 0.6, "Material": 0.6 }
+}
