@@ -22,12 +22,42 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "UWLimb",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWSimulation",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWMaterial",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWBio",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWPsych",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "UWCreator",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
 		},
 		{
 			"Name": "UWTaxonomy",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWAutoLabel",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
 		},
@@ -102,6 +132,21 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "UWJankYardUI",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWEcoSim",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "UWMacroEconomy",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "UWTests",
 			"Type": "DeveloperTool",
 			"LoadingPhase": "Default"
@@ -110,6 +155,10 @@
 	"Plugins": [
 		{
 			"Name": "GameplayAbilities",
+			"Enabled": true
+		},
+		{
+			"Name": "GameplayMessageRouter",
 			"Enabled": true
 		},
 		{
@@ -208,6 +257,10 @@
 			"Name": "VRM4U",
 			"Enabled": true,
 			"Optional": true
+		},
+		{
+			"Name": "UWInteraction",
+			"Enabled": true
 		}
 	]
 }
