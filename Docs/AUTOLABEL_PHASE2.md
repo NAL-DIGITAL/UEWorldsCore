@@ -112,6 +112,22 @@ Phase 2 adds the following test families (each runnable via
 - `src/test/test_tag_share_cache.py` — 7 tests (insert, update, hash mismatch,
   Pydantic validation, roundtrip, missing → 404, private → 404)
 
+## Real-model inference status (2026-06-04 update)
+
+**All four backend pipelines now use REAL models** via `VisionModelManager`:
+
+| Pipeline | Real model | Loaded via | Status |
+|----------|-----------|------------|--------|
+| `whole-mesh` | Florence-2-base | `D:/ML_Models/nalworlds-gen/vision/florence2` (local) | live |
+| `rich-vision` | Molmo2-4B | HF `allenai/Molmo2-4B` (float16, ~9GB; 8bit fallback) | live |
+| `part-seg` | Florence-2 OPEN_VOCABULARY_DETECTION | local | live (Florence detection; SAM2 deferred — needs user prompts) |
+| `scene-graph` | Florence-2 DETAILED_CAPTION + leaf-substring match | local | live |
+
+The earlier "stub" versions (returning the first allowed tag per axis) have been
+removed in wan2gp commit `f1375a9`. Endpoints are async and inject the manager
+via `request.app.state.vision_manager` (mirrors `app/api/vision.py`).
+Tests mock the manager via `AsyncMock` — see `tests/test_label_*.py`.
+
 ## Known gaps / Phase 3 candidates
 
 - Stage 4 SceneGraph sub-analyses (DBSCAN, NavMesh topology, Cover/Vantage,
