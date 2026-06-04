@@ -38,6 +38,10 @@ public:
     /** Run all registered stages against the profile in registration order. */
     void RunCascade(FUWTagProfile& InOutProfile, FUWStageContext& Context);
 
+    /** Returns true if a stage with the given StageId has been registered. */
+    UFUNCTION(BlueprintCallable, Category="AutoLabel")
+    bool IsStageRegistered(FName StageId) const;
+
 private:
     UPROPERTY()
     TArray<FUWStageEntry> Stages;

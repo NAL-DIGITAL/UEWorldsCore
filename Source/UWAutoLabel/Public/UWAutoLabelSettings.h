@@ -38,6 +38,10 @@ public:
     UPROPERTY(Config, EditAnywhere, Category="Cascade")
     bool bPreferLocalCLIP = true;
 
+    /** Register Stage 2 (rich vision: full body + PBR sub-pipeline) gated on the Function axis. */
+    UPROPERTY(Config, EditAnywhere, Category="Cascade|Stages")
+    bool bEnableStage2 = true;
+
     /** Per-axis thresholds. Empty = use UWAutoLabelAxes::GetDefaultGateThresholds. */
     UPROPERTY(Config, EditAnywhere, Category="Cascade")
     TMap<FName, float> GateThresholdOverrides;

@@ -62,4 +62,18 @@ bool FAutoLabelCascadeIntegrationStage0Stage5Stage6::RunTest(const FString& Para
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWStage2RegisteredTest,
+    "UEWorlds.AutoLabel.Cascade.Stage2Registered",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FUWStage2RegisteredTest::RunTest(const FString& Parameters)
+{
+    UUWCascadeOrchestrator* Orch = GEngine->GetEngineSubsystem<UUWCascadeOrchestrator>();
+    TestNotNull(TEXT("orchestrator"), Orch);
+    if (!Orch) return false;
+    TestTrue(TEXT("Stage 2 in registry"),
+        Orch->IsStageRegistered(FName(TEXT("Stage2_RichVision"))));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

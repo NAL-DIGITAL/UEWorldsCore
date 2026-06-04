@@ -28,6 +28,21 @@ void UUWCascadeOrchestrator::ResetStages()
     Stages.Empty();
 }
 
+bool UUWCascadeOrchestrator::IsStageRegistered(FName StageId) const
+{
+    for (const FUWStageEntry& Entry : Stages)
+    {
+        IUWStageRunner* Runner = Entry.Runner
+            ? Cast<IUWStageRunner>(Entry.Runner.GetObject())
+            : nullptr;
+        if (Runner && Runner->GetStageId() == StageId)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void UUWCascadeOrchestrator::RunCascade(FUWTagProfile& InOutProfile, FUWStageContext& Context)
 {
     // Ensure a shared capture cache exists so downstream stages can pull views.
