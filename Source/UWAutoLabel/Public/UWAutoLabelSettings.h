@@ -42,6 +42,10 @@ public:
     UPROPERTY(Config, EditAnywhere, Category="Cascade|Stages")
     bool bEnableStage2 = true;
 
+    /** Register Stage 3 (part-level affordance sockets) gated on the Affordance axis. */
+    UPROPERTY(Config, EditAnywhere, Category="Cascade|Stages")
+    bool bEnableStage3 = true;
+
     /** Per-axis thresholds. Empty = use UWAutoLabelAxes::GetDefaultGateThresholds. */
     UPROPERTY(Config, EditAnywhere, Category="Cascade")
     TMap<FName, float> GateThresholdOverrides;

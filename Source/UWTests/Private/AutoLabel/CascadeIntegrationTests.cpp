@@ -76,4 +76,19 @@ bool FUWStage2RegisteredTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWStage3RegisteredTest,
+    "UEWorlds.AutoLabel.Cascade.Stage3Registered",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags_ApplicationContextMask
+    | EAutomationTestFlags::ProductFilter)
+
+bool FUWStage3RegisteredTest::RunTest(const FString& Parameters)
+{
+    UUWCascadeOrchestrator* Orch = GEngine->GetEngineSubsystem<UUWCascadeOrchestrator>();
+    TestNotNull(TEXT("orchestrator"), Orch);
+    if (!Orch) return false;
+    TestTrue(TEXT("Stage 3 in registry"),
+        Orch->IsStageRegistered(FName(TEXT("Stage3_PartLevel"))));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

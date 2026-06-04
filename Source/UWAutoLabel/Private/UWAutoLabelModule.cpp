@@ -9,6 +9,7 @@
 #include "Stages/UWStage0ZeroCost.h"
 #include "Stages/UWStage1WholeMeshVision.h"
 #include "Stages/UWStage2RichVision.h"
+#include "Stages/UWStage3PartLevel.h"
 #include "Stages/UWStage5BehaviorInference.h"
 #include "Stages/UWStage6Validation.h"
 #include "HAL/IConsoleManager.h"
@@ -35,6 +36,12 @@ void FUWAutoLabelModule::StartupModule()
             Orch->RegisterStageRequiringAxis(
                 NewObject<UUWStage2RichVision>(Orch),
                 UWAutoLabelAxes::Function);
+        }
+        if (Settings && Settings->bEnableStage3)
+        {
+            Orch->RegisterStageRequiringAxis(
+                NewObject<UUWStage3PartLevel>(Orch),
+                UWAutoLabelAxes::Affordance);
         }
         Orch->RegisterStage(NewObject<UUWStage5BehaviorInference>(Orch));
         Orch->RegisterStage(NewObject<UUWStage6Validation>(Orch));
