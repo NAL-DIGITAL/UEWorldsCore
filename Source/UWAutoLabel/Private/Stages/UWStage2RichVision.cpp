@@ -6,10 +6,16 @@
 #include "Backend/UWBackendContract.h"
 #include "Capture/UWCaptureCache.h"
 #include "Capture/UWJpegEncoder.h"
+#include "PBR/UWPBRClassifier.h"
+#include "PBR/UWPBRStatistics.h"
+#include "PBR/UWPBRSampler.h"
 #include "TagProfile/UWTagProfile.h"
 #include "TagProfile/UWAxisDefinitions.h"
 #include "Cascade/UWStageContext.h"
 #include "GameplayTagContainer.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "GameFramework/Actor.h"
 #include "Engine/Engine.h"
 
 FUWStageResult UUWStage2RichVision::Run(FUWTagProfile& InOutProfile, const FUWStageContext& Context)
@@ -70,5 +76,51 @@ FUWStageResult UUWStage2RichVision::Run(FUWTagProfile& InOutProfile, const FUWSt
                 Result.Status = EUWStageStatus::Updated;
                 Result.LatencyMs = Resp.LatencyMs;
             }));
+
+    // PBR sub-pipeline — applies even if backend skipped this asset.
+    if (AActor* Act = Context.Actor.Get())
+    {
+        TArray<UStaticMeshComponent*> Comps;
+        Act->GetComponents<UStaticMeshComponent>(Comps);
+        for (UStaticMeshComponent* SMC : Comps)
+        {
+            const int32 NumMats = SMC ? SMC->GetNumMaterials() : 0;
+            for (int32 i = 0; i < NumMats; ++i)
+            {
+                if (UMaterialInterface* M = SMC->GetMaterial(i))
+                {
+                    FUWPBRStatistics Stats;
+                    if (FUWPBRSampler::SampleMaterial(M, Context.World.Get(), 64, Stats))
+                    {
+                        ApplyPBRStatsToProfile(InOutProfile, Stats);
+                    }
+                }
+            }
+        }
+    }
+
     return Result;
+}
+
+void UUWStage2RichVision::ApplyPBRStatsToProfile(FUWTagProfile& P, const FUWPBRStatistics& S)
+{
+    float Conf = 0.f;
+    const FGameplayTag Tag = FUWPBRClassifier::ClassifyMaterial(S, Conf);
+    if (Tag.IsValid())
+    {
+        FUWAxisProfile A;
+        A.Source = FName(TEXT("pbr-heuristic"));
+        A.Confidence = Conf;
+        A.Tags.AddTag(Tag);
+        P.SetAxis(FName(TEXT("Material")), A, FName(TEXT("Stage2_RichVision")));
+    }
+    if (FUWPBRClassifier::IsLightSource(S))
+    {
+        FUWAxisProfile Fn;
+        Fn.Source = FName(TEXT("pbr-heuristic"));
+        Fn.Confidence = 0.7f;
+        Fn.Tags.AddTag(FGameplayTag::RequestGameplayTag(
+            TEXT("UW.Taxonomy.Function.LightSource"), false));
+        P.SetAxis(FName(TEXT("Function")), Fn, FName(TEXT("Stage2_RichVision")));
+    }
 }

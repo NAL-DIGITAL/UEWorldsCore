@@ -16,4 +16,9 @@ public:
     virtual FName GetStageId() const override { return TEXT("Stage2_RichVision"); }
     virtual FUWStageResult Run(FUWTagProfile& InOutProfile, const FUWStageContext& Context) override;
     virtual float GetBudgetMs() const override { return 3000.f; }
+
+    /** Convert PBR stats into a Material tag and write onto the profile.
+     *  Also lights up Function.LightSource if emissive intensity is high. */
+    static void ApplyPBRStatsToProfile(FUWTagProfile& InOut,
+        const struct FUWPBRStatistics& Stats);
 };

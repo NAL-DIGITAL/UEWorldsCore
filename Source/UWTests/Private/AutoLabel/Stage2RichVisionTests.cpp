@@ -12,6 +12,7 @@
 #include "Backend/UWVisionBackendClient.h"
 #include "Backend/UWBackendContract.h"
 #include "Capture/UWCaptureCache.h"
+#include "PBR/UWPBRStatistics.h"
 #include "Engine/Engine.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWStage2SkeletonTest,
@@ -114,6 +115,52 @@ bool FUWStage2BackendMergeTest::RunTest(const FString& /*Parameters*/)
         TestEqual(TEXT("model version value"), *ModelVer, FString(TEXT("molmo2-4b-v2-mock")));
     }
 
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWStage2PBRMaterialMergeTest,
+    "UEWorlds.AutoLabel.Stage2.PBRMaterialMerge",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags_ApplicationContextMask
+    | EAutomationTestFlags::ProductFilter)
+
+bool FUWStage2PBRMaterialMergeTest::RunTest(const FString&)
+{
+    FUWTagProfile P;
+    FUWPBRStatistics MetalStats;
+    MetalStats.MetallicMean = 0.9f;
+    MetalStats.RoughnessMean = 0.15f;
+    UUWStage2RichVision::ApplyPBRStatsToProfile(P, MetalStats);
+    const FUWAxisProfile* Mat = P.FindAxis(FName(TEXT("Material")));
+    TestNotNull(TEXT("material axis populated"), Mat);
+    if (Mat)
+    {
+        TestTrue(TEXT("metal tag present"),
+            Mat->Tags.HasTagExact(FGameplayTag::RequestGameplayTag(
+                TEXT("UW.Taxonomy.Material.Metal"), false)));
+        TestTrue(TEXT("confidence > 0.6"), Mat->Confidence > 0.6f);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWStage2PBREmissiveAddsLightSourceTest,
+    "UEWorlds.AutoLabel.Stage2.PBREmissiveAddsLightSource",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags_ApplicationContextMask
+    | EAutomationTestFlags::ProductFilter)
+
+bool FUWStage2PBREmissiveAddsLightSourceTest::RunTest(const FString&)
+{
+    FUWTagProfile P;
+    FUWPBRStatistics S;
+    S.EmissiveMean = 0.8f;
+    UUWStage2RichVision::ApplyPBRStatsToProfile(P, S);
+    const FUWAxisProfile* Fn = P.FindAxis(FName(TEXT("Function")));
+    TestNotNull(TEXT("function axis populated"), Fn);
+    if (Fn)
+    {
+        TestTrue(TEXT("light source"),
+            Fn->Tags.HasTagExact(FGameplayTag::RequestGameplayTag(
+                TEXT("UW.Taxonomy.Function.LightSource"), false)));
+    }
     return true;
 }
 
