@@ -5,10 +5,14 @@
 #include "Backend/UWBackendEndpoints.h"
 #include "Capture/UWCaptureCache.h"
 #include "Capture/UWJpegEncoder.h"
+#include "Stages/UWVisionLocalAdapter.h"
 #include "TagProfile/UWAxisDefinitions.h"
 #include "UWAutoLabelSettings.h"
+#include "UWVisionTaggerSubsystem.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Misc/Base64.h"
 
 FUWStageResult UUWStage1WholeMeshVision::Run(FUWTagProfile& InOutProfile, const FUWStageContext& Context)
@@ -22,13 +26,37 @@ FUWStageResult UUWStage1WholeMeshVision::Run(FUWTagProfile& InOutProfile, const 
         UWorld* World = Context.World.Get();
         if (!Mesh || !World)
         {
-            FUWStageResult R; R.Status = EUWStageStatus::Skipped; R.Detail = TEXT("Local CLIP needs Mesh+World"); return R;
+            FUWStageResult R; R.Status = EUWStageStatus::Skipped;
+            R.Detail = TEXT("Local CLIP needs Mesh+World"); return R;
         }
-        // Hand off to existing UUWVisionTaggerSubsystem.
-        // Reuse the cache + capture pipeline already in place.
-        // Forward result label -> taxonomy DataTable in UWTaxonomy (out of scope for this task body;
-        // call site wired below uses FUWVisionLocalAdapter::Run which we add in the next commit if needed).
-        FUWStageResult R; R.Status = EUWStageStatus::Skipped; R.Detail = TEXT("Local CLIP path stub — see follow-up");
+        UGameInstance* GI = World->GetGameInstance();
+        UUWVisionTaggerSubsystem* Sub = GI ? GI->GetSubsystem<UUWVisionTaggerSubsystem>() : nullptr;
+        if (!Sub)
+        {
+            FUWStageResult R; R.Status = EUWStageStatus::Skipped;
+            R.Detail = TEXT("Vision tagger subsystem missing"); return R;
+        }
+
+        // UUWVisionTaggerSubsystem::ClassifyMesh is synchronous and returns
+        // FUWMeshTagResult { TopLabel, TopScore, FullResult.ModelName }.
+        const FUWMeshTagResult Tagged = Sub->ClassifyMesh(World, Mesh);
+
+        FUWVisionLocalResult Mapped;
+        Mapped.Label = Tagged.TopLabel;
+        Mapped.Score = Tagged.TopScore;
+        Mapped.ModelVersion = Tagged.FullResult.ModelName;
+
+        const bool bApplied = FUWVisionLocalAdapter::ApplyToProfile(Mapped, InOutProfile);
+        if (bApplied && !Mapped.ModelVersion.IsEmpty())
+        {
+            InOutProfile.ModelVersions.Add(GetStageId(), Mapped.ModelVersion);
+        }
+
+        FUWStageResult R;
+        R.Status = bApplied ? EUWStageStatus::Updated : EUWStageStatus::NoChange;
+        R.Detail = bApplied
+            ? FString::Printf(TEXT("Local CLIP path: '%s' -> taxonomy"), *Mapped.Label)
+            : FString::Printf(TEXT("Local CLIP path: '%s' has no mapping"), *Mapped.Label);
         return R;
     }
 
