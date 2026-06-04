@@ -40,4 +40,11 @@ public:
     UFUNCTION(BlueprintCallable, Category="AutoLabel")
     void AnalyzeActorPositions(const TArray<FVector>& Positions,
         float EpsCm, int32 MinPts, FUWSceneTags& OutTags) const;
+
+    /** Call /v1/label/scene-graph with an overview render + allowed tag whitelist.
+     *  Appends Spatial-axis tags as FUWSceneRegion entries in InOutTags. */
+    UFUNCTION(BlueprintCallable, Category="AutoLabel")
+    void RequestRoomCaption(const FString& SceneImageBase64,
+        const TMap<FName, FGameplayTagContainer>& AllowedTags,
+        FUWSceneTags& InOutTags) const;
 };

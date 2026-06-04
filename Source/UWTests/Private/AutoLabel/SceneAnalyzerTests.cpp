@@ -3,6 +3,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Scene/UWSceneAnalyzer.h"
+#include "Backend/UWVisionBackendClient.h"
+#include "Backend/UWBackendContract.h"
+#include "Engine/Engine.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWSceneAnalyzerSkeletonTest,
     "UEWorlds.AutoLabel.Scene.AnalyzerSkeleton",
@@ -40,6 +43,49 @@ bool FUWSceneAnalyzerWiresPositionsTest::RunTest(const FString&)
             Out.SpatialRegions[0].Tags.HasTagExact(
                 FGameplayTag::RequestGameplayTag(TEXT("UW.Spatial.Region.Room"), false)));
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWSceneAnalyzerCaptionMergeTest,
+    "UEWorlds.AutoLabel.Scene.AnalyzerCaptionMerge",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags_ApplicationContextMask
+    | EAutomationTestFlags::ProductFilter)
+
+bool FUWSceneAnalyzerCaptionMergeTest::RunTest(const FString&)
+{
+    UUWVisionBackendClient* C = GEngine->GetEngineSubsystem<UUWVisionBackendClient>();
+    const FString MockJson = TEXT(
+        "{"
+        "  \"axes\":{"
+        "    \"Spatial\":{"
+        "      \"tags\":[\"UW.Spatial.Region.Room\"],"
+        "      \"confidence\":0.9,"
+        "      \"source\":\"scenegraph-mock\""
+        "    }"
+        "  },"
+        "  \"provenance\":{\"model\":\"scenegraph-mock\",\"latency_ms\":12}"
+        "}");
+    C->SetMockTransportForTests(MockJson);
+
+    UUWSceneAnalyzer* A = NewObject<UUWSceneAnalyzer>();
+    FUWSceneTags T;
+    FGameplayTagContainer SpatialAllow;
+    SpatialAllow.AddTag(FGameplayTag::RequestGameplayTag(
+        TEXT("UW.Spatial.Region.Room"), false));
+    TMap<FName, FGameplayTagContainer> Allow;
+    Allow.Add(FName(TEXT("Spatial")), SpatialAllow);
+
+    A->RequestRoomCaption(TEXT(""), Allow, T);
+    TestTrue(TEXT("region populated"), T.SpatialRegions.Num() > 0);
+    if (T.SpatialRegions.Num() > 0)
+    {
+        TestTrue(TEXT("region tagged Room"),
+            T.SpatialRegions[0].Tags.HasTagExact(
+                FGameplayTag::RequestGameplayTag(TEXT("UW.Spatial.Region.Room"), false)));
+        TestEqual(TEXT("caption matches"),
+            T.SpatialRegions[0].Caption, FString(TEXT("UW.Spatial.Region.Room")));
+    }
+    C->ClearMockTransportForTests();
     return true;
 }
 

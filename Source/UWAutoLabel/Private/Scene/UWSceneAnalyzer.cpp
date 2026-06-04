@@ -3,6 +3,10 @@
 #include "Engine/World.h"
 #include "Scene/UWSpatialClusterer.h"
 #include "Core/UWGameplayTags.h"
+#include "Backend/UWVisionBackendClient.h"
+#include "Backend/UWBackendContract.h"
+#include "Backend/UWBackendEndpoints.h"
+#include "Engine/Engine.h"
 
 void UUWSceneAnalyzer::AnalyzeWorld(UWorld* World, FUWSceneTags& Out) const
 {
@@ -29,4 +33,35 @@ void UUWSceneAnalyzer::AnalyzeActorPositions(const TArray<FVector>& Pts,
         R.Confidence = 0.6f;
         Out.SpatialRegions.Add(R);
     }
+}
+
+void UUWSceneAnalyzer::RequestRoomCaption(const FString& B64,
+    const TMap<FName, FGameplayTagContainer>& Allowed, FUWSceneTags& InOut) const
+{
+    UUWVisionBackendClient* Client = GEngine
+        ? GEngine->GetEngineSubsystem<UUWVisionBackendClient>() : nullptr;
+    if (!Client) return;
+    FUWLabelRequest Req;
+    Req.AssetHash = TEXT("scene");
+    Req.AllowedTags = Allowed;
+    Req.ImageBase64 = B64;
+    Client->CallEndpoint(UWAutoLabelEndpoints::SceneGraph, Req,
+        FUWBackendCallback::CreateLambda(
+            [&InOut](const FUWLabelResponse& R, bool bOk, const FString&)
+            {
+                if (!bOk) return;
+                for (const TPair<FName, FUWLabelAxisResult>& P : R.Axes)
+                {
+                    if (P.Key != FName(TEXT("Spatial"))) continue;
+                    for (const FString& N : P.Value.TagNames)
+                    {
+                        FUWSceneRegion Reg;
+                        Reg.Confidence = P.Value.Confidence;
+                        Reg.Caption = N;
+                        const FGameplayTag T = FGameplayTag::RequestGameplayTag(FName(*N), false);
+                        if (T.IsValid()) { Reg.Tags.AddTag(T); }
+                        InOut.SpatialRegions.Add(MoveTemp(Reg));
+                    }
+                }
+            }));
 }
