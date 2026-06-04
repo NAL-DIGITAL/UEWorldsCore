@@ -34,4 +34,10 @@ public:
     /** Run all sub-analyses. Safe on null world (returns empty). */
     UFUNCTION(BlueprintCallable, Category="AutoLabel")
     void AnalyzeWorld(UWorld* World, FUWSceneTags& OutTags) const;
+
+    /** Cluster actor positions via DBSCAN and emit one FUWSceneRegion per cluster
+     *  tagged UW.Spatial.Region.Room. Bounds derived from the cluster's point set. */
+    UFUNCTION(BlueprintCallable, Category="AutoLabel")
+    void AnalyzeActorPositions(const TArray<FVector>& Positions,
+        float EpsCm, int32 MinPts, FUWSceneTags& OutTags) const;
 };
