@@ -1,0 +1,10 @@
+{
+  "asset": "/Game/Lighting/SM_Streetlamp_Metal_01.SM_Streetlamp_Metal_01",
+  "expected": {
+    "Taxonomy":      ["UW.Taxonomy.Category.Lighting.Lamp"],
+    "Material":      ["UW.Taxonomy.Material.Metal"],
+    "Audio.Surface": ["UW.Audio.Surface.Metal"],
+    "Reaction":      ["UW.Reaction.Conductive"]
+  },
+  "min_confidence": { "Taxonomy": 0.7, "Material": 0.7, "Function": 0.7 }
+}

@@ -1,0 +1,11 @@
+asset: /Game/Test/SM_Bookshelf_Wood_01
+expected:
+  Taxonomy: [UW.Taxonomy.Category.Furniture.Shelf]
+  Material: [UW.Taxonomy.Material.Wood]
+  Function: [UW.Taxonomy.Function.Container]
+  Audio.Surface: [UW.Audio.Surface.Wood]
+  Reaction: [UW.Reaction.Flammable]
+min_confidence:
+  Taxonomy: 0.7
+  Material: 0.6
+  Function: 0.6

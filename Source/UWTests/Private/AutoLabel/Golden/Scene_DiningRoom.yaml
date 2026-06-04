@@ -1,0 +1,6 @@
+scene: /Game/Test/Maps/M_DiningRoom
+expected_regions:
+  - tags: [UW.Spatial.Region.Room]
+    actor_classes_present: [UWChair, UWTable]
+min_confidence:
+  Spatial: 0.5

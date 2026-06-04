@@ -120,4 +120,24 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoLabelGoldenRock,
 bool FAutoLabelGoldenRock::RunTest(const FString&)
 { return RunFixture(*this, FPaths::Combine(FixtureDir(), TEXT("SM_Rock_Mossy_01.json"))); }
 
+// Phase 2 golden fixtures (Task 37)
+// NOTE: Function axis (UW.Taxonomy.Function.Container, .LightSource) is documented
+// in the sibling YAML specs under Golden/ but not asserted here because the cascade
+// only produces Function tags via Stage2 PBR (needs Material/Mesh) or a non-stub
+// backend response. The JSON test driver runs the cascade with an empty mock backend
+// and no UStaticMesh/AActor in FUWStageContext, so Function inference cannot fire.
+// Scene_DiningRoom.yaml is also dropped from automation: the driver currently only
+// supports asset-style fixtures (top-level `asset`), not scene-style (`scene`).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoLabelGoldenBookshelf,
+    "UEWorlds.AutoLabel.Golden.Bookshelf",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FAutoLabelGoldenBookshelf::RunTest(const FString&)
+{ return RunFixture(*this, FPaths::Combine(FixtureDir(), TEXT("SM_Bookshelf_Wood_01.json"))); }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoLabelGoldenStreetlamp,
+    "UEWorlds.AutoLabel.Golden.Streetlamp",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+bool FAutoLabelGoldenStreetlamp::RunTest(const FString&)
+{ return RunFixture(*this, FPaths::Combine(FixtureDir(), TEXT("SM_Streetlamp_Metal_01.json"))); }
+
 #endif // WITH_DEV_AUTOMATION_TESTS
