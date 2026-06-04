@@ -46,6 +46,12 @@ public:
     UPROPERTY(Config, EditAnywhere, Category="Cascade|Stages")
     bool bEnableStage3 = true;
 
+    UPROPERTY(EditAnywhere, Config, Category = "Cascade|ShareCache")
+    bool bEnableShareCache = false;
+
+    UPROPERTY(EditAnywhere, Config, Category = "Cascade|ShareCache")
+    FString ShareCacheUrl = TEXT("http://localhost:8000/api/v1/tag-cache");
+
     /** Per-axis thresholds. Empty = use UWAutoLabelAxes::GetDefaultGateThresholds. */
     UPROPERTY(Config, EditAnywhere, Category="Cascade")
     TMap<FName, float> GateThresholdOverrides;

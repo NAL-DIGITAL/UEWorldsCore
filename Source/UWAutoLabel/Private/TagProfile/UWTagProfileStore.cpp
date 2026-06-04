@@ -2,6 +2,7 @@
 
 #include "TagProfile/UWTagProfileStore.h"
 #include "Engine/StaticMesh.h"
+#include "UWAutoLabelSettings.h"
 
 bool UUWTagProfileStore::Get(const FString& AssetPath, FUWTagProfile& OutProfile)
 {
@@ -52,4 +53,23 @@ void UUWTagProfileStore::ClearAll()
 {
     FScopeLock ScopeLock(&Lock);
     InMemory.Empty();
+}
+
+bool UUWTagProfileStore::TryShareCacheLookup(const FString& Hash, FUWTagProfile& Out)
+{
+    const UUWAutoLabelSettings* S = GetDefault<UUWAutoLabelSettings>();
+    if (!S || !S->bEnableShareCache) return false;
+    if (MockShareCacheTransport.IsBound())
+    {
+        bool bFound = false;
+        MockShareCacheTransport.Execute(Hash, Out, bFound);
+        return bFound;
+    }
+    // Real HTTP path: out of scope for this task; mock is the contract.
+    return false;
+}
+
+void UUWTagProfileStore::PushShareCache(const FUWTagProfile& /*Profile*/)
+{
+    // No-op in mock build. Real PUT body comes in a follow-up task.
 }

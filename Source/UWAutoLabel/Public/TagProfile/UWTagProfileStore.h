@@ -10,6 +10,9 @@
 
 class UStaticMesh;
 
+DECLARE_DELEGATE_ThreeParams(FUWShareCacheTransport,
+    const FString& /*Hash*/, FUWTagProfile& /*Out*/, bool& /*bFound*/);
+
 UCLASS()
 class UWAUTOLABEL_API UUWTagProfileStore : public UEngineSubsystem
 {
@@ -40,7 +43,24 @@ public:
     UFUNCTION(BlueprintCallable, Category="AutoLabel")
     void ClearAll();
 
+    /** Try to fetch a cached profile from worlds-service. Mock-injectable for tests.
+     *  Returns true if share-cache is enabled AND a profile was found. */
+    UFUNCTION(BlueprintCallable, Category="AutoLabel")
+    bool TryShareCacheLookup(const FString& ContentHash, FUWTagProfile& OutProfile);
+
+    /** Push a profile to the share-cache (no-op in mock build for now). */
+    UFUNCTION(BlueprintCallable, Category="AutoLabel")
+    void PushShareCache(const FUWTagProfile& Profile);
+
+    void SetMockShareCacheTransportForTests(const FUWShareCacheTransport& Mock)
+    { MockShareCacheTransport = Mock; }
+
+    void ClearMockShareCacheTransportForTests()
+    { MockShareCacheTransport.Unbind(); }
+
 private:
     TMap<FString, FUWTagProfile> InMemory;
     FCriticalSection Lock;
+
+    FUWShareCacheTransport MockShareCacheTransport;
 };
