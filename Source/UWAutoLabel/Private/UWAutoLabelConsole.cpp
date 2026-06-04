@@ -6,9 +6,11 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 #include "EngineUtils.h"
 #include "Cascade/UWCascadeOrchestrator.h"
+#include "Scene/UWSceneAnalyzer.h"
 #include "TagProfile/UWAxisDefinitions.h"
 #include "TagProfile/UWTagProfileStore.h"
 #include "UWAutoLabel.h"
@@ -112,6 +114,31 @@ namespace
         }
         UE_LOG(LogUWAutoLabel, Log, TEXT("Tagged %d unique meshes in level"), ProcessedMeshes);
     }
+
+    static void TagScene(const TArray<FString>&, UWorld* World)
+    {
+        UWorld* Use = World ? World : FindRunningWorld();
+        if (!Use)
+        {
+            UE_LOG(LogUWAutoLabel, Warning, TEXT("[uw.AutoTag.Scene] no world"));
+            return;
+        }
+        UUWSceneAnalyzer* Analyzer = Use->GetSubsystem<UUWSceneAnalyzer>();
+        if (!Analyzer)
+        {
+            UE_LOG(LogUWAutoLabel, Warning, TEXT("[uw.AutoTag.Scene] no analyzer subsystem"));
+            return;
+        }
+        TArray<FVector> Pts;
+        for (TActorIterator<AActor> It(Use); It; ++It)
+        {
+            Pts.Add(It->GetActorLocation());
+        }
+        FUWSceneTags Out;
+        Analyzer->AnalyzeActorPositions(Pts, /*EpsCm=*/500.f, /*MinPts=*/3, Out);
+        UE_LOG(LogUWAutoLabel, Log, TEXT("[uw.AutoTag.Scene] %d region(s)"),
+            Out.SpatialRegions.Num());
+    }
 }
 
 namespace UWAutoLabelConsole
@@ -127,6 +154,11 @@ namespace UWAutoLabelConsole
             TEXT("uw.AutoTag.Level"),
             TEXT("Run cascade on every unique StaticMesh in the current level"),
             FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TagLevel),
+            ECVF_Default));
+        OutHandles.Add(IConsoleManager::Get().RegisterConsoleCommand(
+            TEXT("uw.AutoTag.Scene"),
+            TEXT("Run scene-level auto-tagging on the current world (DBSCAN regions + tags)."),
+            FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TagScene),
             ECVF_Default));
     }
 
