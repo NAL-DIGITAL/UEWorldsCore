@@ -1,13 +1,74 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Stages/UWStage2RichVision.h"
+#include "Backend/UWVisionBackendClient.h"
+#include "Backend/UWBackendEndpoints.h"
+#include "Backend/UWBackendContract.h"
+#include "Capture/UWCaptureCache.h"
+#include "Capture/UWJpegEncoder.h"
 #include "TagProfile/UWTagProfile.h"
+#include "TagProfile/UWAxisDefinitions.h"
 #include "Cascade/UWStageContext.h"
+#include "GameplayTagContainer.h"
+#include "Engine/Engine.h"
 
-FUWStageResult UUWStage2RichVision::Run(FUWTagProfile& /*InOutProfile*/, const FUWStageContext& /*Context*/)
+FUWStageResult UUWStage2RichVision::Run(FUWTagProfile& InOutProfile, const FUWStageContext& Context)
 {
-    FUWStageResult Result;
-    Result.Status = EUWStageStatus::Skipped;
-    Result.Detail = TEXT("Stage 2 skeleton - body pending");
+    UUWVisionBackendClient* Client = GEngine
+        ? GEngine->GetEngineSubsystem<UUWVisionBackendClient>() : nullptr;
+    if (!Client)
+    {
+        FUWStageResult R; R.Status = EUWStageStatus::Skipped;
+        R.Detail = TEXT("no backend client");
+        return R;
+    }
+
+    FUWLabelRequest Req;
+    Req.AssetHash = InOutProfile.ContentHash;
+    Req.AllowedTags = Context.AllowedTags;
+    Req.MinConfidence = 0.6f;
+    Req.MaxTagsPerAxis = 3;
+    if (Context.Captures.IsValid())
+    {
+        if (const TArray<FUWCachedView>* Views = Context.Captures->Get(InOutProfile.ContentHash))
+        {
+            if (Views->Num() > 0)
+            {
+                FString B64;
+                if (FUWJpegEncoder::EncodeRgbaToBase64(
+                        (*Views)[0].RgbaPixels, (*Views)[0].Width, (*Views)[0].Height, 90, B64))
+                {
+                    Req.ImageBase64 = MoveTemp(B64);
+                }
+            }
+        }
+    }
+    Req.Views = { TEXT("front"), TEXT("threequarter"), TEXT("top") };
+
+    FUWStageResult Result; Result.Status = EUWStageStatus::Skipped;
+    Client->CallEndpoint(UWAutoLabelEndpoints::RichVision, Req,
+        FUWBackendCallback::CreateLambda(
+            [&InOutProfile, &Result, this](const FUWLabelResponse& Resp, bool bOk, const FString& Err)
+            {
+                if (!bOk) { Result.Status = EUWStageStatus::Failed; Result.Detail = Err; return; }
+                for (const TPair<FName, FUWLabelAxisResult>& Pair : Resp.Axes)
+                {
+                    FUWAxisProfile Axis;
+                    Axis.Confidence = Pair.Value.Confidence;
+                    Axis.Source = FName(*Pair.Value.Source);
+                    for (const FString& TagStr : Pair.Value.TagNames)
+                    {
+                        const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(*TagStr), false);
+                        if (Tag.IsValid()) { Axis.Tags.AddTag(Tag); }
+                    }
+                    InOutProfile.SetAxis(Pair.Key, Axis, GetStageId());
+                }
+                if (!Resp.ModelVersion.IsEmpty())
+                {
+                    InOutProfile.ModelVersions.Add(GetStageId(), Resp.ModelVersion);
+                }
+                Result.Status = EUWStageStatus::Updated;
+                Result.LatencyMs = Resp.LatencyMs;
+            }));
     return Result;
 }
