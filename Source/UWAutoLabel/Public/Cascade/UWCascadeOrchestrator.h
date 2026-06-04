@@ -20,6 +20,20 @@ struct FUWStageEntry
     TArray<FName> GateAxes;
 };
 
+USTRUCT(BlueprintType)
+struct UWAUTOLABEL_API FUWCascadeRunResult
+{
+    GENERATED_BODY()
+
+    /** True if the run short-circuited because the share-cache had a hit. */
+    UPROPERTY(BlueprintReadOnly, Category="AutoLabel")
+    bool bUsedShareCache = false;
+
+    /** Per-stage results recorded in registration order (empty when share-cache hit). */
+    UPROPERTY(BlueprintReadOnly, Category="AutoLabel")
+    TArray<FUWStageResult> StageResults;
+};
+
 UCLASS()
 class UWAUTOLABEL_API UUWCascadeOrchestrator : public UEngineSubsystem
 {
@@ -35,8 +49,11 @@ public:
     /** Drop all registered stages (used by tests and re-init). */
     void ResetStages();
 
-    /** Run all registered stages against the profile in registration order. */
-    void RunCascade(FUWTagProfile& InOutProfile, FUWStageContext& Context);
+    /** Run all registered stages against the profile in registration order.
+     *  Short-circuits early if the share-cache produces a hit for the profile's
+     *  ContentHash; in that case the result's bUsedShareCache will be true and
+     *  the cached profile is merged into InOutProfile. */
+    FUWCascadeRunResult RunCascade(FUWTagProfile& InOutProfile, FUWStageContext& Context);
 
     /** Returns true if a stage with the given StageId has been registered. */
     UFUNCTION(BlueprintCallable, Category="AutoLabel")

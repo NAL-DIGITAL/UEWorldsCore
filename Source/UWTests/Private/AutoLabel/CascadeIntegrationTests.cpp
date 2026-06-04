@@ -3,8 +3,11 @@
 #include "Misc/AutomationTest.h"
 #include "Engine/Engine.h"
 #include "Cascade/UWCascadeOrchestrator.h"
+#include "Capture/UWCaptureCache.h"
 #include "Backend/UWVisionBackendClient.h"
 #include "TagProfile/UWAxisDefinitions.h"
+#include "TagProfile/UWTagProfileStore.h"
+#include "UWAutoLabelSettings.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -88,6 +91,56 @@ bool FUWStage3RegisteredTest::RunTest(const FString& Parameters)
     if (!Orch) return false;
     TestTrue(TEXT("Stage 3 in registry"),
         Orch->IsStageRegistered(FName(TEXT("Stage3_PartLevel"))));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWCascadeShareCacheShortCircuitTest,
+    "UEWorlds.AutoLabel.Cascade.ShareCacheShortCircuit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags_ApplicationContextMask
+    | EAutomationTestFlags::ProductFilter)
+
+bool FUWCascadeShareCacheShortCircuitTest::RunTest(const FString& Parameters)
+{
+    UUWTagProfileStore* Store = GEngine->GetEngineSubsystem<UUWTagProfileStore>();
+    UUWCascadeOrchestrator* Orch = GEngine->GetEngineSubsystem<UUWCascadeOrchestrator>();
+    TestNotNull(TEXT("share-cache store"), Store);
+    TestNotNull(TEXT("orchestrator"), Orch);
+    if (!Store || !Orch) return false;
+
+    UUWAutoLabelSettings* Mut = GetMutableDefault<UUWAutoLabelSettings>();
+    const bool bWasEnabled = Mut->bEnableShareCache;
+    Mut->bEnableShareCache = true;
+
+    Store->SetMockShareCacheTransportForTests(
+        FUWShareCacheTransport::CreateLambda(
+            [](const FString& Hash, FUWTagProfile& Out, bool& bFound)
+            {
+                Out.ContentHash = Hash;
+                FUWAxisProfile A;
+                A.Source = FName(TEXT("share-cache"));
+                A.Confidence = 1.f;
+                A.Tags.AddTag(FGameplayTag::RequestGameplayTag(
+                    TEXT("UW.Taxonomy.Category.Furniture.Chair"), false));
+                Out.SetAxis(UWAutoLabelAxes::Taxonomy, A, FName(TEXT("ShareCache")));
+                bFound = true;
+            }));
+
+    FUWTagProfile Profile;
+    Profile.ContentHash = TEXT("sha:cached-chair");
+
+    FUWStageContext Ctx;
+    Ctx.Captures = MakeShared<FUWCaptureCache>();
+
+    const FUWCascadeRunResult Res = Orch->RunCascade(Profile, Ctx);
+    TestTrue(TEXT("share-cache hit recorded"), Res.bUsedShareCache);
+    TestEqual(TEXT("no stages ran on short-circuit"), Res.StageResults.Num(), 0);
+    TestNotNull(TEXT("taxonomy populated from cache"),
+        Profile.FindAxis(UWAutoLabelAxes::Taxonomy));
+    TestEqual(TEXT("content hash preserved"),
+        Profile.ContentHash, FString(TEXT("sha:cached-chair")));
+
+    Store->ClearMockShareCacheTransportForTests();
+    Mut->bEnableShareCache = bWasEnabled;
     return true;
 }
 

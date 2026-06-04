@@ -3,8 +3,10 @@
 #include "Cascade/UWCascadeOrchestrator.h"
 #include "Cascade/UWConfidenceGate.h"
 #include "Capture/UWCaptureCache.h"
+#include "TagProfile/UWTagProfileStore.h"
 #include "UWAutoLabel.h"
 #include "UWMeshCapture.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 
@@ -43,8 +45,28 @@ bool UUWCascadeOrchestrator::IsStageRegistered(FName StageId) const
     return false;
 }
 
-void UUWCascadeOrchestrator::RunCascade(FUWTagProfile& InOutProfile, FUWStageContext& Context)
+FUWCascadeRunResult UUWCascadeOrchestrator::RunCascade(FUWTagProfile& InOutProfile, FUWStageContext& Context)
 {
+    FUWCascadeRunResult RunResult;
+
+    // Phase 2 Task 34 — short-circuit when the share-cache has a hit for this
+    // profile's content hash. We skip every stage and merge the cached profile
+    // straight into InOutProfile.
+    if (UUWTagProfileStore* Store = GEngine
+            ? GEngine->GetEngineSubsystem<UUWTagProfileStore>() : nullptr)
+    {
+        FUWTagProfile FromCache;
+        if (Store->TryShareCacheLookup(InOutProfile.ContentHash, FromCache))
+        {
+            InOutProfile = MoveTemp(FromCache);
+            RunResult.bUsedShareCache = true;
+            UE_LOG(LogUWAutoLabel, Verbose,
+                TEXT("Cascade short-circuited via share-cache hit for hash %s"),
+                *InOutProfile.ContentHash);
+            return RunResult;
+        }
+    }
+
     // Ensure a shared capture cache exists so downstream stages can pull views.
     if (!Context.Captures.IsValid())
     {
@@ -99,10 +121,17 @@ void UUWCascadeOrchestrator::RunCascade(FUWTagProfile& InOutProfile, FUWStageCon
         }
 
         const double T0 = FPlatformTime::Seconds();
-        const FUWStageResult Result = Runner->Run(InOutProfile, Context);
+        FUWStageResult Result = Runner->Run(InOutProfile, Context);
         const double Elapsed = (FPlatformTime::Seconds() - T0) * 1000.0;
+        if (Result.LatencyMs <= 0.f)
+        {
+            Result.LatencyMs = static_cast<float>(Elapsed);
+        }
         UE_LOG(LogUWAutoLabel, Verbose, TEXT("Stage %s -> %d (%.1f ms)"),
             *Runner->GetStageId().ToString(),
             static_cast<int32>(Result.Status), Elapsed);
+        RunResult.StageResults.Add(MoveTemp(Result));
     }
+
+    return RunResult;
 }
