@@ -9,6 +9,9 @@
 
 DECLARE_DELEGATE_ThreeParams(FUWBackendCallback, const FUWLabelResponse& /*Response*/, bool /*bOk*/, const FString& /*Error*/);
 
+/** Test-only inspector: fires before the mock returns, with the outgoing request. */
+DECLARE_DELEGATE_OneParam(FUWBackendRequestInspector, const FUWLabelRequest& /*Request*/);
+
 UCLASS()
 class UWAUTOLABEL_API UUWVisionBackendClient : public UEngineSubsystem
 {
@@ -25,9 +28,13 @@ public:
     void SetMockTransportForTests(const FString& Body);
     void ClearMockTransportForTests();
 
+    /** Test-only: register an inspector to capture outgoing requests under mock mode. */
+    void SetMockRequestInspectorForTests(FUWBackendRequestInspector Inspector);
+
 private:
     bool bMockMode = false;
     FString MockBody;
+    FUWBackendRequestInspector MockInspector;
 
     /** Reject if we're at MaxConcurrentRequests. */
     bool ReserveSlot();

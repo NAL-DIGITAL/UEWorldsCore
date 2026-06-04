@@ -2,7 +2,11 @@
 
 #include "Cascade/UWCascadeOrchestrator.h"
 #include "Cascade/UWConfidenceGate.h"
+#include "Capture/UWCaptureCache.h"
 #include "UWAutoLabel.h"
+#include "UWMeshCapture.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 
 void UUWCascadeOrchestrator::RegisterStage(TScriptInterface<IUWStageRunner> Runner)
 {
@@ -24,8 +28,45 @@ void UUWCascadeOrchestrator::ResetStages()
     Stages.Empty();
 }
 
-void UUWCascadeOrchestrator::RunCascade(FUWTagProfile& InOutProfile, const FUWStageContext& Context)
+void UUWCascadeOrchestrator::RunCascade(FUWTagProfile& InOutProfile, FUWStageContext& Context)
 {
+    // Ensure a shared capture cache exists so downstream stages can pull views.
+    if (!Context.Captures.IsValid())
+    {
+        Context.Captures = MakeShared<FUWCaptureCache>();
+    }
+
+    // If we have a mesh + world and the cache hasn't been populated for this
+    // profile yet, render the mesh and seed the cache.
+    if (UStaticMesh* Mesh = Context.Mesh.Get())
+    {
+        if (UWorld* World = Context.World.Get())
+        {
+            const bool bAlreadyCached =
+                Context.Captures->Get(InOutProfile.ContentHash) != nullptr;
+            if (!bAlreadyCached)
+            {
+                UUWMeshCapture* Cap = NewObject<UUWMeshCapture>();
+                Cap->CaptureResolution = 224;
+                Cap->LightingMode = EUWCaptureLighting::ThreePoint;
+                const FUWMeshCaptureResult Res = Cap->CaptureMesh(World, Mesh);
+                TArray<FUWCachedView> Views;
+                Views.Reserve(Res.Views.Num());
+                for (const FUWMeshCaptureView& V : Res.Views)
+                {
+                    FUWCachedView C;
+                    C.Azimuth = V.Azimuth;
+                    C.Elevation = V.Elevation;
+                    C.Width = V.Width;
+                    C.Height = V.Height;
+                    C.RgbaPixels = V.Pixels;
+                    Views.Add(MoveTemp(C));
+                }
+                Context.Captures->Put(InOutProfile.ContentHash, MoveTemp(Views));
+            }
+        }
+    }
+
     for (const FUWStageEntry& Entry : Stages)
     {
         IUWStageRunner* Runner = Entry.Runner ? Cast<IUWStageRunner>(Entry.Runner.GetObject()) : nullptr;

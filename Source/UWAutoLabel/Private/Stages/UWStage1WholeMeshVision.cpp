@@ -3,6 +3,8 @@
 #include "Stages/UWStage1WholeMeshVision.h"
 #include "Backend/UWVisionBackendClient.h"
 #include "Backend/UWBackendEndpoints.h"
+#include "Capture/UWCaptureCache.h"
+#include "Capture/UWJpegEncoder.h"
 #include "TagProfile/UWAxisDefinitions.h"
 #include "UWAutoLabelSettings.h"
 #include "Engine/Engine.h"
@@ -39,8 +41,32 @@ FUWStageResult UUWStage1WholeMeshVision::Run(FUWTagProfile& InOutProfile, const 
     Req.AllowedTags = Context.AllowedTags;
     Req.MinConfidence = 0.5f;
     Req.MaxTagsPerAxis = 3;
-    Req.ImageBase64 = TEXT("");
-    Req.Views = { TEXT("front"), TEXT("back"), TEXT("left"), TEXT("right") };
+
+    // Pull cached views, JPEG-encode the first one. Fall back to empty.
+    if (Context.Captures.IsValid())
+    {
+        if (const TArray<FUWCachedView>* Views = Context.Captures->Get(InOutProfile.ContentHash))
+        {
+            for (const FUWCachedView& V : *Views)
+            {
+                Req.Views.Add(FString::Printf(TEXT("az%dEl%d"),
+                    FMath::RoundToInt(V.Azimuth), FMath::RoundToInt(V.Elevation)));
+            }
+            if (Views->Num() > 0)
+            {
+                FString B64;
+                if (FUWJpegEncoder::EncodeRgbaToBase64(
+                        (*Views)[0].RgbaPixels, (*Views)[0].Width, (*Views)[0].Height, 90, B64))
+                {
+                    Req.ImageBase64 = MoveTemp(B64);
+                }
+            }
+        }
+    }
+    if (Req.Views.Num() == 0)
+    {
+        Req.Views = { TEXT("front"), TEXT("back"), TEXT("left"), TEXT("right") };
+    }
 
     FUWStageResult Result; Result.Status = EUWStageStatus::Skipped;
     bool bDone = false;

@@ -42,6 +42,12 @@ void UUWVisionBackendClient::ClearMockTransportForTests()
 {
     bMockMode = false;
     MockBody.Reset();
+    MockInspector.Unbind();
+}
+
+void UUWVisionBackendClient::SetMockRequestInspectorForTests(FUWBackendRequestInspector Inspector)
+{
+    MockInspector = Inspector;
 }
 
 void UUWVisionBackendClient::CallEndpoint(const FString& EndpointPath,
@@ -49,6 +55,7 @@ void UUWVisionBackendClient::CallEndpoint(const FString& EndpointPath,
 {
     if (bMockMode)
     {
+        MockInspector.ExecuteIfBound(Request);
         FUWLabelResponse Resp;
         FString Error;
         const bool bOk = FUWBackendContract::ParseResponse(MockBody, Resp, Error);

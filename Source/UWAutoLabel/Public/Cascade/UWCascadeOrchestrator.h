@@ -36,7 +36,7 @@ public:
     void ResetStages();
 
     /** Run all registered stages against the profile in registration order. */
-    void RunCascade(FUWTagProfile& InOutProfile, const FUWStageContext& Context);
+    void RunCascade(FUWTagProfile& InOutProfile, FUWStageContext& Context);
 
 private:
     UPROPERTY()
