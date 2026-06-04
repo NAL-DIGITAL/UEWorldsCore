@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "Capture/UWCaptureCache.h"
 #include "UWStageContext.generated.h"
 
 class UStaticMesh;
@@ -33,4 +34,7 @@ struct UWAUTOLABEL_API FUWStageContext
     /** Per-axis confidence thresholds (already-resolved from settings). */
     UPROPERTY()
     TMap<FName, float> GateThresholds;
+
+    /** Shared capture cache across stages in this cascade run. */
+    TSharedPtr<FUWCaptureCache> Captures;
 };
