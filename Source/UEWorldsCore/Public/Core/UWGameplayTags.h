@@ -76,4 +76,25 @@ namespace UWTags
     // Team IDs
     extern UEWORLDSCORE_API FNativeGameplayTag Team_None;
     extern UEWORLDSCORE_API FNativeGameplayTag Team_Spectator;
+
+    // Spatial Regions (Phase 2 auto-labeling — Stage 4 SceneGraph)
+    extern UEWORLDSCORE_API FNativeGameplayTag SpatialRegionRoom;
+    extern UEWORLDSCORE_API FNativeGameplayTag SpatialRegionOutdoor;
+
+    // Navigation Topology (Phase 2 auto-labeling — Stage 4 SceneGraph)
+    extern UEWORLDSCORE_API FNativeGameplayTag NavigationCover;
+    extern UEWORLDSCORE_API FNativeGameplayTag NavigationVantage;
+    extern UEWORLDSCORE_API FNativeGameplayTag NavigationChoke;
+    extern UEWORLDSCORE_API FNativeGameplayTag NavigationDeadEnd;
+    extern UEWORLDSCORE_API FNativeGameplayTag NavigationLoop;
+
+    // Lighting (Phase 2 auto-labeling — Stage 4 SceneGraph)
+    extern UEWORLDSCORE_API FNativeGameplayTag LightingBright;
+    extern UEWORLDSCORE_API FNativeGameplayTag LightingDark;
+    extern UEWORLDSCORE_API FNativeGameplayTag LightingSwitchable;
+
+    // Environment Reverb (Phase 2 auto-labeling — Stage 4 SceneGraph)
+    extern UEWORLDSCORE_API FNativeGameplayTag EnvironmentReverbSmall;
+    extern UEWORLDSCORE_API FNativeGameplayTag EnvironmentReverbMedium;
+    extern UEWORLDSCORE_API FNativeGameplayTag EnvironmentReverbLarge;
 }

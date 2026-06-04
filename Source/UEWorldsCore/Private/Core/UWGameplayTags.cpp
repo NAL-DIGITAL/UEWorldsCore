@@ -62,4 +62,21 @@ namespace UWTags
 
     UE_DEFINE_GAMEPLAY_TAG(Team_None, "UW.Team.None");
     UE_DEFINE_GAMEPLAY_TAG(Team_Spectator, "UW.Team.Spectator");
+
+    UE_DEFINE_GAMEPLAY_TAG(SpatialRegionRoom,        "UW.Spatial.Region.Room");
+    UE_DEFINE_GAMEPLAY_TAG(SpatialRegionOutdoor,     "UW.Spatial.Region.Outdoor");
+
+    UE_DEFINE_GAMEPLAY_TAG(NavigationCover,          "UW.Navigation.Cover");
+    UE_DEFINE_GAMEPLAY_TAG(NavigationVantage,        "UW.Navigation.Vantage");
+    UE_DEFINE_GAMEPLAY_TAG(NavigationChoke,          "UW.Navigation.Choke");
+    UE_DEFINE_GAMEPLAY_TAG(NavigationDeadEnd,        "UW.Navigation.DeadEnd");
+    UE_DEFINE_GAMEPLAY_TAG(NavigationLoop,           "UW.Navigation.Loop");
+
+    UE_DEFINE_GAMEPLAY_TAG(LightingBright,           "UW.Lighting.Bright");
+    UE_DEFINE_GAMEPLAY_TAG(LightingDark,             "UW.Lighting.Dark");
+    UE_DEFINE_GAMEPLAY_TAG(LightingSwitchable,       "UW.Lighting.Switchable");
+
+    UE_DEFINE_GAMEPLAY_TAG(EnvironmentReverbSmall,   "UW.Environment.Reverb.Small");
+    UE_DEFINE_GAMEPLAY_TAG(EnvironmentReverbMedium,  "UW.Environment.Reverb.Medium");
+    UE_DEFINE_GAMEPLAY_TAG(EnvironmentReverbLarge,   "UW.Environment.Reverb.Large");
 }
