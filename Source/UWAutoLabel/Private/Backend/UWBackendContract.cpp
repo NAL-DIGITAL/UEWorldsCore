@@ -57,7 +57,7 @@ bool FUWBackendContract::ParseResponse(const FString& Body, FUWLabelResponse& Ou
         OutError = TEXT("Missing axes");
         return false;
     }
-    for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*AxesObj)->Values)
+    for (const auto& Pair : (*AxesObj)->Values)
     {
         const TSharedPtr<FJsonObject>* AxisObj = nullptr;
         if (!Pair.Value->TryGetObject(AxisObj)) continue;

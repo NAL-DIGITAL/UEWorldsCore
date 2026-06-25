@@ -2,8 +2,10 @@
 
 #include "Character/UWCharacter.h"
 #include "Engine/DamageEvents.h"
-#include "Objects/UWWater.h"
+// Objects/UWWater.h intentionally NOT included — UWCharacter must not pull in UWObjects
+// at link time. EnterWater/ExitWater take AActor* and use only base AActor methods.
 #include "Core/UWReplicationMacros.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Core/UWSubsystem.h"
 #include "Core/UWCoreDelegates.h"
 #include "Types/UWDamageTypes.h"
@@ -1224,7 +1226,7 @@ FGameplayTag AUWCharacter::GetStaminaLevelTag() const
 
 // ========== Swimming ==========
 
-void AUWCharacter::EnterWater(AUWWater* WaterVolume, float WaterSwimSpeed, float WaterOxygenDrainRate)
+void AUWCharacter::EnterWater(AActor* WaterVolume, float WaterSwimSpeed, float WaterOxygenDrainRate)
 {
 	if (!WaterVolume)
 	{
@@ -1254,7 +1256,7 @@ void AUWCharacter::EnterWater(AUWWater* WaterVolume, float WaterSwimSpeed, float
 
 void AUWCharacter::ExitWater()
 {
-	AUWWater* PreviousWater = CurrentWaterVolume.Get();
+	AActor* PreviousWater = CurrentWaterVolume.Get();
 	CurrentWaterVolume.Reset();
 
 	if (HasAuthority())

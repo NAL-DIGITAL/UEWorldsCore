@@ -160,11 +160,11 @@ bool FUWAgentHttpRouteProvider::HandleExecCommand(const FHttpServerRequest& Requ
 				// For objects/arrays, serialize to JSON string
 				FString Serialized;
 				TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Serialized);
-				FJsonSerializer::Serialize(Pair.Value, Pair.Key, Writer);
+				FJsonSerializer::Serialize(Pair.Value, FString(*Pair.Key), Writer);
 				Writer->Close();
 				Value = Serialized;
 			}
-			Params.Values.Add(Pair.Key, Value);
+			Params.Values.Add(FString(*Pair.Key), Value);
 		}
 	}
 

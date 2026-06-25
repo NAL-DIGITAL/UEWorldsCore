@@ -61,7 +61,7 @@ namespace
         bool bAllOk = true;
         if (ExpectedObj && (*ExpectedObj).IsValid())
         {
-            for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*ExpectedObj)->Values)
+            for (const auto& Pair : (*ExpectedObj)->Values)
             {
                 const FName Axis(*Pair.Key);
                 const TArray<TSharedPtr<FJsonValue>>* Tags = nullptr;

@@ -5,6 +5,7 @@
 #include "Inventory/UWInventoryComponent.h"
 #include "Inventory/UWItem.h"
 #include "Net/UnrealNetwork.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 

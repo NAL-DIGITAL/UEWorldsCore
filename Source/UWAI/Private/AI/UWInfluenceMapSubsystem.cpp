@@ -2,6 +2,7 @@
 
 #include "AI/UWInfluenceMapSubsystem.h"
 #include "UWAI.h"
+#include "Algo/Sort.h"
 
 // =============================================================================
 // FUWInfluenceSource
@@ -119,7 +120,7 @@ int32 FUWInfluenceLayer::BuildKdTreeRecursive(TArray<int32>& Indices, int32 Star
 	const uint8 Axis = static_cast<uint8>(Depth % 3);
 
 	// Sort range by split axis
-	Sort(&Indices[Start], End - Start, [this, Axis](int32 A, int32 B)
+	Algo::Sort(MakeArrayView(&Indices[Start], End - Start), [this, Axis](int32 A, int32 B)
 	{
 		return Sources[A].Position[Axis] < Sources[B].Position[Axis];
 	});

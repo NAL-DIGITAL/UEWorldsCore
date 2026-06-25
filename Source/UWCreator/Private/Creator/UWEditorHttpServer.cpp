@@ -453,6 +453,18 @@ void UUWEditorHttpServer::SendErrorResponse(const FHttpResultCallback& OnComplet
 
 bool UUWEditorHttpServer::ValidateRequest(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
 {
+	// Network boundary: the UE HTTP server binds to 0.0.0.0 (all interfaces), so the
+	// world-management API is reachable from the LAN unless we reject non-loopback
+	// peers here. This guard runs BEFORE CORS/auth/rate-limit so a remote attacker
+	// never reaches the (constant-time, but still) token comparison at all. Applied
+	// to OPTIONS too — there is no legitimate cross-origin client off the local host.
+	if (!IsLoopbackRequest(Request))
+	{
+		UE_LOG(LogUWCreator, Warning, TEXT("UWEditorHttpServer: Rejected non-loopback request from %s"), *GetClientIP(Request));
+		SendErrorResponse(OnComplete, 403, TEXT("Forbidden: localhost only"));
+		return false; // Response already sent
+	}
+
 	// CORS preflight (OPTIONS) — no auth required
 	if (Request.Verb == EHttpServerRequestVerbs::VERB_OPTIONS)
 	{
@@ -497,7 +509,93 @@ bool UUWEditorHttpServer::ValidateAuth(const FHttpServerRequest& Request) const
 	}
 
 	const FString ProvidedToken = AuthHeader.Mid(7).TrimStartAndEnd();
-	return ProvidedToken == AuthToken;
+
+	// Constant-time compare so an attacker cannot recover the token byte-by-byte
+	// from response-timing differences. AuthToken is a freshly generated GUID; the
+	// remaining attack surface is already limited to the loopback interface, but we
+	// keep the comparison non-leaking as defense in depth.
+	return ConstantTimeEquals(ProvidedToken, AuthToken);
+}
+
+bool UUWEditorHttpServer::IsLoopbackRequest(const FHttpServerRequest& Request)
+{
+	// Fail-safe: no address available -> treat as NON-loopback (reject).
+	if (!Request.PeerAddress.IsValid() || !Request.PeerAddress->IsValid())
+	{
+		return false;
+	}
+
+	// GetRawIp() returns the address in network byte order:
+	//   4 bytes  -> IPv4         : loopback is 127.0.0.0/8 (first octet == 127)
+	//   16 bytes -> IPv6         : loopback is ::1 (fifteen 0x00 then 0x01)
+	//                              IPv4-mapped IPv6 loopback is ::ffff:127.x.x.x
+	const TArray<uint8> Raw = Request.PeerAddress->GetRawIp();
+
+	if (Raw.Num() == 4)
+	{
+		return Raw[0] == 127;
+	}
+
+	if (Raw.Num() == 16)
+	{
+		// ::1 — first 15 bytes zero, last byte one.
+		bool bIsV6Loopback = (Raw[15] == 1);
+		for (int32 i = 0; i < 15 && bIsV6Loopback; ++i)
+		{
+			if (Raw[i] != 0)
+			{
+				bIsV6Loopback = false;
+			}
+		}
+		if (bIsV6Loopback)
+		{
+			return true;
+		}
+
+		// IPv4-mapped IPv6: ::ffff:a.b.c.d  ->  bytes [0..9]=0, [10]=[11]=0xff, [12..15]=IPv4.
+		const bool bIsV4Mapped =
+			Raw[0] == 0 && Raw[1] == 0 && Raw[2] == 0 && Raw[3] == 0 &&
+			Raw[4] == 0 && Raw[5] == 0 && Raw[6] == 0 && Raw[7] == 0 &&
+			Raw[8] == 0 && Raw[9] == 0 && Raw[10] == 0xff && Raw[11] == 0xff;
+		if (bIsV4Mapped)
+		{
+			return Raw[12] == 127;
+		}
+
+		return false;
+	}
+
+	// Unknown address family / length -> fail-safe reject.
+	return false;
+}
+
+bool UUWEditorHttpServer::ConstantTimeEquals(const FString& A, const FString& B)
+{
+	// Compare on the UTF-8 byte representation so multi-code-unit characters are
+	// handled uniformly and length is measured in bytes.
+	const FTCHARToUTF8 AUtf8(*A);
+	const FTCHARToUTF8 BUtf8(*B);
+	const uint8* ABytes = reinterpret_cast<const uint8*>(AUtf8.Get());
+	const uint8* BBytes = reinterpret_cast<const uint8*>(BUtf8.Get());
+	const int32 ALen = AUtf8.Length();
+	const int32 BLen = BUtf8.Length();
+
+	// Accumulate any length mismatch into the diff so we never early-return on it,
+	// and so the equal-length path and unequal-length path execute the same loop.
+	uint32 Diff = static_cast<uint32>(ALen ^ BLen);
+
+	// Always iterate over the longer input. For indices past the end of either
+	// buffer we fold in a non-zero byte from the other buffer (already counted by
+	// the length-diff above), keeping the per-iteration work uniform. No break.
+	const int32 MaxLen = FMath::Max(ALen, BLen);
+	for (int32 i = 0; i < MaxLen; ++i)
+	{
+		const uint8 AByte = (i < ALen) ? ABytes[i] : 0;
+		const uint8 BByte = (i < BLen) ? BBytes[i] : 0;
+		Diff |= static_cast<uint32>(AByte ^ BByte);
+	}
+
+	return Diff == 0;
 }
 
 void UUWEditorHttpServer::SendCorsPreflightResponse(const FHttpResultCallback& OnComplete)
@@ -709,7 +807,7 @@ bool UUWEditorHttpServer::HandlePostActor(const FHttpServerRequest& Request, con
 			const TSharedPtr<FJsonObject>* PropValueObj;
 			if (Pair.Value->TryGetObject(PropValueObj))
 			{
-				Properties.Add(Pair.Key, JsonToPropertyValue(*PropValueObj));
+				Properties.Add(FString(*Pair.Key), JsonToPropertyValue(*PropValueObj));
 			}
 			else
 			{
@@ -717,7 +815,7 @@ bool UUWEditorHttpServer::HandlePostActor(const FHttpServerRequest& Request, con
 				FString StrVal;
 				if (Pair.Value->TryGetString(StrVal))
 				{
-					Properties.Add(Pair.Key, FUWPropertyValue::FromString(StrVal));
+					Properties.Add(FString(*Pair.Key), FUWPropertyValue::FromString(StrVal));
 				}
 			}
 		}
@@ -880,7 +978,7 @@ bool UUWEditorHttpServer::HandlePatchActor(const FHttpServerRequest& Request, co
 				}
 			}
 
-			if (!Creator->SetActorProperty(ActorID, Pair.Key, PropValue))
+			if (!Creator->SetActorProperty(ActorID, FString(*Pair.Key), PropValue))
 			{
 				SendErrorResponse(OnComplete, 500,
 					FString::Printf(TEXT("Failed to set property '%s' on actor '%s'"), *Pair.Key, *ActorID));
@@ -1271,14 +1369,14 @@ bool UUWEditorHttpServer::HandlePostBatch(const FHttpServerRequest& Request, con
 					const TSharedPtr<FJsonObject>* PropValueObj;
 					if (Pair.Value->TryGetObject(PropValueObj))
 					{
-						Properties.Add(Pair.Key, JsonToPropertyValue(*PropValueObj));
+						Properties.Add(FString(*Pair.Key), JsonToPropertyValue(*PropValueObj));
 					}
 					else
 					{
 						FString StrVal;
 						if (Pair.Value->TryGetString(StrVal))
 						{
-							Properties.Add(Pair.Key, FUWPropertyValue::FromString(StrVal));
+							Properties.Add(FString(*Pair.Key), FUWPropertyValue::FromString(StrVal));
 						}
 					}
 				}

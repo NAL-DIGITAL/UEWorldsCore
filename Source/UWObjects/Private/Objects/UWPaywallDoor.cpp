@@ -3,6 +3,7 @@
 #include "Economy/UWEconomySettings.h"
 #include "Economy/UWPaymentClient.h"
 #include "Net/UnrealNetwork.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 

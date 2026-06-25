@@ -24,6 +24,7 @@ public class UWAI : ModuleRules
 			"UEWorldsCore",
 			"UWCharacter",
 			"MassEntity",
+			"MassCore",               // UE5.8: FMassFragment/FMassElement/FTransformFragment + TStructTypeBitSet split out of MassEntity into MassCore
 			"StructUtils",
 			"OnlineSubsystem",       // FUniqueNetIdWrapper::ToString in pet save serialization
 			"OnlineSubsystemUtils"

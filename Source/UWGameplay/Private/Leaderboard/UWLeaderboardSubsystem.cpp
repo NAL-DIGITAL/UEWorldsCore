@@ -930,7 +930,7 @@ bool UUWLeaderboardSubsystem::JsonToEntry(const TSharedPtr<FJsonObject>& JsonObj
 			FString Value;
 			if (Pair.Value.IsValid() && Pair.Value->TryGetString(Value))
 			{
-				OutEntry.Metadata.Add(Pair.Key, Value);
+				OutEntry.Metadata.Add(FString(*Pair.Key), Value);
 			}
 		}
 	}

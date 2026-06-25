@@ -3,6 +3,7 @@
 #include "Primitives/UWPrimitive.h"
 #include "Core/UWSubsystem.h"
 #include "Core/UWReplicationMacros.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Core/UWSignalBus.h"
 #include "Core/UWSignalDepth.h"
 #include "Core/UWGameplayMessageSubsystem.h"
