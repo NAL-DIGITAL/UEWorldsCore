@@ -28,8 +28,13 @@ public:
 
 	// Sink registration — two paths, documented:
 	// Path A: plain C++ sinks (FUWJsonlSink, future ring-buffer). Not GC-tracked; caller owns lifetime.
+	// Lifetime contract: sinks are consumed by one run and released on EndRun. The harness does NOT
+	// own raw-sink lifetime — the caller must keep the sink alive until EndRun completes. Re-register
+	// before each subsequent run.
 	void RegisterSinkRaw(IUWSimEventSink* Sink);
 	// Path B: UObject-based sinks. Held via TScriptInterface for GC safety.
+	// Lifetime contract: sinks are consumed by one run and released on EndRun. Re-register before
+	// each subsequent run.
 	void RegisterSink(TScriptInterface<IUWSimEventSink> Sink);
 
 	void RegisterDetector(TScriptInterface<IUWSituationDetector> Detector);

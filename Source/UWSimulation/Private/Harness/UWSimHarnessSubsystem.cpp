@@ -65,7 +65,13 @@ void UUWSimHarnessSubsystem::Step()
 
 void UUWSimHarnessSubsystem::RunFor()
 {
-	while (SimHours < CurrentConfig.TotalHours)
+	if (CurrentConfig.StepHours <= 0.f)
+	{
+		return;
+	}
+
+	const int32 TargetTicks = FMath::Max(0, FMath::RoundToInt(CurrentConfig.TotalHours / CurrentConfig.StepHours));
+	while (Tick < TargetTicks)
 	{
 		Step();
 	}
@@ -85,6 +91,10 @@ void UUWSimHarnessSubsystem::EndRun()
 
 	AgentRegistry.Reset();
 	AgentIds.Reset();
+
+	// Release sink registrations so dangling raw pointers cannot be dereferenced on reuse.
+	RawSinks.Reset();
+	UObjectSinks.Reset();
 }
 
 // ---------------------------------------------------------------------------
