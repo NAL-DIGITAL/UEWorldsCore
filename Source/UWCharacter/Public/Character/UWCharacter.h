@@ -14,7 +14,9 @@
 #include "Network/UWNetworkOptimizationComponent.h"
 #include "UWCharacter.generated.h"
 
-class AUWWater;
+// AUWWater forward decl removed — UWWater lives in UWObjects, which already depends
+// on UWCharacter. To avoid a cyclic DLL dep, water APIs here use AActor* and the
+// caller (AUWWater) supplies itself as the volume. See UWWater.cpp.
 class AUWPrimitive;
 class AUWInteraction;
 class UUWSubsystem;
@@ -309,20 +311,25 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_bIsUnderwater, BlueprintReadOnly, Category = "UW Swimming|State")
 	bool bIsUnderwater = false;
 
-	/** The water volume the character is currently in (null if not in water) */
+	/** The water volume the character is currently in (null if not in water).
+	 *  Typed as AActor to decouple from UWObjects (which would otherwise create a
+	 *  cyclic UWCharacter ↔ UWObjects DLL dependency). At runtime this is always
+	 *  an AUWWater* from UWObjects. */
 	UPROPERTY(BlueprintReadOnly, Category = "UW Swimming|State")
-	TWeakObjectPtr<AUWWater> CurrentWaterVolume;
+	TWeakObjectPtr<AActor> CurrentWaterVolume;
 
 	/** Multiplier applied to the water volume's swim speed for this character */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Swimming|Config", meta = (ClampMin = "0.1", ClampMax = "5.0"))
 	float SwimSpeedMultiplier = 1.0f;
 
 	/** Called by AUWWater when the character enters a water volume.
+	 *  WaterVolume is typed as AActor to keep UWCharacter decoupled from UWObjects;
+	 *  the actual runtime type is AUWWater*.
 	 *  @param WaterVolume The water volume being entered
 	 *  @param WaterSwimSpeed The swim speed configured on the water volume
 	 *  @param WaterOxygenDrainRate The oxygen drain rate configured on the water volume */
 	UFUNCTION(BlueprintCallable, Category = "UW Swimming")
-	void EnterWater(AUWWater* WaterVolume, float WaterSwimSpeed = 300.0f, float WaterOxygenDrainRate = 2.0f);
+	void EnterWater(AActor* WaterVolume, float WaterSwimSpeed = 300.0f, float WaterOxygenDrainRate = 2.0f);
 
 	/** Called by AUWWater when the character exits a water volume */
 	UFUNCTION(BlueprintCallable, Category = "UW Swimming")
@@ -451,9 +458,10 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Character|Events", meta = (DisplayName = "On Modifier Removed"))
 	void K2_OnModifierRemoved(const FUWActiveModifier& Modifier);
 
-	/** Blueprint event when character enters water */
+	/** Blueprint event when character enters water. WaterVolume is the actor (always AUWWater at runtime).
+	 *  Typed as AActor* to keep UWCharacter decoupled from UWObjects (cf. CurrentWaterVolume). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Swimming|Events", meta = (DisplayName = "On Entered Water"))
-	void K2_OnEnteredWater(AUWWater* WaterVolume);
+	void K2_OnEnteredWater(AActor* WaterVolume);
 
 	/** Blueprint event when character exits water */
 	UFUNCTION(BlueprintImplementableEvent, Category = "UW Swimming|Events", meta = (DisplayName = "On Exited Water"))

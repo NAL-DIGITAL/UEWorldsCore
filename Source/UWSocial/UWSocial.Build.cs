@@ -14,9 +14,10 @@ public class UWSocial : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"GameplayTags",
+			"GameplayAbilities",      // FSoftClassPath -> UGameplayEffect in UWSocialExchangeDef
 			"UEWorldsCore",
 			"UWCharacter",
-			"Inkpot"                // UWInkAdapter.h (Public) uses FInkpotValue
+			"Inkpot"                  // UWInkAdapter.h (Public) uses FInkpotValue
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

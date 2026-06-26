@@ -30,17 +30,17 @@ public class UWObjects : ModuleRules
 			"NetCore",                  // PushModel (MARK_PROPERTY_DIRTY_FROM_NAME)
 			"UWCharacter",              // UWWater.cpp (AUWCharacter::ModifyMetric, EnterWater, etc.)
 			"UWInventory",              // UWDoor key check, UWChest loot, UWShopDisplay, UWExtractionZone
-			"UWGameplay",               // UWDropper implements IUWOfflineTickable
 			"UWProgression"             // UWPurchasePad uses UWEconomySubsystem
+			// UWGameplay removed — IUWOfflineTickable moved to UEWorldsCore/Core/UWOfflineTickable.h
+			// to break the UWObjects ↔ UWGameplay cyclic DLL import.
 		});
 
-		// Break circular dependency: UWCharacter <-> UWObjects and UWInventory chain.
-		// UWGameplay also depends on UWObjects (game modes, starter kits) so it must be circular.
+		// Circular deps from UWObjects' side.
+		// (UWGameplay no longer circular: interface moved to UEWorldsCore — see comment above.)
 		CircularlyReferencedDependentModules.AddRange(new string[]
 		{
 			"UWCharacter",
-			"UWInventory",
-			"UWGameplay"
+			"UWInventory"
 		});
 	}
 }

@@ -11,22 +11,17 @@
  * offline period.  Any UObject (component, actor, subsystem) can implement
  * this to participate in the offline-progression pipeline.
  *
+ * Lives in UEWorldsCore (not UWGameplay) so that UWObjects (UWDropper, UWPetEgg)
+ * can implement it without pulling in UWGameplay — UWGameplay depends on
+ * UWObjects (game modes, starter kits), so the reverse dep would create a
+ * cyclic DLL import that Windows cannot resolve at editor startup.
+ *
+ * The matching subsystem (UUWOfflineProgressionSubsystem) lives in UWGameplay
+ * and discovers implementors via reflection at login time.
+ *
  * When a player logs in, UUWOfflineProgressionSubsystem calculates the
  * elapsed real-world seconds since the last logout and calls FastForward()
  * on every registered implementor.
- *
- * Integration examples (do NOT modify these files -- implementors add the
- * interface to their own class declarations):
- *
- *   UWFarmPlot::FastForward       -- advance crop growth stages based on
- *                                    elapsed time, clamped by growth rate
- *   UWProcessingComponent::FastForward -- complete queued recipes that would
- *                                         have finished during offline time
- *   UWPetCompanion::FastForward   -- apply hunger/loyalty decay scaled by
- *                                    elapsed hours
- *   UWResourceNode::FastForward   -- regenerate resources at natural rate
- *   UWFactoryLine::FastForward    -- produce output items for the elapsed
- *                                    period (input consumed proportionally)
  */
 UINTERFACE(MinimalAPI, Blueprintable)
 class UUWOfflineTickable : public UInterface
@@ -34,7 +29,7 @@ class UUWOfflineTickable : public UInterface
 	GENERATED_BODY()
 };
 
-class UWGAMEPLAY_API IUWOfflineTickable
+class UEWORLDSCORE_API IUWOfflineTickable
 {
 	GENERATED_BODY()
 

@@ -22,11 +22,6 @@
 			"LoadingPhase": "Default"
 		},
 		{
-			"Name": "UWLimb",
-			"Type": "Runtime",
-			"LoadingPhase": "Default"
-		},
-		{
 			"Name": "UWSimulation",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
@@ -128,11 +123,6 @@
 		},
 		{
 			"Name": "UWAvatarUI",
-			"Type": "Runtime",
-			"LoadingPhase": "Default"
-		},
-		{
-			"Name": "UWJankYardUI",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
 		},

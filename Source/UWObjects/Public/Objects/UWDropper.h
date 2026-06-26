@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "Primitives/UWPrimitive.h"
 #include "Network/UWNetworkOptimizationComponent.h"
-#include "OfflineProgression/UWOfflineTickable.h"
+#include "Core/UWOfflineTickable.h"
 #include "UWDropper.generated.h"
 
 class UStaticMeshComponent;

@@ -1,7 +1,8 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Objects/UWPurchasePad.h"
-#include "Building/UWOwnershipComponent.h"
+// Building/UWOwnershipComponent.h removed — unused (referenced only in a comment) and
+// would pull in UWGameplay, reintroducing the UWObjects ↔ UWGameplay DLL cycle.
 #include "Character/UWCharacter.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"

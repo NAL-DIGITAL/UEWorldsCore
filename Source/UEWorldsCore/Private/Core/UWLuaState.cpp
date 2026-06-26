@@ -61,7 +61,10 @@ void UUWLuaState::LuaStateInit()
 	lua_State* InternalL = GetInternalLuaState();
 	if (InternalL)
 	{
-		RegisterUWAPI(InternalL);
+		// First-time seal. Uses the exact same path as ResetGlobals so the two never
+		// drift: register the 'uw' table, nil forbidden globals, strip string.dump.
+		// (Libraries are already loaded by Super::LuaStateInit per LuaLibsLoader.)
+		ApplySandbox(InternalL);
 	}
 }
 
@@ -205,6 +208,20 @@ void UUWLuaState::RegisterUWAPI(lua_State* InL)
 	luaL_setfuncs(InL, UWFunctions, 0);
 	lua_setglobal(InL, "uw");
 
+	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered fresh 'uw' API table (33 fns)"));
+}
+
+void UUWLuaState::ApplySandbox(lua_State* InL)
+{
+	if (!InL)
+	{
+		return;
+	}
+
+	// (Re)build the 'uw' table from fresh C++ bindings. Done first so that even if a
+	// prior script replaced the global table wholesale, we overwrite it here.
+	RegisterUWAPI(InL);
+
 	// =====================================================================
 	// SECURITY HARDENING — sandbox escape closures
 	// =====================================================================
@@ -212,30 +229,109 @@ void UUWLuaState::RegisterUWAPI(lua_State* InL)
 	//    Even with bLoadString = true (we still want string.* methods),
 	//    the *global* loaders must be removed: load, loadstring, dofile,
 	//    loadfile, require, package, module.
+	//    (On the reset path these were just re-introduced by reloading the
+	//    'package'/base libs, so re-nilling them here is mandatory.)
 	// 2. Strip string.dump — without dump there is no way to convert
 	//    Lua chunks back to bytecode and feed them to load().
+	static const char* kForbiddenGlobals[] = {
+		"load", "loadstring", "dofile", "loadfile",
+		"require", "package", "module"
+	};
+	for (const char* Name : kForbiddenGlobals)
 	{
-		static const char* kForbiddenGlobals[] = {
-			"load", "loadstring", "dofile", "loadfile",
-			"require", "package", "module"
-		};
-		for (const char* Name : kForbiddenGlobals)
-		{
-			lua_pushnil(InL);
-			lua_setglobal(InL, Name);
-		}
-
-		// string.dump = nil
-		lua_getglobal(InL, "string");
-		if (lua_istable(InL, -1))
-		{
-			lua_pushnil(InL);
-			lua_setfield(InL, -2, "dump");
-		}
-		lua_pop(InL, 1);
+		lua_pushnil(InL);
+		lua_setglobal(InL, Name);
 	}
 
-	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered 'uw' API table (33 fns) and sealed sandbox"));
+	// string.dump = nil
+	lua_getglobal(InL, "string");
+	if (lua_istable(InL, -1))
+	{
+		lua_pushnil(InL);
+		lua_setfield(InL, -2, "dump");
+	}
+	lua_pop(InL, 1);
+
+	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: sealed sandbox (forbidden globals nilled, string.dump stripped)"));
+}
+
+void UUWLuaState::ReloadConfiguredLibs(lua_State* InL)
+{
+	if (!InL)
+	{
+		return;
+	}
+
+	// Rebuild each enabled standard library from scratch.
+	//
+	// luaL_requiref(name, openf, glb=1) consults package.loaded[name]: if a cached
+	// module table is present it REUSES it (so an in-place mutation such as
+	// `string.format = nil` would survive); only on a cache miss does it run openf to
+	// build a fresh table. To guarantee a genuinely clean stdlib we therefore first
+	// evict each module from package.loaded, forcing luaL_requiref to invoke the
+	// luaopen_* and allocate pristine tables. With glb=1 the fresh table is then
+	// (re)assigned to the matching global, also undoing a wholesale global reassignment
+	// (e.g. `string = {}`) and restoring clobbered base globals (pairs/print/pcall...).
+	//
+	// This mirrors ULuaState::LuaStateInit's lib-loading set exactly so init and reset
+	// stay in lockstep. luaL_requiref leaves the module table on the stack; pop it.
+	//
+	// NOTE: 'package' must be (re)loaded for luaL_requiref to operate (it relies on
+	// package.loaded). ApplySandbox subsequently nils the 'package' GLOBAL, but the
+	// package.loaded registry table itself remains intact for the rest of this reset.
+	auto EvictLoaded = [InL](const char* Name)
+	{
+		// package.loaded[Name] = nil  (package.loaded lives in the loaded-modules registry)
+		if (lua_getfield(InL, LUA_REGISTRYINDEX, LUA_LOADED_TABLE) == LUA_TTABLE)
+		{
+			lua_pushnil(InL);
+			lua_setfield(InL, -2, Name);
+		}
+		lua_pop(InL, 1); // pop the loaded table (or whatever getfield pushed)
+	};
+
+	auto RequireLib = [InL, &EvictLoaded](const char* Name, lua_CFunction OpenFn)
+	{
+		EvictLoaded(Name);
+		luaL_requiref(InL, Name, OpenFn, 1);
+		lua_pop(InL, 1);
+	};
+
+	RequireLib("package", luaopen_package);
+
+	if (LuaLibsLoader.bLoadBase)      { RequireLib("_G", luaopen_base); }
+	if (LuaLibsLoader.bLoadCoroutine) { RequireLib("coroutine", luaopen_coroutine); }
+	if (LuaLibsLoader.bLoadTable)     { RequireLib("table", luaopen_table); }
+	if (LuaLibsLoader.bLoadIO)        { RequireLib("io", luaopen_io); }       // disabled by ctor; guarded for completeness
+	if (LuaLibsLoader.bLoadOS)        { RequireLib("os", luaopen_os); }       // disabled by ctor; guarded for completeness
+	if (LuaLibsLoader.bLoadString)    { RequireLib("string", luaopen_string); }
+	if (LuaLibsLoader.bLoadMath)      { RequireLib("math", luaopen_math); }
+	if (LuaLibsLoader.bLoadUTF8)      { RequireLib("utf8", luaopen_utf8); }
+	if (LuaLibsLoader.bLoadDebug)     { RequireLib("debug", luaopen_debug); } // disabled by ctor; guarded for completeness
+}
+
+void UUWLuaState::ResetGlobals()
+{
+	lua_State* InternalL = GetInternalLuaState();
+	if (!InternalL)
+	{
+		UE_LOG(LogUWLua, Warning, TEXT("UWLuaState::ResetGlobals called before the VM was initialized — ignoring"));
+		return;
+	}
+
+	const int TopBefore = lua_gettop(InternalL);
+
+	// 1. Restore the standard-library surface (base globals + stdlib tables).
+	ReloadConfiguredLibs(InternalL);
+
+	// 2. Re-seal the sandbox: rebuild 'uw' and re-strip the loaders / string.dump that
+	//    step 1 just re-introduced.
+	ApplySandbox(InternalL);
+
+	// Defensive: ensure we left the Lua stack balanced.
+	lua_settop(InternalL, TopBefore);
+
+	UE_LOG(LogUWLua, Verbose, TEXT("UWLuaState::ResetGlobals: global environment restored to clean sandbox"));
 }
 
 UUWLuaState* UUWLuaState::GetUWState(lua_State* L)

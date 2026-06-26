@@ -97,6 +97,22 @@ private:
 	/** Validate Authorization: Bearer <token> header. Returns true if valid. */
 	bool ValidateAuth(const FHttpServerRequest& Request) const;
 
+	/**
+	 * Returns true only if the request originated from the loopback interface
+	 * (127.0.0.0/8 or ::1, including IPv4-mapped IPv6 loopback). UE's HTTP server
+	 * binds to all interfaces (0.0.0.0), so this is the primary network-level
+	 * boundary that keeps the world-management API off the LAN.
+	 * Fail-safe: a missing / invalid / unparseable PeerAddress is treated as NON-loopback.
+	 */
+	static bool IsLoopbackRequest(const FHttpServerRequest& Request);
+
+	/**
+	 * Constant-time string comparison. Examines every byte of the longer input
+	 * regardless of where the first mismatch occurs, so comparison time does not
+	 * leak how many leading characters of the secret were guessed correctly.
+	 */
+	static bool ConstantTimeEquals(const FString& A, const FString& B);
+
 	/** Send a CORS preflight (OPTIONS) response with no auth required. */
 	void SendCorsPreflightResponse(const FHttpResultCallback& OnComplete);
 

@@ -34,12 +34,17 @@ static FUWAgentParamSchema MakeNPCParam(const FString& Name, const FString& Type
 
 // ============================================================================
 // Helper: get the TaskRunner subsystem
+// (anonymous namespace to avoid clash with same-named helper in
+//  UWAgentCommands_Composite.cpp when both files share a unity TU)
 // ============================================================================
 
-static UUWAgentTaskRunner* GetTaskRunner(UWorld* World)
+namespace
 {
-	UGameInstance* GI = World->GetGameInstance();
-	return GI ? GI->GetSubsystem<UUWAgentTaskRunner>() : nullptr;
+	UUWAgentTaskRunner* GetTaskRunnerNPC(UWorld* World)
+	{
+		UGameInstance* GI = World->GetGameInstance();
+		return GI ? GI->GetSubsystem<UUWAgentTaskRunner>() : nullptr;
+	}
 }
 
 // ============================================================================
@@ -243,7 +248,7 @@ void UUWAgentControlSubsystem::RegisterNPCCommands()
 
 		RegisterCommand(Schema, [](UWorld* World, const FUWAgentParams& Params) -> FUWAgentResult
 		{
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerNPC(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -442,7 +447,7 @@ void UUWAgentControlSubsystem::RegisterNPCCommands()
 
 		RegisterCommand(Schema, [](UWorld* World, const FUWAgentParams& Params) -> FUWAgentResult
 		{
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerNPC(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -607,7 +612,7 @@ void UUWAgentControlSubsystem::RegisterNPCCommands()
 
 		RegisterCommand(Schema, [](UWorld* World, const FUWAgentParams& Params) -> FUWAgentResult
 		{
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerNPC(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -775,7 +780,7 @@ void UUWAgentControlSubsystem::RegisterNPCCommands()
 
 		RegisterCommand(Schema, [](UWorld* World, const FUWAgentParams& Params) -> FUWAgentResult
 		{
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerNPC(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -892,7 +897,7 @@ void UUWAgentControlSubsystem::RegisterNPCCommands()
 
 		RegisterCommand(Schema, [](UWorld* World, const FUWAgentParams& Params) -> FUWAgentResult
 		{
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerNPC(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));

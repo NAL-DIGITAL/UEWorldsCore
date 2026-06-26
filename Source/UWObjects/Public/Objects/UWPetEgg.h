@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Primitives/UWPrimitive.h"
-#include "OfflineProgression/UWOfflineTickable.h"
+#include "Core/UWOfflineTickable.h"
 #include "UWPetEgg.generated.h"
 
 class UStaticMeshComponent;

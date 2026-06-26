@@ -39,14 +39,12 @@ public class UWCharacter : ModuleRules
 			"HeadMountedDisplay",  // HMD queries for VR detection
 			"IKRig",               // UIKRetargeter (VRMRetargeter property)
 			"NetCore",             // PushModel (MarkPropertyDirty)
-			"CableComponent",      // UCableComponent for grapple hook visual cable
-			"UWObjects"            // UWWater.h included in UWCharacter.cpp only (private, not public)
-		});
-
-		// Break circular dependency: UWCharacter <-> UWObjects
-		CircularlyReferencedDependentModules.AddRange(new string[]
-		{
-			"UWObjects"
+			"CableComponent"       // UCableComponent for grapple hook visual cable
+			// UWObjects intentionally NOT a dependency:
+			// AUWWater calls AUWCharacter::EnterWater (one-way: UWObjects depends on UWCharacter).
+			// To prevent a cyclic DLL import that Windows cannot resolve at editor startup,
+			// AUWCharacter's water-interaction API takes AActor* instead of AUWWater*.
+			// Runtime type is still AUWWater* — the caller (AUWWater itself) supplies `this`.
 		});
 	}
 }

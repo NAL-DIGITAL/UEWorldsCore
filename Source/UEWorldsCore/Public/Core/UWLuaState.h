@@ -79,6 +79,27 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW|Lua")
 	bool ExecuteLuaString(const FString& Code, FString& OutError);
 
+	/**
+	 * Restore the global environment to its pristine, post-init sandbox state.
+	 *
+	 * LuaMachine reuses a single UUWLuaState for the lifetime of a session, so globals
+	 * set (or maliciously overwritten) by one execute_lua call would otherwise leak into
+	 * the next. Call this before each untrusted execution to guarantee a clean slate:
+	 *   - reloads the configured standard libraries (restores base globals such as
+	 *     pairs/print/pcall/tostring and the string/table/math/coroutine tables that a
+	 *     prior script may have clobbered);
+	 *   - re-applies the security hardening (nils load/loadstring/dofile/loadfile/require/
+	 *     package/module and strips string.dump);
+	 *   - rebuilds the 'uw' table from fresh C++ bindings (so a script that monkey-patched
+	 *     uw.spawn or replaced the whole table cannot affect later requests).
+	 *
+	 * NOTE: user-defined plain globals (e.g. `foo = 1`) are NOT individually scrubbed —
+	 * resetting the well-known surfaces above closes every capability path. Plain data
+	 * globals carry no privilege and are overwritten/ignored by subsequent scripts.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW|Lua")
+	void ResetGlobals();
+
 	/** Event fired after each execution */
 	UPROPERTY(BlueprintAssignable, Category = "UW|Lua")
 	FOnLuaExecutionResult OnExecutionResult;
@@ -87,6 +108,17 @@ protected:
 	virtual void LuaStateInit() override;
 
 private:
+	/** Reload the standard libraries enabled in LuaLibsLoader (base/string/table/math/
+	 *  coroutine/utf8). luaL_requiref with glb=1 rebuilds each library table fresh and
+	 *  reassigns the corresponding global, undoing any overwrite of stdlib functions.
+	 *  Re-introduces 'package'/'load'/'string.dump' which ApplySandbox then re-strips. */
+	void ReloadConfiguredLibs(lua_State* InL);
+
+	/** Apply the full sandbox to a (re)loaded global environment: nil out the forbidden
+	 *  loader globals, strip string.dump, then (re)register the fresh 'uw' table.
+	 *  Shared by LuaStateInit (first-time) and ResetGlobals (per-execution). */
+	void ApplySandbox(lua_State* InL);
+
 	void RegisterUWAPI(lua_State* InL);
 
 	// === World Manipulation (12 existing → kept, 4 new) ===

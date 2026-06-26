@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "OfflineProgression/UWOfflineProgressionSubsystem.h"
-#include "OfflineProgression/UWOfflineTickable.h"
+#include "Core/UWOfflineTickable.h"
 #include "UWGameplay.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/MemoryReader.h"

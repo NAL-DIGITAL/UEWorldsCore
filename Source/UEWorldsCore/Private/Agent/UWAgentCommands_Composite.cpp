@@ -95,12 +95,17 @@ static UActorComponent* FindInventoryComp(AActor* Actor)
 
 // ============================================================================
 // Helper: get the task runner from the world
+// (anonymous namespace to avoid clash with same-named helper in
+//  UWAgentCommands_NPC.cpp when both files share a unity TU)
 // ============================================================================
 
-static UUWAgentTaskRunner* GetTaskRunner(UWorld* World)
+namespace
 {
-	UGameInstance* GI = World->GetGameInstance();
-	return GI ? GI->GetSubsystem<UUWAgentTaskRunner>() : nullptr;
+	UUWAgentTaskRunner* GetTaskRunnerComposite(UWorld* World)
+	{
+		UGameInstance* GI = World->GetGameInstance();
+		return GI ? GI->GetSubsystem<UUWAgentTaskRunner>() : nullptr;
+	}
 }
 
 // ============================================================================
@@ -228,7 +233,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Fail(TEXT("task_id required"));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -254,7 +259,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Fail(TEXT("task_id required"));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -274,7 +279,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 
 		RegisterCommand(Schema, [](UWorld* World, const FUWAgentParams& Params) -> FUWAgentResult
 		{
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -322,7 +327,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Fail(FString::Printf(TEXT("Actor '%s' not found"), *ActorId));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -335,7 +340,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[TargetLoc](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams MoveParams;
 					MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(TargetLoc.X));
 					MoveParams.Values.Add(TEXT("y"), FString::SanitizeFloat(TargetLoc.Y));
@@ -357,7 +362,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[CapturedActorId](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams PickupParams;
 					PickupParams.Values.Add(TEXT("actor_id"), CapturedActorId);
 					return R->ExecuteAtomic(TEXT("player.pickup"), PickupParams);
@@ -390,7 +395,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Fail(FString::Printf(TEXT("Actor '%s' not found"), *ActorId));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -403,7 +408,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[TargetLoc](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams MoveParams;
 					MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(TargetLoc.X));
 					MoveParams.Values.Add(TEXT("y"), FString::SanitizeFloat(TargetLoc.Y));
@@ -424,7 +429,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams InteractParams;
 					return R->ExecuteAtomic(TEXT("player.interact"), InteractParams);
 				}
@@ -458,7 +463,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Fail(FString::Printf(TEXT("Target '%s' not found"), *TargetId));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -474,7 +479,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				Runner->AddStep(TaskId,
 					[WeaponSlot](UWorld* W) -> FUWAgentResult
 					{
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams EquipParams;
 						EquipParams.Values.Add(TEXT("slot"), FString::FromInt(WeaponSlot));
 						return R->ExecuteAtomic(TEXT("player.equip"), EquipParams);
@@ -494,7 +499,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 					{
 						return FUWAgentResult::Fail(FString::Printf(TEXT("Target '%s' destroyed"), *CapturedTargetId));
 					}
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FVector TLoc = T->GetActorLocation();
 					FUWAgentParams MoveParams;
 					MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(TLoc.X));
@@ -522,7 +527,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 					{
 						return FUWAgentResult::Fail(FString::Printf(TEXT("Target '%s' destroyed"), *CapturedTargetId));
 					}
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams LookParams;
 					LookParams.Values.Add(TEXT("actor_id"), CapturedTargetId);
 					return R->ExecuteAtomic(TEXT("player.look_at"), LookParams);
@@ -533,7 +538,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams AttackParams;
 					AttackParams.Values.Add(TEXT("tag"), TEXT("UW.Ability.Attack"));
 					return R->ExecuteAtomic(TEXT("player.use_ability"), AttackParams);
@@ -576,7 +581,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Fail(FString::Printf(TEXT("Target '%s' is already dead"), *TargetId));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -606,7 +611,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 						FVector Dir = (T->GetActorLocation() - PC->GetPawn()->GetActorLocation()).GetSafeNormal();
 						FVector MoveTarget = T->GetActorLocation() - Dir * (MaxRange * 0.7f);
 
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams MoveParams;
 						MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(MoveTarget.X));
 						MoveParams.Values.Add(TEXT("y"), FString::SanitizeFloat(MoveTarget.Y));
@@ -635,7 +640,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 					AActor* T = FindActorByIdComposite(W, CapturedTargetId);
 					if (!T) return FUWAgentResult::Fail(TEXT("Target destroyed"));
 
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams LookParams;
 					LookParams.Values.Add(TEXT("actor_id"), CapturedTargetId);
 					return R->ExecuteAtomic(TEXT("player.look_at"), LookParams);
@@ -646,7 +651,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams AttackParams;
 					AttackParams.Values.Add(TEXT("tag"), TEXT("UW.Ability.Attack"));
 					return R->ExecuteAtomic(TEXT("player.use_ability"), AttackParams);
@@ -686,7 +691,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Ok(FString::Printf(TEXT("Target '%s' is already dead"), *TargetId));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -732,7 +737,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 						float Dist = FVector::Dist(PC->GetPawn()->GetActorLocation(), T->GetActorLocation());
 						if (Dist > AttackRange)
 						{
-							UUWAgentTaskRunner* R = GetTaskRunner(W);
+							UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 							FVector TLoc = T->GetActorLocation();
 							FUWAgentParams MoveParams;
 							MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(TLoc.X));
@@ -770,7 +775,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 							return FUWAgentResult::Ok(TEXT("Target eliminated"));
 						}
 
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 
 						// Look at target
 						FUWAgentParams LookParams;
@@ -818,7 +823,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			float Radius = Params.GetFloat(TEXT("radius"), 500.f);
 			FVector DefendPos(X, Y, Z);
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -830,7 +835,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[DefendPos](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams MoveParams;
 					MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(DefendPos.X));
 					MoveParams.Values.Add(TEXT("y"), FString::SanitizeFloat(DefendPos.Y));
@@ -871,7 +876,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 						float DriftDist = FVector::Dist(PC->GetPawn()->GetActorLocation(), DefendPos);
 						if (DriftDist > Radius * 0.8f)
 						{
-							UUWAgentTaskRunner* R = GetTaskRunner(W);
+							UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 							FUWAgentParams MoveParams;
 							MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(DefendPos.X));
 							MoveParams.Values.Add(TEXT("y"), FString::SanitizeFloat(DefendPos.Y));
@@ -885,7 +890,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 						{
 							// Attack closest enemy
 							AActor* ClosestEnemy = Enemies[0];
-							UUWAgentTaskRunner* R = GetTaskRunner(W);
+							UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 
 							// Look at enemy
 							FVector ELoc = ClosestEnemy->GetActorLocation();
@@ -1031,7 +1036,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Fail(TEXT("No pickups found in radius"));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -1052,7 +1057,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				Runner->AddStep(TaskId,
 					[PickupLoc](UWorld* W) -> FUWAgentResult
 					{
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams MoveParams;
 						MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(PickupLoc.X));
 						MoveParams.Values.Add(TEXT("y"), FString::SanitizeFloat(PickupLoc.Y));
@@ -1080,7 +1085,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 							return FUWAgentResult::Ok(FString::Printf(TEXT("Pickup '%s' no longer exists — skipping"), *PickupName));
 						}
 
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams PickupParams;
 						PickupParams.Values.Add(TEXT("actor_id"), PickupName);
 						return R->ExecuteAtomic(TEXT("player.pickup"), PickupParams);
@@ -1115,7 +1120,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 
 		RegisterCommand(Schema, [](UWorld* World, const FUWAgentParams& Params) -> FUWAgentResult
 		{
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -1137,7 +1142,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[Pos1](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams TeleParams;
 					TeleParams.Values.Add(TEXT("x"), FString::SanitizeFloat(Pos1.X));
 					TeleParams.Values.Add(TEXT("y"), FString::SanitizeFloat(Pos1.Y));
@@ -1150,7 +1155,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[Pos2](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams LookParams;
 					LookParams.Values.Add(TEXT("x"), FString::SanitizeFloat(Pos2.X));
 					LookParams.Values.Add(TEXT("y"), FString::SanitizeFloat(Pos2.Y));
@@ -1163,7 +1168,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			Runner->AddStep(TaskId,
 				[](UWorld* W) -> FUWAgentResult
 				{
-					UUWAgentTaskRunner* R = GetTaskRunner(W);
+					UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 					FUWAgentParams EmptyParams;
 					FUWAgentResult EquipResult = R->ExecuteAtomic(TEXT("composite.equip_best_weapon"), EmptyParams);
 					// Don't fail if no weapon — player can fight unarmed
@@ -1221,7 +1226,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				return FUWAgentResult::Fail(TEXT("scenario required (combat_basic, pickup_run, defense_hold)"));
 			}
 
-			UUWAgentTaskRunner* Runner = GetTaskRunner(World);
+			UUWAgentTaskRunner* Runner = GetTaskRunnerComposite(World);
 			if (!Runner)
 			{
 				return FUWAgentResult::Fail(TEXT("TaskRunner not available"));
@@ -1236,7 +1241,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				Runner->AddStep(TaskId,
 					[](UWorld* W) -> FUWAgentResult
 					{
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams StatusParams;
 						FUWAgentResult StatusResult = R->ExecuteAtomic(TEXT("player.status"), StatusParams);
 						if (!StatusResult.bSuccess)
@@ -1251,7 +1256,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				Runner->AddStep(TaskId,
 					[](UWorld* W) -> FUWAgentResult
 					{
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams EmptyParams;
 						FUWAgentResult EquipResult = R->ExecuteAtomic(TEXT("composite.equip_best_weapon"), EmptyParams);
 						// Non-fatal if no weapon
@@ -1263,7 +1268,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				Runner->AddStep(TaskId,
 					[](UWorld* W) -> FUWAgentResult
 					{
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams MoveParams;
 						MoveParams.Values.Add(TEXT("x"), TEXT("0"));
 						MoveParams.Values.Add(TEXT("y"), TEXT("0"));
@@ -1293,7 +1298,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 						AActor* ClosestEnemy = Enemies[0];
 						FVector ELoc = ClosestEnemy->GetActorLocation();
 
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 
 						// Look at enemy
 						FUWAgentParams LookParams;
@@ -1313,7 +1318,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				Runner->AddStep(TaskId,
 					[](UWorld* W) -> FUWAgentResult
 					{
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams StatusParams;
 						return R->ExecuteAtomic(TEXT("player.status"), StatusParams);
 					}
@@ -1344,7 +1349,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 				Runner->AddStep(TaskId,
 					[](UWorld* W) -> FUWAgentResult
 					{
-						UUWAgentTaskRunner* R = GetTaskRunner(W);
+						UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 						FUWAgentParams MoveParams;
 						MoveParams.Values.Add(TEXT("x"), TEXT("0"));
 						MoveParams.Values.Add(TEXT("y"), TEXT("0"));
@@ -1380,7 +1385,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 
 							// Move to nearest pickup
 							FVector PLoc = Pickups[0].Actor->GetActorLocation();
-							UUWAgentTaskRunner* R = GetTaskRunner(W);
+							UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 							FUWAgentParams MoveParams;
 							MoveParams.Values.Add(TEXT("x"), FString::SanitizeFloat(PLoc.X));
 							MoveParams.Values.Add(TEXT("y"), FString::SanitizeFloat(PLoc.Y));
@@ -1404,7 +1409,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 					Runner->AddStep(TaskId,
 						[](UWorld* W) -> FUWAgentResult
 						{
-							UUWAgentTaskRunner* R = GetTaskRunner(W);
+							UUWAgentTaskRunner* R = GetTaskRunnerComposite(W);
 							FUWAgentParams PickupParams;
 							// No actor_id — pick up nearest
 							return R->ExecuteAtomic(TEXT("player.pickup"), PickupParams);
@@ -1417,7 +1422,7 @@ void UUWAgentControlSubsystem::RegisterCompositeCommands()
 			else if (Scenario == TEXT("defense_hold"))
 			{
 				// Defense test: move to origin and defend for 20 seconds
-				UUWAgentTaskRunner* R = GetTaskRunner(World);
+				UUWAgentTaskRunner* R = GetTaskRunnerComposite(World);
 				FUWAgentParams DefendParams;
 				DefendParams.Values.Add(TEXT("x"), TEXT("0"));
 				DefendParams.Values.Add(TEXT("y"), TEXT("0"));

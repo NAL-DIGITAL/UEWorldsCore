@@ -32,7 +32,8 @@ public class UWCreator : ModuleRules
 			"Slate",
 			"SlateCore",
 			"OUURuntime",
-			"Sockets"
+			"Sockets",
+			"UWInteraction"            // UWPlacementComponent ties Instigator/Target components
 		});
 	}
 }

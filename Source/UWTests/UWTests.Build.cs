@@ -47,8 +47,6 @@ public class UWTests : ModuleRules
 			"UWMaterial",
 			"UWBio",
 			"UWPsych",
-			"UWLimb",
-			"UWJankYardUI",
 			"UMG",                 // UDragDropOperation base
 			"ModularGameplayExperiences",
 			"PCG",                 // PCG taxonomy tests
