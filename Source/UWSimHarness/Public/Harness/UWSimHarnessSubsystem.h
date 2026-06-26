@@ -12,7 +12,7 @@
 DECLARE_MULTICAST_DELEGATE_OneParam(FUWOnSituation, const FUWSimSituation&);
 
 UCLASS()
-class UWSIMULATION_API UUWSimHarnessSubsystem : public UWorldSubsystem
+class UWSIMHARNESS_API UUWSimHarnessSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 public:

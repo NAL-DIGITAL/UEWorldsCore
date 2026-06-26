@@ -2,7 +2,7 @@
 
 #include "Harness/Sinks/UWJsonlSink.h"
 
-#include "UWSimulationModule.h"        // LogUWSimulation
+#include "UWSimHarnessModule.h"         // LogUWSimHarness
 #include "UWSimulationCsvHelper.h"    // ResolveContentPath — pass-through for absolute paths
 #include "HAL/FileManager.h"           // IFileManager::Get()
 #include "Misc/Paths.h"                // FPaths::ProjectSavedDir / ConvertRelativePathToFull
@@ -61,7 +61,7 @@ FUWJsonlSink::FUWJsonlSink(const FString& RunLabel)
 
 	if (!FileWriter)
 	{
-		UE_LOG(LogUWSimulation, Error,
+		UE_LOG(LogUWSimHarness, Error,
 			TEXT("[UWJsonlSink] Failed to open file for writing: %s"), *FilePath);
 	}
 }

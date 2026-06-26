@@ -137,6 +137,11 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "UWSimHarness",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "UWTests",
 			"Type": "DeveloperTool",
 			"LoadingPhase": "Default"

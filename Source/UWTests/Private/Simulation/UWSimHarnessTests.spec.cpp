@@ -5,13 +5,11 @@
 #include "Harness/Sinks/UWJsonlSink.h"
 #include "Harness/UWSimHarnessSubsystem.h"
 #include "Harness/Scenarios/UWVillageScenario.h"
-// UWTests deps cover all cross-module types — inject classes directly into the
-// scenario so we never need dynamic FindObject lookup in headless contexts.
-#include "UWNeedsAttributeSet.h"             // UWBio
-#include "UWMemoryComponent.h"               // UWPsych
-#include "UWPsychEmotionComponent.h"         // UWPsych
-#include "UWMaterialComponent.h"             // UWMaterial
-#include "AI/UWOpinionComponent.h"           // UWAI
+// The scenario now uses direct typed deps (it lives in UWSimHarness). The test
+// only needs the types it asserts on: the needs attribute set and the opinion
+// component, plus the ASC to read the attribute set back.
+#include "UWNeedsAttributeSet.h"             // UWBio — asserted on ASC
+#include "AI/UWOpinionComponent.h"           // UWAI — asserted on agent
 #include "AbilitySystemComponent.h"          // GAS
 #include "Engine/World.h"
 #include "Misc/FileHelper.h"
@@ -81,12 +79,8 @@ void FUWSimHarnessSpec::Define()
 			if (!TestNotNull("subsystem exists", H)) { W->DestroyWorld(false); return; }
 
 			UUWVillageScenario* S = NewObject<UUWVillageScenario>(W);
-			// Inject classes directly — UWTests has module deps on UWBio/UWPsych/UWMaterial
-			// so StaticClass() works here without any dynamic lookup.
-			S->NeedsAttributeSetClass  = UUWNeedsAttributeSet::StaticClass();
-			S->MemoryComponentClass    = UUWMemoryComponent::StaticClass();
-			S->EmotionComponentClass   = UUWPsychEmotionComponent::StaticClass();
-			S->MaterialComponentClass  = UUWMaterialComponent::StaticClass();
+			// No class injection needed: UWSimHarness builds agents from concrete
+			// types directly, so the scenario is self-contained.
 			H->SetScenario(S);
 
 			FUWSimScenarioConfig C;
@@ -110,7 +104,7 @@ void FUWSimHarnessSpec::Define()
 			if (!TestNotNull("ASC present", ASC)) { H->EndRun(); W->DestroyWorld(false); return; }
 
 			// --- NeedsAttributeSet registered on ASC ---
-			// UUWNeedsAttributeSet was added via FindObject<UClass>/NewObject in BuildScenario.
+			// UUWNeedsAttributeSet was added via direct typed NewObject in BuildScenario.
 			const UAttributeSet* NeedsSet = ASC->GetAttributeSet(UUWNeedsAttributeSet::StaticClass());
 			TestNotNull("UUWNeedsAttributeSet on ASC", NeedsSet);
 

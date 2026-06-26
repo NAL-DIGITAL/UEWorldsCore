@@ -44,6 +44,7 @@ public class UWTests : ModuleRules
 			"UWAnimation",
 			"UWAvatar",
 			"UWSimulation",
+			"UWSimHarness",
 			"UWMaterial",
 			"UWBio",
 			"UWPsych",

@@ -29,7 +29,7 @@
  * Plain C++ (non-UObject) implementation of IUWSimEventSink that writes
  * one compact JSON line per record to a .jsonl file on disk.
  */
-class UWSIMULATION_API FUWJsonlSink : public IUWSimEventSink
+class UWSIMHARNESS_API FUWJsonlSink : public IUWSimEventSink
 {
 public:
 	/**

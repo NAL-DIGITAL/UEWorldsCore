@@ -1,0 +1,37 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+
+using UnrealBuildTool;
+
+public class UWSimHarness : ModuleRules
+{
+	public UWSimHarness(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+
+		// Top-level harness module. It deliberately sits ABOVE the cognitive
+		// substrate modules so it can drive them with concrete, typed dependencies:
+		//   UWBio      — UUWNeedsAttributeSet
+		//   UWPsych    — UUWMemoryComponent, UUWPsychEmotionComponent
+		//   UWAI       — UUWOpinionComponent, UUWPersonalityComponent (+ controller/adapter)
+		//   UWMaterial — UUWMaterialComponent / UUWMaterialDef
+		// UWBio/UWPsych/UWMaterial/UWAI all depend on UWSimulation (not on this
+		// module), so depending on all of them here introduces NO cycle.
+		PublicDependencyModuleNames.AddRange(new string[]
+		{
+			"Core",
+			"CoreUObject",
+			"Engine",
+			"GameplayTags",
+			"GameplayAbilities",
+			"GameplayMessageRuntime",
+			"Json",
+			"JsonUtilities",
+			"UEWorldsCore",
+			"UWSimulation",
+			"UWBio",
+			"UWPsych",
+			"UWAI",
+			"UWMaterial"
+		});
+	}
+}

@@ -31,7 +31,7 @@ class UUWSimScenario : public UInterface
  * world state before the harness begins ticking.
  * Register instances with UUWSimHarnessSubsystem::RegisterScenario().
  */
-class UWSIMULATION_API IUWSimScenario
+class UWSIMHARNESS_API IUWSimScenario
 {
 	GENERATED_BODY()
 public:
@@ -60,7 +60,7 @@ class UUWSimEventSink : public UInterface
  * Multiple sinks can be registered; each receives every event.
  * Common uses: CSV recorder, LLM context injector, regression detector.
  */
-class UWSIMULATION_API IUWSimEventSink
+class UWSIMHARNESS_API IUWSimEventSink
 {
 	GENERATED_BODY()
 public:
@@ -91,7 +91,7 @@ class UUWSituationDetector : public UInterface
  * recent events and the current agent snapshot array.
  * Detectors run after every step; results are routed to all registered sinks.
  */
-class UWSIMULATION_API IUWSituationDetector
+class UWSIMHARNESS_API IUWSituationDetector
 {
 	GENERATED_BODY()
 public:

@@ -15,7 +15,7 @@
 // FUWSimScenarioConfig — seed + tuning knobs for a single harness run
 // =============================================================================
 USTRUCT(BlueprintType)
-struct UWSIMULATION_API FUWSimScenarioConfig
+struct UWSIMHARNESS_API FUWSimScenarioConfig
 {
 	GENERATED_BODY()
 
@@ -52,7 +52,7 @@ struct UWSIMULATION_API FUWSimScenarioConfig
 // FUWSimEvent — atomic observation emitted by the harness each step
 // =============================================================================
 USTRUCT(BlueprintType)
-struct UWSIMULATION_API FUWSimEvent
+struct UWSIMHARNESS_API FUWSimEvent
 {
 	GENERATED_BODY()
 
@@ -93,7 +93,7 @@ struct UWSIMULATION_API FUWSimEvent
 // FUWSimSituation — emergent narrative moment assembled by a detector
 // =============================================================================
 USTRUCT(BlueprintType)
-struct UWSIMULATION_API FUWSimSituation
+struct UWSIMHARNESS_API FUWSimSituation
 {
 	GENERATED_BODY()
 
@@ -126,7 +126,7 @@ struct UWSIMULATION_API FUWSimSituation
 // FUWSimAgentSnapshot — point-in-time cognitive state of one NPC
 // =============================================================================
 USTRUCT(BlueprintType)
-struct UWSIMULATION_API FUWSimAgentSnapshot
+struct UWSIMHARNESS_API FUWSimAgentSnapshot
 {
 	GENERATED_BODY()
 
@@ -155,7 +155,7 @@ struct UWSIMULATION_API FUWSimAgentSnapshot
 // FUWSimMetrics — aggregate health metrics emitted every N steps
 // =============================================================================
 USTRUCT(BlueprintType)
-struct UWSIMULATION_API FUWSimMetrics
+struct UWSIMHARNESS_API FUWSimMetrics
 {
 	GENERATED_BODY()
 
