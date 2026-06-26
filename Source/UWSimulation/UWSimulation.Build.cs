@@ -27,11 +27,7 @@ public class UWSimulation : ModuleRules
 			"DeveloperSettings",  // UUWSimulationSettings extends UDeveloperSettings
 			"Json",               // UUWHistorySubsystem SaveToJson / LoadFromJson
 			"JsonUtilities",      // FJsonObjectConverter
-			"UWAI"                // UUWPersonalityComponent + UUWOpinionComponent used by UWVillageScenario.
-			                      // UWAI does NOT depend on UWSimulation (no cycle).
-			                      // UWBio/UWPsych/UWMaterial are NOT listed here — they depend on
-			                      // UWSimulation already and adding the reverse would be circular.
-			                      // Those types are resolved at runtime via FindObject<UClass>.
+			// UWAI removed: village scenario moved to UWSimHarness; zero UWAI types remain in this module.
 		});
 	}
 }

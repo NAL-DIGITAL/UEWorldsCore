@@ -28,10 +28,16 @@ public class UWSimHarness : ModuleRules
 			"JsonUtilities",
 			"UEWorldsCore",
 			"UWSimulation",
-			"UWBio",
-			"UWPsych",
-			"UWAI",
-			"UWMaterial"
+		});
+
+		// Substrate modules are only used inside UWVillageScenario.cpp; no public
+		// header of UWSimHarness exposes their types, so Private is correct.
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"UWBio",      // UUWNeedsAttributeSet
+			"UWPsych",    // UUWMemoryComponent, UUWPsychEmotionComponent
+			"UWAI",       // UUWOpinionComponent, UUWPersonalityComponent
+			"UWMaterial", // UUWMaterialComponent / UUWMaterialDef
 		});
 	}
 }

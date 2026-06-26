@@ -9,9 +9,13 @@
 // only needs the types it asserts on: the needs attribute set and the opinion
 // component, plus the ASC to read the attribute set back.
 #include "UWNeedsAttributeSet.h"             // UWBio — asserted on ASC
+#include "UWMemoryComponent.h"               // UWPsych — asserted on agent (M-1)
+#include "UWPsychEmotionComponent.h"         // UWPsych — asserted on agent (M-1)
 #include "AI/UWOpinionComponent.h"           // UWAI — asserted on agent
+#include "Core/UWInteractionTags.h"          // UWTags::Affordance_* — for affordance count (M-2)
 #include "AbilitySystemComponent.h"          // GAS
 #include "Engine/World.h"
+#include "EngineUtils.h"                     // TActorIterator — for affordance count (M-2)
 #include "Misc/FileHelper.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -112,6 +116,33 @@ void FUWSimHarnessSpec::Define()
 			// UWTests depends on UWAI directly so we can use the typed form.
 			TestNotNull("opinion component",
 				A0->FindComponentByClass<UUWOpinionComponent>());
+
+			// --- M-1: memory + emotion components present ---
+			TestNotNull("memory component",
+				A0->FindComponentByClass<UUWMemoryComponent>());
+			TestNotNull("emotion component",
+				A0->FindComponentByClass<UUWPsychEmotionComponent>());
+
+			// --- M-2: affordance + crate actor count ---
+			// Village scenario spawns: 3 Eat + 3 Rest + 2 Work affordance actors
+			// and 1 flammable crate = 9 non-agent world-content actors.
+			// Agents have no Actor->Tags entries; all 9 content actors carry an FName tag.
+			const FName EatTag   = UWTags::Affordance_Eat.GetTag().GetTagName();
+			const FName RestTag  = UWTags::Affordance_Rest.GetTag().GetTagName();
+			const FName WorkTag  = UWTags::Affordance_Work.GetTag().GetTagName();
+			const FName CrateTag = FName("Crate.Flammable");
+
+			int32 ContentActorCount = 0;
+			for (TActorIterator<AActor> It(W); It; ++It)
+			{
+				const TArray<FName>& ActorTags = (*It)->Tags;
+				if (ActorTags.Contains(EatTag) || ActorTags.Contains(RestTag) ||
+				    ActorTags.Contains(WorkTag) || ActorTags.Contains(CrateTag))
+				{
+					++ContentActorCount;
+				}
+			}
+			TestEqual("affordance + crate count", ContentActorCount, 9);
 
 			H->EndRun();
 			W->DestroyWorld(false);
