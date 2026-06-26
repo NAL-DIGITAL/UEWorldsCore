@@ -62,6 +62,11 @@ namespace UWTags
 	extern UEWORLDSCORE_API FNativeGameplayTag Affordance_Flippable;
 	extern UEWORLDSCORE_API FNativeGameplayTag Affordance_Hideable;
 
+	// Simulation affordances (used by village/emergent scenario builder)
+	extern UEWORLDSCORE_API FNativeGameplayTag Affordance_Eat;   // food station
+	extern UEWORLDSCORE_API FNativeGameplayTag Affordance_Rest;  // bed / sleeping spot
+	extern UEWORLDSCORE_API FNativeGameplayTag Affordance_Work;  // workbench / job site
+
 	// ========== Puzzle Tags ==========
 	extern UEWORLDSCORE_API FNativeGameplayTag Puzzle_SequenceLock;
 	extern UEWORLDSCORE_API FNativeGameplayTag Puzzle_PressurePlate;

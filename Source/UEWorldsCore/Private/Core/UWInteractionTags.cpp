@@ -56,6 +56,11 @@ namespace UWTags
 	UE_DEFINE_GAMEPLAY_TAG(Affordance_Flippable, "UW.Affordance.Flippable");
 	UE_DEFINE_GAMEPLAY_TAG(Affordance_Hideable, "UW.Affordance.Hideable");
 
+	// Simulation affordances
+	UE_DEFINE_GAMEPLAY_TAG(Affordance_Eat,  "UW.Affordance.Eat");
+	UE_DEFINE_GAMEPLAY_TAG(Affordance_Rest, "UW.Affordance.Rest");
+	UE_DEFINE_GAMEPLAY_TAG(Affordance_Work, "UW.Affordance.Work");
+
 	// Puzzle Tags
 	UE_DEFINE_GAMEPLAY_TAG(Puzzle_SequenceLock, "UW.Puzzle.SequenceLock");
 	UE_DEFINE_GAMEPLAY_TAG(Puzzle_PressurePlate, "UW.Puzzle.PressurePlate");

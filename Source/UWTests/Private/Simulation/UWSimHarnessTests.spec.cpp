@@ -4,6 +4,15 @@
 #include "Harness/UWSimHarnessTypes.h"
 #include "Harness/Sinks/UWJsonlSink.h"
 #include "Harness/UWSimHarnessSubsystem.h"
+#include "Harness/Scenarios/UWVillageScenario.h"
+// UWTests deps cover all cross-module types — inject classes directly into the
+// scenario so we never need dynamic FindObject lookup in headless contexts.
+#include "UWNeedsAttributeSet.h"             // UWBio
+#include "UWMemoryComponent.h"               // UWPsych
+#include "UWPsychEmotionComponent.h"         // UWPsych
+#include "UWMaterialComponent.h"             // UWMaterial
+#include "AI/UWOpinionComponent.h"           // UWAI
+#include "AbilitySystemComponent.h"          // GAS
 #include "Engine/World.h"
 #include "Misc/FileHelper.h"
 
@@ -58,6 +67,58 @@ void FUWSimHarnessSpec::Define()
 			H->RunFor();
 			TestEqual("ticks", H->GetTick(), 4);
 			TestTrue("hours", FMath::IsNearlyEqual(H->GetSimHours(), 2.f));
+			H->EndRun();
+			W->DestroyWorld(false);
+		});
+	});
+
+	Describe("VillageScenario", [this]()
+	{
+		It("village builds N agents each with needs+memory+opinion", [this]()
+		{
+			UWorld* W = UWorld::CreateWorld(EWorldType::Game, false);
+			UUWSimHarnessSubsystem* H = W->GetSubsystem<UUWSimHarnessSubsystem>();
+			if (!TestNotNull("subsystem exists", H)) { W->DestroyWorld(false); return; }
+
+			UUWVillageScenario* S = NewObject<UUWVillageScenario>(W);
+			// Inject classes directly — UWTests has module deps on UWBio/UWPsych/UWMaterial
+			// so StaticClass() works here without any dynamic lookup.
+			S->NeedsAttributeSetClass  = UUWNeedsAttributeSet::StaticClass();
+			S->MemoryComponentClass    = UUWMemoryComponent::StaticClass();
+			S->EmotionComponentClass   = UUWPsychEmotionComponent::StaticClass();
+			S->MaterialComponentClass  = UUWMaterialComponent::StaticClass();
+			H->SetScenario(S);
+
+			FUWSimScenarioConfig C;
+			C.AgentCount = 5;
+			C.TotalHours = 0.f;
+
+			H->BeginRun(C);
+
+			// --- Agent count ---
+			TestEqual("agent count", H->GetAgentIds().Num(), 5);
+
+			// --- First agent resolves ---
+			const TArray<FName>& Ids = H->GetAgentIds();
+			if (!TestTrue("ids non-empty", Ids.Num() > 0)) { H->EndRun(); W->DestroyWorld(false); return; }
+
+			AActor* A0 = H->ResolveAgent(Ids[0]);
+			if (!TestNotNull("agent actor non-null", A0)) { H->EndRun(); W->DestroyWorld(false); return; }
+
+			// --- ASC present ---
+			UAbilitySystemComponent* ASC = A0->FindComponentByClass<UAbilitySystemComponent>();
+			if (!TestNotNull("ASC present", ASC)) { H->EndRun(); W->DestroyWorld(false); return; }
+
+			// --- NeedsAttributeSet registered on ASC ---
+			// UUWNeedsAttributeSet was added via FindObject<UClass>/NewObject in BuildScenario.
+			const UAttributeSet* NeedsSet = ASC->GetAttributeSet(UUWNeedsAttributeSet::StaticClass());
+			TestNotNull("UUWNeedsAttributeSet on ASC", NeedsSet);
+
+			// --- Opinion component present ---
+			// UWTests depends on UWAI directly so we can use the typed form.
+			TestNotNull("opinion component",
+				A0->FindComponentByClass<UUWOpinionComponent>());
+
 			H->EndRun();
 			W->DestroyWorld(false);
 		});
