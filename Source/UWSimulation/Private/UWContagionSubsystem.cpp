@@ -175,6 +175,13 @@ void UUWContagionSubsystem::IgniteContagion(FGameplayTag PayloadTag, const FVect
 
 void UUWContagionSubsystem::TickContagion()
 {
+	// Timer path: fixed 1 Hz slice, non-deterministic spread (FMath::FRand via
+	// nullptr stream) — preserves the original self-tick behaviour exactly.
+	RunContagionStep(TickIntervalSec / 3600.0f, /*InDetRng=*/nullptr);
+}
+
+void UUWContagionSubsystem::RunContagionStep(float HoursDelta, FRandomStream* InDetRng)
+{
 	UWorld* World = GetWorld();
 	if (!World)
 	{
@@ -186,8 +193,6 @@ void UUWContagionSubsystem::TickContagion()
 	{
 		return;
 	}
-
-	const float HoursDelta = TickIntervalSec / 3600.0f;
 
 	// Compact dead components.
 	RegisteredComponents.RemoveAll([](const TWeakObjectPtr<UUWContagionComponent>& Ref)
@@ -243,7 +248,7 @@ void UUWContagionSubsystem::TickContagion()
 			{
 				continue;
 			}
-			DoSpatialSpread(Carrier, *Def);
+			DoSpatialSpread(Carrier, *Def, InDetRng);
 		}
 	}
 
@@ -259,7 +264,7 @@ void UUWContagionSubsystem::TickContagion()
 	}
 }
 
-void UUWContagionSubsystem::DoSpatialSpread(UUWContagionComponent* Carrier, const FUWContagionDef& Def)
+void UUWContagionSubsystem::DoSpatialSpread(UUWContagionComponent* Carrier, const FUWContagionDef& Def, FRandomStream* InDetRng)
 {
 	if (!Carrier)
 	{
@@ -353,7 +358,10 @@ void UUWContagionSubsystem::DoSpatialSpread(UUWContagionComponent* Carrier, cons
 
 		Probability = FMath::Clamp(Probability, 0.f, 1.f);
 
-		if (FMath::FRand() >= Probability)
+		// Deterministic-advance path uses the seeded stream; timer path keeps the
+		// original non-deterministic FMath::FRand() roll unchanged.
+		const float Roll = InDetRng ? InDetRng->FRand() : FMath::FRand();
+		if (Roll >= Probability)
 		{
 			continue;
 		}

@@ -220,14 +220,23 @@ int32 UUWMemoryComponent::Forget(FGameplayTag EventTag)
 
 void UUWMemoryComponent::DecayStep()
 {
-	if (Memories.Num() == 0 || BaseDecayPerHour <= 0.0f || DecayTickIntervalSec <= 0.0f)
+	// Timer path: decay for exactly one interval. Behaviour is byte-for-byte
+	// identical to the original DecayStep() — the seconds-core simply receives
+	// DecayTickIntervalSec, so the DecayTickIntervalSec<=0 guard inside it matches
+	// the original early-out.
+	DecayStepSeconds(DecayTickIntervalSec);
+}
+
+void UUWMemoryComponent::DecayStepSeconds(float DeltaSeconds)
+{
+	if (Memories.Num() == 0 || BaseDecayPerHour <= 0.0f || DeltaSeconds <= 0.0f)
 	{
 		return;
 	}
 
-	// Convert the timer interval (seconds) into game-hours so the per-hour
+	// Convert the elapsed slice (seconds) into game-hours so the per-hour
 	// decay rate stays intuitive in the editor.
-	const float HoursElapsed = DecayTickIntervalSec / 3600.0f;
+	const float HoursElapsed = DeltaSeconds / 3600.0f;
 
 	for (FUWMemoryRecord& Rec : Memories)
 	{

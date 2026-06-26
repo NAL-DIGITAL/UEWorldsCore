@@ -82,8 +82,28 @@ UUWMaterialComponent* UUWThermalMaterialComponent::ResolveMaterialComp()
 
 void UUWThermalMaterialComponent::QueryAndCheckTransition()
 {
+	// Timer path: keep the server-authority guard.
+	RunThermalStep(/*bForceAuthority=*/false);
+}
+
+void UUWThermalMaterialComponent::AdvanceDeterministic(float DeltaSeconds)
+{
+	// DeltaSeconds intentionally unused: the transition test is a stateless
+	// threshold query, not a time integration, so there is no dt to apply.
+	(void)DeltaSeconds;
+	// Harness is authority — bypass the per-actor authority guard so a bare
+	// CreateWorld() actor still evaluates transitions.
+	RunThermalStep(/*bForceAuthority=*/true);
+}
+
+void UUWThermalMaterialComponent::RunThermalStep(bool bForceAuthority)
+{
 	AActor* Owner = GetOwner();
-	if (!IsValid(Owner) || !Owner->HasAuthority())
+	if (!IsValid(Owner))
+	{
+		return;
+	}
+	if (!bForceAuthority && !Owner->HasAuthority())
 	{
 		return;
 	}

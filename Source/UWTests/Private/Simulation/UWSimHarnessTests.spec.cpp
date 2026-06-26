@@ -13,6 +13,9 @@
 #include "UWPsychEmotionComponent.h"         // UWPsych — asserted on agent (M-1)
 #include "AI/UWOpinionComponent.h"           // UWAI — asserted on agent
 #include "Core/UWInteractionTags.h"          // UWTags::Affordance_* — for affordance count (M-2)
+#include "UWThermalMaterialComponent.h"      // UWMaterial — substrate thermal state (Task 5.5)
+#include "UWMaterialComponent.h"             // UWMaterial — crate material tag (Task 5.5)
+#include "UWContagionComponent.h"            // UWSimulation — seeded carrier strength (Task 5.5)
 #include "AbilitySystemComponent.h"          // GAS
 #include "Engine/World.h"
 #include "EngineUtils.h"                     // TActorIterator — for affordance count (M-2)
@@ -196,6 +199,109 @@ void FUWSimHarnessSpec::Define()
 
 			H->EndRun();
 			W->DestroyWorld(false);
+		});
+	});
+
+	Describe("Substrate", [this]()
+	{
+		// Task 5.5: the harness must drive thermal + contagion + memory substrate
+		// systems with an EXPLICIT, deterministic timestep (no self-tick, no RNG in
+		// the deterministic path). The village scenario seeds a flammable crate next
+		// to a ThermoForge heat source and a seeded contagion carrier; after the run
+		// the crate's temperature has crossed ignition and the carrier's payload has
+		// decayed. Running twice with the same seed yields identical substrate state.
+		It("drives thermal+contagion deterministically across a seeded run", [this]()
+		{
+			struct FRunResult
+			{
+				bool        bCrateThermalFound = false;
+				FGameplayTag CrateMaterialTag;
+				float       CrateTemp = -1.f;
+				bool        bCarrierFound = false;
+				float       CarrierStrength = -1.f;
+			};
+
+			auto RunOnce = [](int32 Seed) -> FRunResult
+			{
+				FRunResult R;
+				UWorld* W = UWorld::CreateWorld(EWorldType::Game, false);
+				UUWSimHarnessSubsystem* H = W->GetSubsystem<UUWSimHarnessSubsystem>();
+				if (!H) { W->DestroyWorld(false); return R; }
+
+				H->SetScenario(NewObject<UUWVillageScenario>(W));
+
+				FUWSimScenarioConfig C;
+				C.Seed = Seed;
+				C.AgentCount = 3;
+				C.TotalHours = 3.f;
+				C.StepHours = 1.f;
+
+				H->BeginRun(C);
+				H->RunFor();
+
+				// --- Crate thermal + material state ---
+				for (TActorIterator<AActor> It(W); It; ++It)
+				{
+					AActor* A = *It;
+					if (!A->Tags.Contains(FName("Crate.Flammable")))
+					{
+						continue;
+					}
+					if (UUWThermalMaterialComponent* Th = A->FindComponentByClass<UUWThermalMaterialComponent>())
+					{
+						R.bCrateThermalFound = true;
+						R.CrateTemp = Th->LastTemperatureC;
+					}
+					if (UUWMaterialComponent* Mat = A->FindComponentByClass<UUWMaterialComponent>())
+					{
+						R.CrateMaterialTag = Mat->MaterialTag;
+					}
+					break;
+				}
+
+				// --- Seeded contagion carrier strength (first agent) ---
+				const TArray<FName>& Ids = H->GetAgentIds();
+				if (Ids.Num() > 0)
+				{
+					if (AActor* A0 = H->ResolveAgent(Ids[0]))
+					{
+						if (UUWContagionComponent* Cg = A0->FindComponentByClass<UUWContagionComponent>())
+						{
+							const TArray<FUWCarriedPayload>& Payloads = Cg->GetCarriedPayloads();
+							if (Payloads.Num() > 0)
+							{
+								R.bCarrierFound = true;
+								R.CarrierStrength = Payloads[0].Strength;
+							}
+						}
+					}
+				}
+
+				H->EndRun();
+				W->DestroyWorld(false);
+				return R;
+			};
+
+			const FRunResult A = RunOnce(1234);
+			const FRunResult B = RunOnce(1234);
+
+			// Thermal transition: heat source drove the crate temperature above the
+			// wood ignition point (300 °C). (In a GameInstance-hosted world the tag
+			// would also flip Wood→Ash; headless CreateWorld has no material registry,
+			// so the deterministic substrate signal asserted here is the temperature.)
+			TestTrue("crate thermal component present", A.bCrateThermalFound);
+			TestTrue("crate temperature rose to/above ignition (>=300C)", A.CrateTemp >= 300.f);
+
+			// Contagion: carrier was seeded then decayed below its initial 1.0 strength.
+			TestTrue("seeded contagion carrier present", A.bCarrierFound);
+			TestTrue("carrier strength decayed below initial 1.0",
+				A.CarrierStrength < 1.0f && A.CarrierStrength > 0.f);
+
+			// Determinism: same seed → identical final substrate state.
+			TestEqual("deterministic crate material tag", A.CrateMaterialTag, B.CrateMaterialTag);
+			TestTrue("deterministic crate temperature",
+				FMath::IsNearlyEqual(A.CrateTemp, B.CrateTemp, KINDA_SMALL_NUMBER));
+			TestEqual("deterministic carrier strength", A.CarrierStrength, B.CarrierStrength);
 		});
 	});
 

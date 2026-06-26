@@ -48,12 +48,40 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Contagion")
 	void IgniteContagion(FGameplayTag PayloadTag, const FVector& Origin, float InitialStrength = 1.0f);
 
+	/**
+	 * Seed the deterministic random stream used by the explicit-advance path.
+	 * MUST be called before AdvanceDeterministic for reproducible spread rolls.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Contagion")
+	void SeedDeterministic(int32 Seed) { DetRng = FRandomStream(Seed); }
+
+	/**
+	 * Explicit, deterministic step for the seeded sim harness. Runs the SAME
+	 * propagation+decay core as the 1 Hz self-tick timer, but for a caller-supplied
+	 * DeltaHours and using the seeded FRandomStream for transmission rolls instead of
+	 * FMath::FRand(). Pure function of (DeltaHours, seed, world state). No wall-clock.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Contagion")
+	void AdvanceDeterministic(float DeltaHours)
+	{
+		if (DeltaHours <= 0.f) { return; }
+		RunContagionStep(DeltaHours, &DetRng);
+	}
+
 protected:
-	/** Periodic tick: propagation + decay. */
+	/** Periodic tick: propagation + decay. Delegates to RunContagionStep (timer path). */
 	void TickContagion();
 
+	/**
+	 * Propagation + decay core. HoursDelta is the explicit timestep. When DetRng is
+	 * null (timer path) transmission rolls use FMath::FRand() — byte-for-byte the
+	 * original behaviour; when non-null (explicit-advance path) they use the seeded
+	 * stream for reproducibility.
+	 */
+	void RunContagionStep(float HoursDelta, FRandomStream* InDetRng);
+
 	/** Try to spread a carrier's payload to neighbours within transmission radius. */
-	void DoSpatialSpread(UUWContagionComponent* Carrier, const FUWContagionDef& Def);
+	void DoSpatialSpread(UUWContagionComponent* Carrier, const FUWContagionDef& Def, FRandomStream* InDetRng = nullptr);
 
 private:
 	UPROPERTY()
@@ -63,6 +91,9 @@ private:
 	TMap<FGameplayTag, FUWContagionDef> ContagionRegistry;
 
 	FTimerHandle TickTimer;
+
+	/** Deterministic stream for the explicit-advance path (seeded via SeedDeterministic). */
+	FRandomStream DetRng;
 
 	/** Tick interval: 1 Hz. */
 	static constexpr float TickIntervalSec = 1.0f;

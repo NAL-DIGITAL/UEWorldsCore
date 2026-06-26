@@ -96,12 +96,31 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Memory")
 	FOnMemoryAdded OnMemoryAdded;
 
+	/**
+	 * Explicit, deterministic decay advance for the seeded sim harness.
+	 *
+	 * Drives the SAME decay core as the self-tick timer but with a caller-supplied
+	 * timestep, so a headless CreateWorld() run (where BeginPlay's timer never
+	 * fires) can advance memory deterministically as a pure function of dt. No RNG,
+	 * no wall-clock. Equivalent to the timer firing for DeltaSeconds of game time.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Memory")
+	void AdvanceDecay(float DeltaSeconds) { DecayStepSeconds(DeltaSeconds); }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** Periodic decay; high-valence memories decay slower. */
+	/** Timer entry point — decays for one DecayTickIntervalSec slice. */
 	void DecayStep();
+
+	/**
+	 * Decay core: reduce every memory's weight for an arbitrary elapsed slice
+	 * (DeltaSeconds → HoursElapsed). Pure function of DeltaSeconds + current
+	 * weights; no RNG, no wall-clock. Shared by the timer path (DecayStep) and
+	 * the harness path (AdvanceDecay).
+	 */
+	void DecayStepSeconds(float DeltaSeconds);
 
 	/**
 	 * Memory weight decay multiplier as a function of |EmotionalValence|.

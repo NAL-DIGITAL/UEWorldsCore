@@ -9,8 +9,12 @@
 #include "UWNeedsAttributeSet.h"           // UWBio — Hunger/Fatigue attributes
 #include "UWProcessComponent.h"            // UWSimulation — value-over-time record
 #include "UWPsychEmotionComponent.h"       // UWPsych — emotion decay
+#include "UWMemoryComponent.h"             // UWPsych — memory decay (6)
+#include "UWThermalMaterialComponent.h"    // UWMaterial — thermal transitions (1)
+#include "UWMaterialComponent.h"           // UWMaterial — crate material tag delta (1)
+#include "UWContagionSubsystem.h"          // UWSimulation — contagion spread/decay (3)
 #include "AI/UWRpaiStateAdapter.h"         // UWAI — GOAP state bridge
-#include "Core/UWSimulationTags.h"         // Need_Hunger/Fatigue, Event_NeedCritical
+#include "Core/UWSimulationTags.h"         // Need_Hunger/Fatigue, Event_NeedCritical, Event_PhaseTransition_Ignite
 
 namespace
 {
@@ -68,6 +72,7 @@ void UUWSimHarnessSubsystem::BeginRun(const FUWSimScenarioConfig& Config)
 	Seq = 0;
 	AgentRegistry.Reset();
 	AgentIds.Reset();
+	TrackedThermalComps.Reset();
 
 	if (Scenario.GetInterface())
 	{
@@ -127,6 +132,7 @@ void UUWSimHarnessSubsystem::EndRun()
 
 	AgentRegistry.Reset();
 	AgentIds.Reset();
+	TrackedThermalComps.Reset();
 
 	// Release sink registrations so dangling raw pointers cannot be dereferenced on reuse.
 	RawSinks.Reset();
@@ -188,6 +194,14 @@ AActor* UUWSimHarnessSubsystem::ResolveAgent(FName AgentId) const
 	return Found ? Found->Get() : nullptr;
 }
 
+void UUWSimHarnessSubsystem::TrackThermalComponent(UUWThermalMaterialComponent* Comp)
+{
+	if (Comp)
+	{
+		TrackedThermalComps.AddUnique(Comp);
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Randomness
 // ---------------------------------------------------------------------------
@@ -220,38 +234,86 @@ void UUWSimHarnessSubsystem::AdvanceSystems(float InStepHours)
 	// 0.5 Hz) never fire because the world is never ticked, so this method is the
 	// sole, reproducible driver of state change.
 
-	// 1. Material thermal transitions.
-	//    UUWThermalMaterialComponent is timer-only (QueryAndCheckTransition is
-	//    private; no public explicit-advance) and the village scenario spawns no
-	//    thermal components, so there is nothing to advance deterministically.
-	//    A public Advance(Hours) on the thermal component is required before any
-	//    scenario relies on phase changes here (see task-5-report.md).
+	// 1. Material thermal transitions — explicit deterministic advance.
+	//    Each tracked thermal component re-queries ThermoForge (a pure function of
+	//    world geometry + fixed query knobs + registered heat sources) and applies
+	//    any phase transition. dt does not affect the stateless threshold test, so
+	//    it is passed through only for API uniformity. On an actual MaterialTag
+	//    change we emit a phase-transition event so it lands in the JSONL stream.
+	AdvanceThermal(InStepHours);
 
 	// 2. Needs value-over-time (hunger, fatigue, …).
 	AdvanceNeeds(InStepHours);
 
-	// 3. Contagion spread/decay.
-	//    No UUWContagionComponent exists in the village scenario and the
-	//    subsystem's TickContagion is non-public, so there is nothing to advance.
+	// 3. Contagion spread/decay — explicit deterministic advance.
+	//    The subsystem's 1 Hz self-tick never fires headless; AdvanceDeterministic
+	//    runs the same propagation+decay core for an explicit DeltaHours using the
+	//    seeded stream (scenario calls SeedDeterministic at build time).
+	if (UUWContagionSubsystem* Contagion = GetWorld()->GetSubsystem<UUWContagionSubsystem>())
+	{
+		Contagion->AdvanceDeterministic(InStepHours);
+	}
 
 	// 4. Reactions — event-condition-action.
 	//    Reactions fire synchronously through the GameplayMessageSubsystem the
-	//    instant an event is broadcast (steps 1–2 above). There is no queued
+	//    instant an event is broadcast (steps 1–3 above). There is no queued
 	//    backlog to drain in the current design.
 
 	// 5. Emotion decay.
 	AdvanceEmotions(InStepHours);
 
-	// 6. Memory decay.
-	//    UUWMemoryComponent::DecayStep() is protected (no public explicit-advance)
-	//    and agent memory buffers are empty (no events recorded this run), so any
-	//    decay would be a no-op. A public AdvanceDecay(Hours) is required to drive
-	//    non-empty buffers deterministically (see task-5-report.md).
+	// 6. Memory decay — explicit deterministic advance.
+	//    UUWMemoryComponent::AdvanceDecay drives the same decay core as the 30 s
+	//    self-tick timer (which never fires headless) for an explicit slice.
+	AdvanceMemory(InStepHours);
 
 	// 7. Opinion — intentionally a no-op until SP2.
 
 	// 8. Per-agent GOAP planner state sync.
 	SyncAgentPlanners(InStepHours);
+}
+
+void UUWSimHarnessSubsystem::AdvanceThermal(float InStepHours)
+{
+	const float StepSeconds = InStepHours * 3600.0f;
+	for (const TWeakObjectPtr<UUWThermalMaterialComponent>& Weak : TrackedThermalComps)
+	{
+		UUWThermalMaterialComponent* Thermal = Weak.Get();
+		if (!Thermal)
+		{
+			continue;
+		}
+		AActor* Owner = Thermal->GetOwner();
+		UUWMaterialComponent* Mat = Owner ? Owner->FindComponentByClass<UUWMaterialComponent>() : nullptr;
+		const FGameplayTag Before = Mat ? Mat->MaterialTag : FGameplayTag();
+
+		Thermal->AdvanceDeterministic(StepSeconds);
+
+		// Emit a substrate event only on an actual phase transition (tag delta).
+		const FGameplayTag After = Mat ? Mat->MaterialTag : FGameplayTag();
+		if (Mat && Owner && Before != After)
+		{
+			EmitSimEvent(UWTags::Event_PhaseTransition_Ignite.GetTag(),
+			             Owner->GetFName(), Owner->GetActorLocation());
+		}
+	}
+}
+
+void UUWSimHarnessSubsystem::AdvanceMemory(float InStepHours)
+{
+	const float StepSeconds = InStepHours * 3600.0f;
+	for (const FName& AgentId : AgentIds)
+	{
+		AActor* Agent = ResolveAgent(AgentId);
+		if (!Agent)
+		{
+			continue;
+		}
+		if (UUWMemoryComponent* Memory = Agent->FindComponentByClass<UUWMemoryComponent>())
+		{
+			Memory->AdvanceDecay(StepSeconds);
+		}
+	}
 }
 
 void UUWSimHarnessSubsystem::AdvanceNeeds(float InStepHours)

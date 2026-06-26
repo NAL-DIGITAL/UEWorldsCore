@@ -9,6 +9,8 @@
 #include "Harness/UWSimInterfaces.h"
 #include "UWSimHarnessSubsystem.generated.h"
 
+class UUWThermalMaterialComponent;
+
 DECLARE_MULTICAST_DELEGATE_OneParam(FUWOnSituation, const FUWSimSituation&);
 
 UCLASS()
@@ -45,6 +47,14 @@ public:
 	AActor* ResolveAgent(FName AgentId) const;  // Task 4 uses this
 	const TArray<FName>& GetAgentIds() const { return AgentIds; }
 
+	/**
+	 * Register a thermal-material component (e.g. on a non-agent crate) so the
+	 * harness drives it via UUWThermalMaterialComponent::AdvanceDeterministic each
+	 * step. The component's own self-tick timer never fires headless, so this is the
+	 * sole driver. Order is gather-order (deterministic). Cleared on EndRun.
+	 */
+	void TrackThermalComponent(UUWThermalMaterialComponent* Comp);
+
 	// Randomness — ONLY source. Never call FMath::Rand/FRand anywhere in harness.
 	int32 RandRange(int32 Min, int32 Max);
 	float RandFloat();
@@ -75,13 +85,18 @@ private:
 	TMap<FName, TObjectPtr<AActor>> AgentRegistry;
 	TArray<FName> AgentIds;
 
+	// Non-agent thermal components the harness drives explicitly each step.
+	TArray<TWeakObjectPtr<UUWThermalMaterialComponent>> TrackedThermalComps;
+
 	// Drives substrate + cognition systems in a fixed, deterministic order each step.
 	void AdvanceSystems(float InStepHours);
 
 	// Per-step substrate drivers, invoked by AdvanceSystems in the documented order.
 	// Each takes an EXPLICIT timestep (StepHours) — never world delta-time.
+	void AdvanceThermal(float InStepHours);      // (1) material thermal transitions
 	void AdvanceNeeds(float InStepHours);       // (2) needs value-over-time → GAS attributes
 	void AdvanceEmotions(float InStepHours);     // (5) emotion decay
+	void AdvanceMemory(float InStepHours);       // (6) episodic memory decay
 	void SyncAgentPlanners(float InStepHours);   // (8) per-agent GOAP state sync
 
 	// Fill Seq/SimHours then broadcast a single FUWSimEvent to all sinks.

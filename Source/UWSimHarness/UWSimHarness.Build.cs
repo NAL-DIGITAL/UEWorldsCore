@@ -37,7 +37,8 @@ public class UWSimHarness : ModuleRules
 			"UWBio",      // UUWNeedsAttributeSet
 			"UWPsych",    // UUWMemoryComponent, UUWPsychEmotionComponent
 			"UWAI",       // UUWOpinionComponent, UUWPersonalityComponent
-			"UWMaterial", // UUWMaterialComponent / UUWMaterialDef
+			"UWMaterial", // UUWMaterialComponent / UUWMaterialDef / UUWThermalMaterialComponent
+			"ThermoForge",// UThermoForgeSourceComponent — deterministic heat source for the crate
 		});
 	}
 }
