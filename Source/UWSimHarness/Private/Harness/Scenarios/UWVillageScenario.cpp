@@ -15,6 +15,7 @@
 #include "AI/UWOpinionComponent.h"         // UWAI
 #include "AI/UWPersonalityComponent.h"     // UWAI
 #include "UWMaterialComponent.h"           // UWMaterial
+#include "UWProcessComponent.h"            // UWSimulation — value-over-time needs
 
 // GAS
 #include "AbilitySystemComponent.h"
@@ -126,7 +127,16 @@ void UUWVillageScenario::BuildScenario(UWorld* World,
 		// personality type the rest of UWAI consumes.
 		UWVillageScenarioLocal::AddComponent<UUWPersonalityComponent>(Agent);
 
-		// ── Register with harness ─────────────────────────────────────────────
+		// 7. UUWProcessComponent (UWSimulation) - value-over-time needs.
+		// Declares Hunger + Fatigue as monotonic needs that rise over the run.
+		// The harness advances these explicitly each step (deterministic); the
+		// subsystem's 2 Hz self-tick timer never fires in a headless world.
+		UUWProcessComponent* Proc =
+			UWVillageScenarioLocal::AddComponent<UUWProcessComponent>(Agent);
+		Proc->StartProcess(UWTags::Need_Hunger.GetTag(), 0.f);
+		Proc->StartProcess(UWTags::Need_Fatigue.GetTag(), 0.f);
+
+		// Register with harness.
 		FName AgentId = *FString::Printf(TEXT("Agent_%d"), i);
 		Harness->RegisterAgent(AgentId, Agent);
 		OutAgentIds.Add(AgentId);

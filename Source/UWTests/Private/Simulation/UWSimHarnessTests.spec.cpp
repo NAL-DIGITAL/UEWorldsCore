@@ -149,6 +149,56 @@ void FUWSimHarnessSpec::Define()
 		});
 	});
 
+	Describe("StepLoop", [this]()
+	{
+		It("hunger rises over a run when a hunger process is active", [this]()
+		{
+			UWorld* W = UWorld::CreateWorld(EWorldType::Game, false);
+			UUWSimHarnessSubsystem* H = W->GetSubsystem<UUWSimHarnessSubsystem>();
+			if (!TestNotNull("subsystem exists", H)) { W->DestroyWorld(false); return; }
+
+			H->SetScenario(NewObject<UUWVillageScenario>(W));
+
+			FUWSimScenarioConfig C;
+			C.AgentCount = 3;
+			C.TotalHours = 4.f;
+			C.StepHours = 1.f;
+			H->BeginRun(C);
+
+			// ReadNeed: resolve the agent's ASC and read the named need attribute.
+			auto ReadNeed = [](AActor* A, FName Which) -> float
+			{
+				if (!A) { return -1.f; }
+				UAbilitySystemComponent* ASC = A->FindComponentByClass<UAbilitySystemComponent>();
+				if (!ASC) { return -1.f; }
+				if (Which == FName("Hunger"))
+				{
+					return ASC->GetNumericAttribute(UUWNeedsAttributeSet::GetHungerAttribute());
+				}
+				if (Which == FName("Fatigue"))
+				{
+					return ASC->GetNumericAttribute(UUWNeedsAttributeSet::GetFatigueAttribute());
+				}
+				return -1.f;
+			};
+
+			const TArray<FName>& Ids = H->GetAgentIds();
+			if (!TestTrue("ids non-empty", Ids.Num() > 0)) { H->EndRun(); W->DestroyWorld(false); return; }
+
+			AActor* A = H->ResolveAgent(Ids[0]);
+			if (!TestNotNull("agent resolves", A)) { H->EndRun(); W->DestroyWorld(false); return; }
+
+			const float Before = ReadNeed(A, FName("Hunger"));
+			H->RunFor();
+			const float After = ReadNeed(A, FName("Hunger"));
+
+			TestTrue("hunger increased over the run", After > Before);
+
+			H->EndRun();
+			W->DestroyWorld(false);
+		});
+	});
+
 	Describe("JsonlSink", [this]()
 	{
 		It("jsonl sink writes one line per record and file parses", [this]()

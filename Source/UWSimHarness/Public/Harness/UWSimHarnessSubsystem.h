@@ -75,8 +75,17 @@ private:
 	TMap<FName, TObjectPtr<AActor>> AgentRegistry;
 	TArray<FName> AgentIds;
 
-	// Task 5 hook — substrate systems (needs/emotions/GOAP) tick here. Empty until Task 5.
+	// Drives substrate + cognition systems in a fixed, deterministic order each step.
 	void AdvanceSystems(float InStepHours);
+
+	// Per-step substrate drivers, invoked by AdvanceSystems in the documented order.
+	// Each takes an EXPLICIT timestep (StepHours) — never world delta-time.
+	void AdvanceNeeds(float InStepHours);       // (2) needs value-over-time → GAS attributes
+	void AdvanceEmotions(float InStepHours);     // (5) emotion decay
+	void SyncAgentPlanners(float InStepHours);   // (8) per-agent GOAP state sync
+
+	// Fill Seq/SimHours then broadcast a single FUWSimEvent to all sinks.
+	void EmitSimEvent(const FGameplayTag& EventTag, FName PrimaryActor, const FVector& Location);
 
 	void BroadcastOnTick(const FUWSimMetrics& Metrics);
 	void BroadcastOnEvent(const FUWSimEvent& Event);
