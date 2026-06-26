@@ -2,6 +2,8 @@
 
 #include "UWSimulationModule.h"
 
+DEFINE_LOG_CATEGORY(LogUWSimulation);
+
 void FUWSimulationModule::StartupModule()
 {
 }

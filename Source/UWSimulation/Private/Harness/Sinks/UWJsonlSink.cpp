@@ -2,6 +2,7 @@
 
 #include "Harness/Sinks/UWJsonlSink.h"
 
+#include "UWSimulationModule.h"        // LogUWSimulation
 #include "UWSimulationCsvHelper.h"    // ResolveContentPath — pass-through for absolute paths
 #include "HAL/FileManager.h"           // IFileManager::Get()
 #include "Misc/Paths.h"                // FPaths::ProjectSavedDir / ConvertRelativePathToFull
@@ -60,7 +61,7 @@ FUWJsonlSink::FUWJsonlSink(const FString& RunLabel)
 
 	if (!FileWriter)
 	{
-		UE_LOG(LogTemp, Error,
+		UE_LOG(LogUWSimulation, Error,
 			TEXT("[UWJsonlSink] Failed to open file for writing: %s"), *FilePath);
 	}
 }
@@ -86,19 +87,19 @@ void FUWJsonlSink::OnEvent(const FUWSimEvent& Event)
 	// Fixed-order header fields
 	W->WriteValue(TEXT("kind"),          FString(TEXT("event")));
 	W->WriteValue(TEXT("seq"),           Event.Seq);
-	W->WriteValue(TEXT("simHours"),      static_cast<double>(Event.SimHours));
+	W->WriteRawJSONValue(TEXT("simHours"),      FString::SanitizeFloat(Event.SimHours, 1));
 	W->WriteValue(TEXT("eventTag"),      Event.EventTag.ToString());
 	W->WriteValue(TEXT("primaryActor"),  Event.PrimaryActor.ToString());
 	W->WriteValue(TEXT("secondaryActor"),Event.SecondaryActor.ToString());
-	W->WriteValue(TEXT("locationX"),     static_cast<double>(Event.Location.X));
-	W->WriteValue(TEXT("locationY"),     static_cast<double>(Event.Location.Y));
-	W->WriteValue(TEXT("locationZ"),     static_cast<double>(Event.Location.Z));
+	W->WriteRawJSONValue(TEXT("locationX"),     FString::SanitizeFloat(Event.Location.X, 1));
+	W->WriteRawJSONValue(TEXT("locationY"),     FString::SanitizeFloat(Event.Location.Y, 1));
+	W->WriteRawJSONValue(TEXT("locationZ"),     FString::SanitizeFloat(Event.Location.Z, 1));
 
 	// Sorted float payload
 	W->WriteObjectStart(TEXT("floats"));
 	for (const FName& Key : SortedKeys(Event.Floats))
 	{
-		W->WriteValue(Key.ToString(), static_cast<double>(Event.Floats[Key]));
+		W->WriteRawJSONValue(Key.ToString(), FString::SanitizeFloat(Event.Floats[Key], 1));
 	}
 	W->WriteObjectEnd();
 
@@ -130,7 +131,7 @@ void FUWJsonlSink::OnSituation(const FUWSimSituation& Situation)
 	W->WriteObjectStart();
 
 	W->WriteValue(TEXT("kind"),         FString(TEXT("situation")));
-	W->WriteValue(TEXT("simHours"),     static_cast<double>(Situation.SimHours));
+	W->WriteRawJSONValue(TEXT("simHours"),     FString::SanitizeFloat(Situation.SimHours, 1));
 	W->WriteValue(TEXT("situationTag"), Situation.SituationTag.ToString());
 	W->WriteValue(TEXT("primaryActor"), Situation.PrimaryActor.ToString());
 
@@ -164,14 +165,14 @@ void FUWJsonlSink::OnTick(const FUWSimMetrics& Metrics)
 	W->WriteObjectStart();
 
 	W->WriteValue(TEXT("kind"),                    FString(TEXT("tick")));
-	W->WriteValue(TEXT("simHours"),                static_cast<double>(Metrics.SimHours));
+	W->WriteRawJSONValue(TEXT("simHours"),                FString::SanitizeFloat(Metrics.SimHours, 1));
 	W->WriteValue(TEXT("tick"),                    Metrics.Tick);
 	W->WriteValue(TEXT("unscriptedSituationCount"),Metrics.UnscriptedSituationCount);
-	W->WriteValue(TEXT("goapPlanDiversity"),       static_cast<double>(Metrics.GoapPlanDiversity));
-	W->WriteValue(TEXT("socialLoopActivity"),      static_cast<double>(Metrics.SocialLoopActivity));
-	W->WriteValue(TEXT("reputationSpread"),        static_cast<double>(Metrics.ReputationSpread));
-	W->WriteValue(TEXT("unmetNeedRatio"),          static_cast<double>(Metrics.UnmetNeedRatio));
-	W->WriteValue(TEXT("emotionVolatility"),       static_cast<double>(Metrics.EmotionVolatility));
+	W->WriteRawJSONValue(TEXT("goapPlanDiversity"),       FString::SanitizeFloat(Metrics.GoapPlanDiversity, 1));
+	W->WriteRawJSONValue(TEXT("socialLoopActivity"),      FString::SanitizeFloat(Metrics.SocialLoopActivity, 1));
+	W->WriteRawJSONValue(TEXT("reputationSpread"),        FString::SanitizeFloat(Metrics.ReputationSpread, 1));
+	W->WriteRawJSONValue(TEXT("unmetNeedRatio"),          FString::SanitizeFloat(Metrics.UnmetNeedRatio, 1));
+	W->WriteRawJSONValue(TEXT("emotionVolatility"),       FString::SanitizeFloat(Metrics.EmotionVolatility, 1));
 
 	W->WriteObjectEnd(); // root
 	W->Close();
