@@ -1,0 +1,80 @@
+// Copyright NALWorlds Team. All Rights Reserved.
+// UUWSimHarnessSubsystem — seeded-clock, fixed-step simulation harness.
+// See docs/architecture/universal-simulation-architecture.md.
+
+#pragma once
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Harness/UWSimHarnessTypes.h"
+#include "Harness/UWSimInterfaces.h"
+#include "UWSimHarnessSubsystem.generated.h"
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FUWOnSituation, const FUWSimSituation&);
+
+UCLASS()
+class UWSIMULATION_API UUWSimHarnessSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+public:
+	// UWorldSubsystem
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+	// Run lifecycle
+	void BeginRun(const FUWSimScenarioConfig& Config);
+	void Step();
+	void RunFor();
+	void EndRun();
+
+	// Sink registration — two paths, documented:
+	// Path A: plain C++ sinks (FUWJsonlSink, future ring-buffer). Not GC-tracked; caller owns lifetime.
+	void RegisterSinkRaw(IUWSimEventSink* Sink);
+	// Path B: UObject-based sinks. Held via TScriptInterface for GC safety.
+	void RegisterSink(TScriptInterface<IUWSimEventSink> Sink);
+
+	void RegisterDetector(TScriptInterface<IUWSituationDetector> Detector);
+	void SetScenario(TScriptInterface<IUWSimScenario> InScenario);
+
+	// Agent registry — populated by scenario during BuildScenario
+	void RegisterAgent(FName AgentId, AActor* Actor);
+	AActor* ResolveAgent(FName AgentId) const;  // Task 4 uses this
+	const TArray<FName>& GetAgentIds() const { return AgentIds; }
+
+	// Randomness — ONLY source. Never call FMath::Rand/FRand anywhere in harness.
+	int32 RandRange(int32 Min, int32 Max);
+	float RandFloat();
+
+	// Getters
+	float GetSimHours() const { return SimHours; }
+	int32 GetTick() const { return Tick; }
+
+	// Situation delegate
+	FUWOnSituation OnSituationDetected;
+
+private:
+	FUWSimScenarioConfig CurrentConfig;
+	FRandomStream Rng;
+	float SimHours = 0.f;
+	int32 Tick = 0;
+	int32 Seq = 0;
+
+	// Path A: plain C++ sinks (raw pointers, caller manages lifetime)
+	TArray<IUWSimEventSink*> RawSinks;
+	// Path B: UObject sinks (GC-tracked)
+	TArray<TScriptInterface<IUWSimEventSink>> UObjectSinks;
+
+	TArray<TScriptInterface<IUWSituationDetector>> Detectors;
+	TScriptInterface<IUWSimScenario> Scenario;
+
+	// Agent registry owned by subsystem
+	TMap<FName, TObjectPtr<AActor>> AgentRegistry;
+	TArray<FName> AgentIds;
+
+	// Task 5 hook — substrate systems (needs/emotions/GOAP) tick here. Empty until Task 5.
+	void AdvanceSystems(float InStepHours);
+
+	void BroadcastOnTick(const FUWSimMetrics& Metrics);
+	void BroadcastOnEvent(const FUWSimEvent& Event);
+	void BroadcastOnSituation(const FUWSimSituation& Situation);
+	void FlushAllSinks();
+};
