@@ -102,6 +102,24 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
 	bool GetShopItem(const FString& ItemID, FUWShopItem& OutItem) const;
 
+	/**
+	 * Register (or refresh) a single rich shop catalog entry at runtime.
+	 *
+	 * SECURITY: This is a SERVER / registration-time catalog *description* call, NOT a
+	 * client-authority purchase or currency mutation. The 2026 economy audit removed
+	 * client-callable authority shortcuts (e.g. Server_AddCurrency) because clients
+	 * could mint currency. AddShopItem grants nothing and moves no currency — it only
+	 * publishes presentation metadata (DisplayName, Thumbnail, Description, advertised
+	 * Prices) so UI can enumerate items. Purchasing is still gated by the authoritative
+	 * provider (UUWLocalEconomyProvider / UUWNetworkedEconomyProvider) and the existing
+	 * CanAfford/RemoveCurrency pipeline, which this method does not touch.
+	 *
+	 * Idempotent on ItemID: an existing entry with the same ItemID is replaced in place
+	 * (price/metadata refresh), never duplicated. Empty ItemID is ignored.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	void AddShopItem(const FUWShopItem& Item);
+
 	// Get bundles
 	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
 	TArray<FUWShopBundle> GetBundles() const { return ShopBundles; }
@@ -121,6 +139,23 @@ public:
 	// Check if item is owned
 	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
 	bool IsItemOwned(const FString& ItemID) const;
+
+	/**
+	 * Authoritative, currency-free grant of item ownership.
+	 *
+	 * Marks ItemID as owned without going through the shop / purchase pipeline. Use for
+	 * entitlements that are NOT bought with in-game currency:
+	 *   - starter / default loadout grants given to every player on join,
+	 *   - server-side entitlement sync (EOS / backend says "this player owns X"),
+	 *   - quest / achievement rewards.
+	 *
+	 * This is the server-authoritative counterpart to the client-side ownership badge:
+	 * code running under HasAuthority can grant an entitlement here, and an authoritative
+	 * gate (e.g. UUWLimbComponent::Server_EquipLimb) can then validate it via IsItemOwned.
+	 * Idempotent — re-granting an already-owned item is a no-op. Empty ItemID is ignored.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")
+	void GrantItemOwnership(const FString& ItemID);
 
 	// Refresh shop (for rotating items)
 	UFUNCTION(BlueprintCallable, Category = "Economy|Shop")

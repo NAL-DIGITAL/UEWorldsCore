@@ -344,6 +344,30 @@ bool UUWEconomySubsystem::GetShopItem(const FString& ItemID, FUWShopItem& OutIte
 	return false;
 }
 
+void UUWEconomySubsystem::AddShopItem(const FUWShopItem& Item)
+{
+	// Ignore malformed entries — an empty ItemID can never be looked up by
+	// GetShopItem/PurchaseItem, so registering it would only bloat the catalog.
+	if (Item.ItemID.IsEmpty())
+	{
+		return;
+	}
+
+	// Idempotent on ItemID: replace an existing entry in place (metadata/price
+	// refresh on re-registration, e.g. map travel re-running InitGame) rather
+	// than appending a duplicate the UI would render twice.
+	for (FUWShopItem& Existing : ShopItems)
+	{
+		if (Existing.ItemID == Item.ItemID)
+		{
+			Existing = Item;
+			return;
+		}
+	}
+
+	ShopItems.Add(Item);
+}
+
 bool UUWEconomySubsystem::GetBundle(const FString& BundleID, FUWShopBundle& OutBundle) const
 {
 	for (const FUWShopBundle& Bundle : ShopBundles)
@@ -644,6 +668,17 @@ bool UUWEconomySubsystem::PurchaseBundle(const FString& BundleID, FName Preferre
 bool UUWEconomySubsystem::IsItemOwned(const FString& ItemID) const
 {
 	return OwnedItems.Contains(ItemID);
+}
+
+void UUWEconomySubsystem::GrantItemOwnership(const FString& ItemID)
+{
+	// Currency-free entitlement grant (starter loadout, backend sync, rewards).
+	// Idempotent and ignores empty IDs so callers can grant unconditionally.
+	if (ItemID.IsEmpty() || OwnedItems.Contains(ItemID))
+	{
+		return;
+	}
+	OwnedItems.Add(ItemID);
 }
 
 void UUWEconomySubsystem::RefreshShop()
