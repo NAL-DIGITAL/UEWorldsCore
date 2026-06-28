@@ -292,6 +292,15 @@ void AUWDoor::SetDoorState(EUWDoorState NewState)
 	{
 		DoorState = NewState;
 		OnDoorStateChanged.Broadcast(this, NewState);
+
+		// Wake the actor from dormancy so the replicated DoorState reaches clients.
+		// AUWDoor uses LowFrequency preset (DORM_DormantPartial) for bandwidth efficiency.
+		// When the state actually changes we must flush dormancy so the updated
+		// DoorState property is sent to all connections in the next replication frame.
+		if (HasAuthority())
+		{
+			FlushNetDormancy();
+		}
 	}
 }
 

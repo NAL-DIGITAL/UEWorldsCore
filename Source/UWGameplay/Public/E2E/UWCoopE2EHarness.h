@@ -106,6 +106,17 @@ public:
 	/** Replication mode identifier ("inproc" or "sockets"). */
 	FString E2EMode;
 
+	/**
+	 * GameMode class path to inject into the host listen URL via ?game=<path>.
+	 * Defaults to /Script/UWGameplay.UWE2ECoopGameMode (trivial pawn, no ALS).
+	 * Override via -E2EGameMode=<classpath> on the command line.
+	 *
+	 * The ?game= option in the host's listen URL overrides the project's
+	 * GlobalDefaultGameMode for the entire session — connecting clients inherit
+	 * the server's GameMode automatically, so they also get the trivial pawn.
+	 */
+	FString E2EGameMode;
+
 	// ========== Arg Parsing ==========
 
 	/**
@@ -237,8 +248,25 @@ private:
 	/** Handle for the FCoreUObjectDelegates::PostLoadMapWithWorld subscription. */
 	FDelegateHandle PostLoadMapHandle;
 
+	/**
+	 * Handle for the SECOND PostLoadMapWithWorld subscription — fires once the
+	 * server-directed travel world finishes loading on the client.  Re-registered
+	 * inside RunClientFlow() after ClientTravel() is called, since the first
+	 * subscription is consumed by the standalone map load that fires OnPostLoadMap.
+	 * Timers set on the standalone world die when it is destroyed during travel,
+	 * so we re-anchor PollForDoorReplication on the new connected world here.
+	 */
+	FDelegateHandle ClientConnectedMapHandle;
+
 	/** Called once when the first game world finishes loading. Dispatches the role flow. */
 	void OnPostLoadMap(UWorld* LoadedWorld);
+
+	/**
+	 * Called once when the server-travel world finishes loading on the client.
+	 * Starts PollForDoorReplication on the new (connected) world's TimerManager.
+	 * This fires for the LoadMap triggered by the NMT_Welcome → ClientTravel sequence.
+	 */
+	void OnClientConnectedMapLoaded(UWorld* LoadedWorld);
 
 	// ── Internal helpers ─────────────────────────────────────────────────
 

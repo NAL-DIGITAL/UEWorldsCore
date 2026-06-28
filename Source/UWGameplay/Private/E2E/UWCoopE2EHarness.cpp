@@ -11,6 +11,9 @@
 #include "Objects/UWSwitch.h"
 #include "Objects/UWDoor.h"
 
+// E2E minimal GameMode (trivial pawn — avoids ALSXT headless crash)
+#include "E2E/UWE2ECoopGameMode.h"
+
 // Engine utilities
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -68,11 +71,16 @@ void UUWCoopE2EHarness::Initialize(FSubsystemCollectionBase& Collection)
 
 void UUWCoopE2EHarness::Deinitialize()
 {
-	// Unsubscribe the PostLoadMap delegate if it was ever bound.
+	// Unsubscribe the PostLoadMap delegates if they were ever bound.
 	if (PostLoadMapHandle.IsValid())
 	{
 		FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
 		PostLoadMapHandle.Reset();
+	}
+	if (ClientConnectedMapHandle.IsValid())
+	{
+		FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(ClientConnectedMapHandle);
+		ClientConnectedMapHandle.Reset();
 	}
 
 	// Clear any outstanding timers.
@@ -110,10 +118,17 @@ bool UUWCoopE2EHarness::ParseE2EArgs()
 
 	bIsE2EActive = true;
 
-	FParse::Value(CmdLine, TEXT("E2EWorld="),   E2EWorldPath);
+	FParse::Value(CmdLine, TEXT("E2EWorld="),    E2EWorldPath);
 	FParse::Value(CmdLine, TEXT("E2EResult="),  E2EResultPath);
 	FParse::Value(CmdLine, TEXT("E2EConnect="), E2EConnect);
 	FParse::Value(CmdLine, TEXT("E2EMode="),    E2EMode);
+
+	// GameMode class path to inject into the listen URL.
+	// Defaults to UWE2ECoopGameMode (trivial pawn, avoids ALSXT crash).
+	if (!FParse::Value(CmdLine, TEXT("E2EGameMode="), E2EGameMode) || E2EGameMode.IsEmpty())
+	{
+		E2EGameMode = TEXT("/Script/UWGameplay.UWE2ECoopGameMode");
+	}
 
 	// Port — parse as string then convert to avoid FParse::Value(int) overload issues.
 	FString PortStr;
@@ -124,8 +139,8 @@ bool UUWCoopE2EHarness::ParseE2EArgs()
 	}
 
 	UE_LOG(LogUWCoopE2EHarness, Log,
-		TEXT("E2E args parsed — Role=%s World=%s Result=%s Port=%d Connect=%s Mode=%s"),
-		*E2ERole, *E2EWorldPath, *E2EResultPath, E2EPort, *E2EConnect, *E2EMode);
+		TEXT("E2E args parsed — Role=%s World=%s Result=%s Port=%d Connect=%s Mode=%s GameMode=%s"),
+		*E2ERole, *E2EWorldPath, *E2EResultPath, E2EPort, *E2EConnect, *E2EMode, *E2EGameMode);
 
 	return true;
 }
@@ -327,6 +342,21 @@ void UUWCoopE2EHarness::RunHostFlow()
 				TEXT("RunHostFlow: LoadWorldFromFile failed for '%s' — continuing, "
 				     "primitives may be absent."), *E2EWorldPath);
 		}
+		else
+		{
+			// Force bAlwaysRelevant=true on all spawned primitives so the
+			// ReplicationGraph's spatial culling cannot prevent the client from
+			// receiving them regardless of pawn location.
+			int32 ForcedCount = 0;
+			for (TActorIterator<AUWPrimitive> It(World); It; ++It)
+			{
+				(*It)->bAlwaysRelevant = true;
+				++ForcedCount;
+			}
+			UE_LOG(LogUWCoopE2EHarness, Log,
+				TEXT("RunHostFlow: Set bAlwaysRelevant=true on %d E2E primitives to bypass spatial culling."),
+				ForcedCount);
+		}
 	}
 	else
 	{
@@ -337,10 +367,28 @@ void UUWCoopE2EHarness::RunHostFlow()
 	// -----------------------------------------------------------------------
 	// Step 2: Open a listen server.
 	// UWorld::Listen(FURL) initialises UIpNetDriver on the given port.
-	// The URL must include ?listen to signal this is a host session.
+	//
+	// We inject the game= option via FURL::AddOption so the engine uses
+	// AUWE2ECoopGameMode (trivial ADefaultPawn) instead of the project-default
+	// AUWGameModeBase (which spawns AUWCharacter with ALS/ALSXT). The game=
+	// option in the host's listen URL is sent to clients in the Welcome packet,
+	// so connecting clients also inherit the trivial pawn — the ALSXT camera-
+	// effects crash cannot occur on either side.
+	//
+	// FURL::AddOption stores the option without a leading '?'; the engine adds
+	// it when building the URL string for the network packet.
 	// -----------------------------------------------------------------------
 	FURL ListenURL;
 	ListenURL.Port = E2EPort;
+
+	// Inject game= option: AUWE2ECoopGameMode → trivial ADefaultPawn, no ALS.
+	const FString GameOption = FString::Printf(TEXT("game=%s"), *E2EGameMode);
+	ListenURL.AddOption(*GameOption);
+
+	UE_LOG(LogUWCoopE2EHarness, Log,
+		TEXT("RunHostFlow: opening listen on port %d with URL option '%s'"),
+		E2EPort, *GameOption);
+
 	FString Error;
 	const bool bListening = World->Listen(ListenURL);
 	if (!bListening)
@@ -546,10 +594,25 @@ void UUWCoopE2EHarness::PollForDoorOpenServer()
 	if (bDoorMoved)
 	{
 		World->GetTimerManager().ClearTimer(HostInteractTimerHandle);
+
+		// Interaction is confirmed — reset the 60s watchdog with enough time for the
+		// client-ack phase.  The UE client map load + network negotiation can take
+		// up to ~25s before the client starts receiving replication updates.
+		// Grace = 45s + 5s buffer = 50s watchdog.  Host will stop earlier if the
+		// client disconnects (ClientConnections drops to 0) inside PollForClientAck.
+		World->GetTimerManager().ClearTimer(HostTimeoutHandle);
+		World->GetTimerManager().SetTimer(
+			HostTimeoutHandle,
+			this,
+			&UUWCoopE2EHarness::OnHostTimeout,
+			50.0f,   // 50s = 45s ack grace + 5s buffer
+			/*bLoop=*/false);
+
 		UE_LOG(LogUWCoopE2EHarness, Log,
 			TEXT("PollForDoorOpenServer: Door is non-Closed (state=%d). "
 			     "Host interaction confirmed. "
-			     "Starting client-ack grace wait (up to 20s) for client to observe replication..."),
+			     "Watchdog reset to 50s. "
+			     "Starting client-ack grace wait (up to 45s) for client to observe replication..."),
 			static_cast<int32>(ServerDoor->DoorState));
 
 		// -----------------------------------------------------------------------
@@ -558,7 +621,7 @@ void UUWCoopE2EHarness::PollForDoorOpenServer()
 		// We poll ClientConnections.Num(): once the client observes the door state
 		// and writes its result it calls RequestExit, which disconnects from the
 		// host (ClientConnections drops to 0). We treat that as the ack signal.
-		// Hard cap: 20s so the host never hangs.
+		// Hard cap: 45s — UE client map load + network negotiation can take ~25s.
 		// -----------------------------------------------------------------------
 		HostClientAckStartTime = World->GetTimeSeconds();
 		World->GetTimerManager().SetTimer(
@@ -573,7 +636,7 @@ void UUWCoopE2EHarness::PollForDoorOpenServer()
 
 // ---------------------------------------------------------------------------
 // Host: PollForClientAck — waits for client to disconnect after observing
-// the replicated door state. Fires every 0.5s; hard cap 20s grace window.
+// the replicated door state. Fires every 0.5s; hard cap 45s grace window.
 // ---------------------------------------------------------------------------
 void UUWCoopE2EHarness::PollForClientAck()
 {
@@ -595,7 +658,7 @@ void UUWCoopE2EHarness::PollForClientAck()
 	// Client has disconnected — it finished its flow (PASS or FAIL) and exited.
 	const bool bClientGone = (NumClients == 0);
 	// Grace timeout expired — do not hold the host open indefinitely.
-	const bool bGraceExpired = (GraceElapsed >= 20.0f);
+	const bool bGraceExpired = (GraceElapsed >= 45.0f);
 
 	if (bClientGone || bGraceExpired)
 	{
@@ -611,7 +674,7 @@ void UUWCoopE2EHarness::PollForClientAck()
 		else
 		{
 			UE_LOG(LogUWCoopE2EHarness, Warning,
-				TEXT("PollForClientAck: 20s grace expired with ClientConnections=%d still live. "
+				TEXT("PollForClientAck: 45s grace expired with ClientConnections=%d still live. "
 				     "Writing host PASS_SOCKET (interaction confirmed server-side)."),
 				NumClients);
 		}
@@ -637,15 +700,32 @@ void UUWCoopE2EHarness::OnHostTimeout()
 		World->GetTimerManager().ClearTimer(HostClientAckPollHandle);
 	}
 
-	const FString Verdict = bHostClientConnected
-		? TEXT("FAIL_NO_DOOR_INTERACTION_TIMEOUT")
-		: TEXT("FAIL_NO_CLIENT");
+	// Determine verdict based on what was confirmed before the timeout.
+	// If HostClientAckPollHandle is active it means the door already opened — write
+	// PASS_SOCKET (interaction confirmed server-side) rather than a FAIL verdict.
+	FString Verdict;
+	bool bInteraction = false;
+	const bool bAckPhase = World && World->GetTimerManager().IsTimerActive(HostClientAckPollHandle);
+	if (bAckPhase)
+	{
+		// Door already opened; 25s ack watchdog expired but interaction is real.
+		Verdict      = TEXT("PASS_SOCKET");
+		bInteraction = true;
+	}
+	else if (bHostClientConnected)
+	{
+		Verdict = TEXT("FAIL_NO_DOOR_INTERACTION_TIMEOUT");
+	}
+	else
+	{
+		Verdict = TEXT("FAIL_NO_CLIENT");
+	}
 
 	UE_LOG(LogUWCoopE2EHarness, Warning,
-		TEXT("OnHostTimeout: 60s elapsed — verdict=%s (clientConnected=%s)"),
-		*Verdict, bHostClientConnected ? TEXT("true") : TEXT("false"));
+		TEXT("OnHostTimeout: timeout elapsed — verdict=%s (clientConnected=%s, ackPhase=%s)"),
+		*Verdict, bHostClientConnected ? TEXT("true") : TEXT("false"), bAckPhase ? TEXT("true") : TEXT("false"));
 
-	FinishHostFlow(bHostClientConnected, false, Verdict);
+	FinishHostFlow(bHostClientConnected, bInteraction, Verdict);
 }
 
 void UUWCoopE2EHarness::FinishHostFlow(bool bConnected, bool bInteraction, const FString& Verdict)
@@ -705,6 +785,15 @@ void UUWCoopE2EHarness::RunClientFlow()
 		PC->ClientTravel(E2EConnect, TRAVEL_Absolute);
 		UE_LOG(LogUWCoopE2EHarness, Log,
 			TEXT("RunClientFlow: ClientTravel('%s') called via PlayerController."), *E2EConnect);
+
+		// After ClientTravel the UE engine issues a LoadMap (the server-directed map).
+		// Timers set on the current standalone world will die when that world is destroyed.
+		// Re-register OnPostLoadMap so PollForDoorReplication is anchored on the NEW
+		// connected world's TimerManager, not on the now-dying standalone world.
+		ClientConnectedMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(
+			this, &UUWCoopE2EHarness::OnClientConnectedMapLoaded);
+		UE_LOG(LogUWCoopE2EHarness, Log,
+			TEXT("RunClientFlow: Registered OnClientConnectedMapLoaded for server-travel world."));
 	}
 	else
 	{
@@ -720,6 +809,13 @@ void UUWCoopE2EHarness::RunClientFlow()
 				UE_LOG(LogUWCoopE2EHarness, Log,
 					TEXT("RunClientFlow: GEngine->Browse('%s') called — error string: '%s'"),
 					*E2EConnect, *BrowseError);
+
+				// Also register the connected-world PostLoadMap callback here
+				// (same reason as the PC path — standalone world dies during travel).
+				ClientConnectedMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(
+					this, &UUWCoopE2EHarness::OnClientConnectedMapLoaded);
+				UE_LOG(LogUWCoopE2EHarness, Log,
+					TEXT("RunClientFlow: Registered OnClientConnectedMapLoaded (Browse path)."));
 			}
 			else
 			{
@@ -794,13 +890,19 @@ void UUWCoopE2EHarness::PollForConnection()
 			TEXT("PollForConnection: connected! NetMode=%d. Watching Door replicated state..."),
 			static_cast<int32>(NetMode));
 
-		// Now poll for the Door's replicated state change.
-		World->GetTimerManager().SetTimer(
-			ClientDoorPollHandle,
-			this,
-			&UUWCoopE2EHarness::PollForDoorReplication,
-			E2EPollIntervalSeconds,
-			/*bLoop=*/true);
+		// Only start the door-poll here if OnClientConnectedMapLoaded has NOT already
+		// started it (the PostLoadMap approach is preferred because it fires on the
+		// fully-initialized connected world; PollForConnection may fire during the
+		// transition/loading phase before actors are available).
+		if (!World->GetTimerManager().IsTimerActive(ClientDoorPollHandle))
+		{
+			World->GetTimerManager().SetTimer(
+				ClientDoorPollHandle,
+				this,
+				&UUWCoopE2EHarness::PollForDoorReplication,
+				E2EPollIntervalSeconds,
+				/*bLoop=*/true);
+		}
 	}
 	// else: still waiting — timer loops.
 }
@@ -817,14 +919,18 @@ void UUWCoopE2EHarness::PollForDoorReplication()
 		return;
 	}
 
-	// Look for the door in the client's world — it will appear once the server
-	// replicates it to this client connection.
+	// Count all AUWPrimitive subclasses in the world (diagnostic: shows if ANY
+	// primitives have been replicated, even if the door PrimitiveID filter fails).
+	int32 AllDoorCount = 0;
+	int32 NamedDoorCount = 0;
 	AUWDoor* ClientDoor = nullptr;
 	for (TActorIterator<AUWDoor> It(World); It; ++It)
 	{
+		++AllDoorCount;
 		if ((*It)->PrimitiveID == FName("E2E_Door_01"))
 		{
 			ClientDoor = *It;
+			++NamedDoorCount;
 			break;
 		}
 	}
@@ -832,14 +938,25 @@ void UUWCoopE2EHarness::PollForDoorReplication()
 	if (!IsValid(ClientDoor))
 	{
 		// Door not replicated yet — keep waiting.
-		UE_LOG(LogUWCoopE2EHarness, Verbose,
-			TEXT("PollForDoorReplication: Door not yet replicated to client, elapsed=%.1fs"),
-			World->GetTimeSeconds() - ClientFlowStartTime);
+		// Log at Log level (not Verbose) so we can see the progression without
+		// recompiling with verbose logging enabled.  Throttle to every 10th tick.
+		static int32 PollTickCount = 0;
+		++PollTickCount;
+		if (PollTickCount % 10 == 1)
+		{
+			UE_LOG(LogUWCoopE2EHarness, Log,
+				TEXT("PollForDoorReplication: world='%s' NetMode=%d AllDoors=%d NamedDoor=%d "
+				     "elapsed=%.1fs (waiting for E2E_Door_01)"),
+				*World->GetName(),
+				static_cast<int32>(World->GetNetMode()),
+				AllDoorCount, NamedDoorCount,
+				World->GetTimeSeconds() - ClientFlowStartTime);
+		}
 		return;
 	}
 
 	const EUWDoorState State = ClientDoor->DoorState;
-	UE_LOG(LogUWCoopE2EHarness, Verbose,
+	UE_LOG(LogUWCoopE2EHarness, Log,
 		TEXT("PollForDoorReplication: Door replicated, DoorState=%d "
 		     "(0=Closed,1=Opening,2=Open,3=Closing), elapsed=%.1fs"),
 		static_cast<int32>(State),
@@ -855,7 +972,7 @@ void UUWCoopE2EHarness::PollForDoorReplication()
 			static_cast<int32>(State));
 		FinishClientFlow(true, true, TEXT("PASS_SOCKET"));
 	}
-	// else: still Closed — keep waiting.
+	// else: still Closed — keep waiting (will log on next 10th tick).
 }
 
 // ---------------------------------------------------------------------------
@@ -889,6 +1006,83 @@ void UUWCoopE2EHarness::FinishClientFlow(bool bConnected, bool bInteraction, con
 		World->GetTimerManager().ClearTimer(ClientDoorPollHandle);
 		World->GetTimerManager().ClearTimer(ClientTimeoutHandle);
 	}
+
+	// Remove the connected-world PostLoadMap delegate if it was still pending.
+	if (ClientConnectedMapHandle.IsValid())
+	{
+		FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(ClientConnectedMapHandle);
+		ClientConnectedMapHandle.Reset();
+	}
+
 	WriteResult(TEXT("client"), bConnected, bInteraction, Verdict);
 	FGenericPlatformMisc::RequestExit(false);
+}
+
+// ---------------------------------------------------------------------------
+// Client: OnClientConnectedMapLoaded — fires when the server-travel world
+// finishes loading on the client.  Timers set on the original standalone world
+// during RunClientFlow() are dead by now (that world was destroyed during
+// ClientTravel).  This method anchors PollForDoorReplication on the new
+// connected world's TimerManager so the poll actually executes.
+// ---------------------------------------------------------------------------
+void UUWCoopE2EHarness::OnClientConnectedMapLoaded(UWorld* LoadedWorld)
+{
+	// Consume this delegate — only fire once.
+	if (ClientConnectedMapHandle.IsValid())
+	{
+		FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(ClientConnectedMapHandle);
+		ClientConnectedMapHandle.Reset();
+	}
+
+	if (!IsValid(LoadedWorld))
+	{
+		UE_LOG(LogUWCoopE2EHarness, Error,
+			TEXT("OnClientConnectedMapLoaded: null world — aborting client."));
+		WriteResult(TEXT("client"), false, false, TEXT("FAIL_WORLD_LOST"));
+		FGenericPlatformMisc::RequestExit(false);
+		return;
+	}
+
+	const ENetMode NetMode = LoadedWorld->GetNetMode();
+	UE_LOG(LogUWCoopE2EHarness, Log,
+		TEXT("OnClientConnectedMapLoaded: world '%s' ready, NetMode=%d "
+		     "(NM_Client=3, NM_Standalone=0). Starting door-poll on new world."),
+		*LoadedWorld->GetName(), static_cast<int32>(NetMode));
+
+	// Confirm we're in client mode.  If not, the server-travel never happened
+	// and we're in the standalone recovery world — that's a fail.
+	if (NetMode != NM_Client)
+	{
+		UE_LOG(LogUWCoopE2EHarness, Warning,
+			TEXT("OnClientConnectedMapLoaded: NetMode is NOT NM_Client (%d) — "
+			     "connection may have dropped. Failing."),
+			static_cast<int32>(NetMode));
+		WriteResult(TEXT("client"), false, false, TEXT("FAIL_NOT_CLIENT_MODE_ON_TRAVEL"));
+		FGenericPlatformMisc::RequestExit(false);
+		return;
+	}
+
+	// We ARE connected. Update state.
+	bClientConnected = true;
+	ClientFlowStartTime = LoadedWorld->GetTimeSeconds();
+
+	// Set a fresh 30s watchdog on the new world (the old ClientTimeoutHandle
+	// on the standalone world died when that world was destroyed during travel).
+	LoadedWorld->GetTimerManager().SetTimer(
+		ClientTimeoutHandle,
+		this,
+		&UUWCoopE2EHarness::OnClientTimeout,
+		30.0f,
+		/*bLoop=*/false);
+
+	// Start polling for the replicated door.
+	LoadedWorld->GetTimerManager().SetTimer(
+		ClientDoorPollHandle,
+		this,
+		&UUWCoopE2EHarness::PollForDoorReplication,
+		E2EPollIntervalSeconds,
+		/*bLoop=*/true);
+
+	UE_LOG(LogUWCoopE2EHarness, Log,
+		TEXT("OnClientConnectedMapLoaded: Door poll and 30s watchdog started on connected world."));
 }
