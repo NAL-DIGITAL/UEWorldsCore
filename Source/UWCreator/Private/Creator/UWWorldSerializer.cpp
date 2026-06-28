@@ -36,6 +36,18 @@ bool UUWWorldSerializer::ShouldSerializeProperty(FProperty* Prop)
 		return false;
 	}
 
+	// ConnectedPrimitives holds live in-world object refs that are managed exclusively by
+	// the Document.Connections array (written by WorldToDocument, restored by DocumentToWorld
+	// Phase 4 via AddConnection).  Serialising it into FUWActorRecord::Properties produces
+	// dangling soft-object paths that point back into the *source* world; re-importing them
+	// in DocumentToWorld Phase 2 (ApplyProperties) would then silently overwrite the
+	// authoritative connection wiring.  Excluding the property removes the double-wiring
+	// problem at the source without discarding any connection data.
+	if (Prop->GetFName() == FName(TEXT("ConnectedPrimitives")))
+	{
+		return false;
+	}
+
 	return true;
 }
 
@@ -739,16 +751,6 @@ bool UUWWorldSerializer::DocumentToWorld(const UObject* WorldContextObject, cons
 		if (SpawnedActor)
 		{
 			SpawnedActors.Add(Record.ActorID, SpawnedActor);
-
-			// ConnectedPrimitives is UPROPERTY(EditAnywhere) so ExtractProperties serialises it
-			// as text-exported object refs.  Those refs may resolve to stale actors from the
-			// source world if it is still alive, causing phantom entries in the array.
-			// Phase 4 is the authoritative source for connections, so clear any
-			// property-imported refs now to avoid duplicates.
-			if (AUWPrimitive* Prim = Cast<AUWPrimitive>(SpawnedActor))
-			{
-				Prim->ClearConnections();
-			}
 		}
 		else
 		{

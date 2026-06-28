@@ -170,23 +170,34 @@ bool FE2ESerializeRoundtrip::RunTest(const FString& Parameters)
 		}
 	}
 
-	TestNotNull(TEXT("Reloaded AUWSwitch found in dest world (PrimitiveID=Switch_E2E_01)"),
-		ReloadedSwitch);
-	TestNotNull(TEXT("Reloaded AUWDoor found in dest world (PrimitiveID=Door_E2E_01)"),
-		ReloadedDoor);
+	// Critical actors: if either failed to spawn the round-trip is broken.
+	// Abort rather than silently skipping the connection identity checks below.
+	if (!TestNotNull(TEXT("Reloaded AUWSwitch found in dest world (PrimitiveID=Switch_E2E_01)"),
+			ReloadedSwitch))
+	{
+		SourceWorld->DestroyWorld(false);
+		DestWorld->DestroyWorld(false);
+		return false;
+	}
+
+	if (!TestNotNull(TEXT("Reloaded AUWDoor found in dest world (PrimitiveID=Door_E2E_01)"),
+			ReloadedDoor))
+	{
+		SourceWorld->DestroyWorld(false);
+		DestWorld->DestroyWorld(false);
+		return false;
+	}
 
 	// The wire Switch ──► Door must survive the full round-trip.
-	if (ReloadedSwitch)
-	{
-		TestEqual(TEXT("Reloaded Switch has exactly 1 connection (wire survived round-trip)"),
-			ReloadedSwitch->GetConnectionCount(), 1);
+	// Both actors are confirmed non-null above, so these assertions are unconditional.
+	// Note: PrimitiveID restoration relies on the explicit assignment in RecordToActor
+	// ("Primitive->PrimitiveID = FName(*Record.ActorID)") which overrides any value
+	// that ApplyProperties may have written from the serialized Properties map.
+	TestEqual(TEXT("Reloaded Switch has exactly 1 connection (wire survived round-trip)"),
+		ReloadedSwitch->GetConnectionCount(), 1);
 
-		if (ReloadedDoor && ReloadedSwitch->GetConnectionCount() > 0)
-		{
-			TestTrue(TEXT("Reloaded Switch is connected to Reloaded Door"),
-				ReloadedSwitch->HasConnection(ReloadedDoor));
-		}
-	}
+	TestTrue(TEXT("Reloaded Switch is connected to Reloaded Door"),
+		ReloadedSwitch->HasConnection(ReloadedDoor));
 
 	// =========================================================
 	// CLEANUP — mirror CollapsibleStructureTests / FogOfWarTests pattern
