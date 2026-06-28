@@ -739,6 +739,16 @@ bool UUWWorldSerializer::DocumentToWorld(const UObject* WorldContextObject, cons
 		if (SpawnedActor)
 		{
 			SpawnedActors.Add(Record.ActorID, SpawnedActor);
+
+			// ConnectedPrimitives is UPROPERTY(EditAnywhere) so ExtractProperties serialises it
+			// as text-exported object refs.  Those refs may resolve to stale actors from the
+			// source world if it is still alive, causing phantom entries in the array.
+			// Phase 4 is the authoritative source for connections, so clear any
+			// property-imported refs now to avoid duplicates.
+			if (AUWPrimitive* Prim = Cast<AUWPrimitive>(SpawnedActor))
+			{
+				Prim->ClearConnections();
+			}
 		}
 		else
 		{
