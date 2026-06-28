@@ -141,8 +141,8 @@ bool FUWCoopInProcReplication::RunTest(const FString& Parameters)
 	}
 
 	// Verify the connection survived the round-trip through the .uwld file.
-	TestEqual(TEXT("ServerSwitch has connection count >= 1 (wire survived .uwld reload)"),
-		ServerSwitch->GetConnectionCount() >= 1, true);
+	TestTrue(TEXT("ServerSwitch has connection count >= 1 (wire survived .uwld reload)"),
+		ServerSwitch->GetConnectionCount() >= 1);
 
 	// Activate both primitives so Toggle() / Open() succeed.
 	// In NM_Standalone HasAuthority() == true so Activate() runs directly.
@@ -167,16 +167,17 @@ bool FUWCoopInProcReplication::RunTest(const FString& Parameters)
 		static_cast<int32>(ServerDoor->DoorState));
 
 	// ======================================================================
-	// PHASE 3 — Client OnRep callback path (Fallback A, clearly labeled)
+	// PHASE 3 — OnRep callback path (Fallback A, clearly labeled)
 	//
-	// Simulate what happens when the network layer delivers a replicated
-	// DoorState update to a client:
-	//   1. Net deserializer sets DoorState directly on the client actor.
-	//   2. Replication machinery calls OnRep_DoorState() immediately after.
+	// Asserts that OnRep_DoorState() does NOT corrupt DoorState when called with
+	// Opening or Open.  This verifies the callback contract only — it does NOT
+	// prove that the value crosses a real socket boundary.  Real socket replication
+	// is covered by the 2-process path in Task 8 (UWCoopE2EHarness::RunClientFlow).
 	//
-	// We reproduce both steps using a "client proxy" Door in a second world.
-	// ProcessEvent bypasses C++ access modifiers exactly as UE's replication
-	// machinery does when invoking ReplicatedUsing callbacks.
+	// Mechanism: spawn a "client proxy" Door in a second isolated world, write
+	// DoorState directly (simulating what UE's net deserializer does), then invoke
+	// OnRep_DoorState() via ProcessEvent — the exact call sequence UE's replication
+	// machinery uses for ReplicatedUsing callbacks.
 	// ======================================================================
 
 	UE_LOG(LogUWCoopE2ETest, Log,

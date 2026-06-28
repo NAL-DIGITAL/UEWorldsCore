@@ -9,11 +9,10 @@
 class UWorld;
 
 /**
- * UUWCoopE2EHarness — co-op E2E test harness skeleton (Task 7 of 10).
+ * UUWCoopE2EHarness — co-op E2E test harness (Task 7 skeleton, Task 8 real socket path).
  *
- * Provides the arg-parsing surface, world-loading pipeline, and result-writing
- * machinery that all downstream E2E tasks build on.  Task 8 will extend
- * RunHostFlow / RunClientFlow with a real two-process socket path.
+ * Provides the arg-parsing surface, world-loading pipeline, result-writing machinery,
+ * and (Task 8) the real two-process listen-server + client socket lifecycle.
  *
  * -----------------------------------------------------------------------
  * Parsed command-line arguments (populated by ParseE2EArgs):
@@ -24,11 +23,15 @@ class UWorld;
  *
  *   -E2EWorld=<path.uwld>
  *       Absolute path to the .uwld artifact to load via LoadWorldFromFile.
+ *       IMPORTANT: paths containing spaces must be double-quoted on the command
+ *       line (FParse::Value honours quotes in the same way the OS shell does).
+ *       Example: -E2EWorld="C:\My Worlds\level.uwld"
  *
  *   -E2EResult=<path.json>
  *       Destination for the JSON result file written by WriteResult.
  *       If empty, WriteResult skips the file write but still emits the
  *       E2E_RESULT sentinel log line.
+ *       Paths with spaces must also be double-quoted.
  *
  *   -E2EPort=<int>          (default 7777)
  *       Listen port (host) or connect port (client).
@@ -37,8 +40,28 @@ class UWorld;
  *       Host address for the client role.
  *
  *   -E2EMode=inproc|sockets
- *       Replication mode.  "inproc" = this task's OnRep callback path;
- *       "sockets" = Task 8's real NetDriver path.
+ *       Replication mode.  "inproc" = in-proc OnRep callback path (Task 7);
+ *       "sockets" = real 2-process UIpNetDriver path (Task 8).
+ * -----------------------------------------------------------------------
+ *
+ * Two-process socket flow (Task 8):
+ *
+ *   HOST process  (-E2ERole=host  -E2EMode=sockets -E2EWorld=... -E2EPort=7777)
+ *     Initialize() → ParseE2EArgs → PostLoadMap → RunHostFlow()
+ *       ├─ GetWorld()->Listen(FURL with ?listen)     ← opens UIpNetDriver
+ *       ├─ LoadWorldFromFile(E2EWorldPath, World)    ← spawns Switch + Door
+ *       ├─ Poll ClientConnections.Num() ≥ 1   (60s timeout → FAIL_NO_CLIENT)
+ *       ├─ ServerSwitch->Toggle()             ← door opens server-side
+ *       ├─ Poll Door->DoorState != Closed     ← confirms server interaction
+ *       └─ WriteResult("host", true, true, "PASS_SOCKET") → FGenericPlatformMisc::RequestExit
+ *
+ *   CLIENT process  (-E2ERole=client -E2EMode=sockets -E2EConnect=127.0.0.1:7777)
+ *     Initialize() → ParseE2EArgs → PostLoadMap → RunClientFlow()
+ *       ├─ PlayerController->ClientTravel(E2EConnect)  ← connects to host
+ *       ├─ Poll world NetMode != NM_Standalone         ← confirm connected
+ *       ├─ Poll Door actor DoorState != Closed         ← receives replicated state
+ *       └─ WriteResult("client", true, true, "PASS_SOCKET") → FGenericPlatformMisc::RequestExit
+ *
  * -----------------------------------------------------------------------
  *
  * Usage in automation tests (without a full GameInstance):
@@ -46,7 +69,6 @@ class UWorld;
  *   UUWCoopE2EHarness* H = NewObject<UUWCoopE2EHarness>(GetTransientPackage());
  *   UWorld* W = UWorld::CreateWorld(EWorldType::Game, false);
  *   H->LoadWorldFromFile(WorldPath, W);
- *   // ... test logic ...
  *   H->WriteResult("test", false, true, "PASS_ONREP_CALLBACK_PATH");
  *   W->DestroyWorld(false);
  */
@@ -56,6 +78,11 @@ class UWGAMEPLAY_API UUWCoopE2EHarness : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	// ========== Subsystem lifecycle ==========
+
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
 	// ========== Parsed E2E Args ==========
 
 	/** true when -E2ERole is present — harness is in active E2E pipeline mode. */
@@ -84,6 +111,9 @@ public:
 	/**
 	 * Parse E2E command-line arguments from FCommandLine::Get().
 	 * Populates all E2E* member fields.
+	 *
+	 * Uses FParse::Value which honours double-quoted strings, so paths containing
+	 * spaces work correctly when the caller wraps them in quotes on the command line.
 	 *
 	 * @return true if -E2ERole is present (E2E pipeline active), false otherwise.
 	 *         When false the caller should skip all E2E logic (normal gameplay).
@@ -130,23 +160,93 @@ public:
 	void WriteResult(const FString& Role, bool bConnected, bool bInteractionObserved,
 	                 const FString& Verdict);
 
-	// ========== Host / Client Flows (Task 8 forward-placeholders) ==========
-	//
-	// NOTE: RunHostFlow and RunClientFlow are INTENTIONAL Task 8 stubs.
-	// They are clearly labeled and NOT exercised by Task 7 tests.
-	// Task 8 will replace these bodies with the real 2-process socket lifecycle.
+	// ========== Host / Client Flows (Task 8 real socket implementation) ==========
 
 	/**
-	 * STUB (Task 8): Host flow — will establish a listen NetDriver, load world,
-	 * accept client connection, coordinate interaction, and write result.
-	 * Currently writes UNIMPLEMENTED_TASK8 to result.
+	 * Host flow — establishes a listen NetDriver on E2EPort, loads world,
+	 * waits for a client connection, actuates the Switch, and writes result.
+	 *
+	 * Called automatically from the PostLoadMap delegate when -E2ERole=host is set.
+	 * Bounded by a 60s outer timeout; writes FAIL_NO_CLIENT on timeout.
 	 */
 	void RunHostFlow();
 
 	/**
-	 * STUB (Task 8): Client flow — will connect to host, receive world data,
-	 * run the client-side interaction, and write result.
-	 * Currently writes UNIMPLEMENTED_TASK8 to result.
+	 * Client flow — travels to E2EConnect address, waits for the Door's replicated
+	 * DoorState to become non-Closed, and writes result.
+	 *
+	 * Called automatically from the PostLoadMap delegate when -E2ERole=client is set.
+	 * Bounded by a 60s outer timeout; writes FAIL_NO_REPLICATION on timeout.
 	 */
 	void RunClientFlow();
+
+private:
+	// ── Host flow state ──────────────────────────────────────────────────
+
+	/** Wall-clock start time (seconds) of the current host flow phase. */
+	float HostFlowStartTime = 0.0f;
+
+	/** true once a client connection has been confirmed (ClientConnections.Num() >= 1). */
+	bool bHostClientConnected = false;
+
+	/** true once the Switch→Door interaction has been triggered server-side. */
+	bool bHostInteractionTriggered = false;
+
+	/** Timer handle for the host connection-wait poll loop. */
+	FTimerHandle HostPollTimerHandle;
+
+	/** Timer handle for the host interaction-wait loop. */
+	FTimerHandle HostInteractTimerHandle;
+
+	/** Timer handle for the host hard-timeout watchdog. */
+	FTimerHandle HostTimeoutHandle;
+
+	// ── Client flow state ────────────────────────────────────────────────
+
+	/** Wall-clock start time (seconds) of the current client flow phase. */
+	float ClientFlowStartTime = 0.0f;
+
+	/** true once the client world's NetMode is no longer NM_Standalone. */
+	bool bClientConnected = false;
+
+	/** Timer handle for the client connection poll loop. */
+	FTimerHandle ClientConnPollHandle;
+
+	/** Timer handle for the client Door-replication poll loop. */
+	FTimerHandle ClientDoorPollHandle;
+
+	/** Timer handle for the client hard-timeout watchdog. */
+	FTimerHandle ClientTimeoutHandle;
+
+	// ── PostLoadMap delegate ─────────────────────────────────────────────
+
+	/** Handle for the FCoreUObjectDelegates::PostLoadMapWithWorld subscription. */
+	FDelegateHandle PostLoadMapHandle;
+
+	/** Called once when the first game world finishes loading. Dispatches the role flow. */
+	void OnPostLoadMap(UWorld* LoadedWorld);
+
+	// ── Internal helpers ─────────────────────────────────────────────────
+
+	/** Host: called on each poll tick while waiting for a client connection. */
+	void PollForClient();
+
+	/** Host: called on each poll tick while waiting for the Door to open server-side. */
+	void PollForDoorOpenServer();
+
+	/** Host: fires when the total 60s timeout elapses without success. */
+	void OnHostTimeout();
+
+	/** Client: called on each poll tick while waiting for net connection. */
+	void PollForConnection();
+
+	/** Client: called on each poll tick while watching the Door's replicated state. */
+	void PollForDoorReplication();
+
+	/** Client: fires when the total 60s timeout elapses without success. */
+	void OnClientTimeout();
+
+	/** Write result, clear all timers for this role, and request process exit. */
+	void FinishHostFlow(bool bConnected, bool bInteraction, const FString& Verdict);
+	void FinishClientFlow(bool bConnected, bool bInteraction, const FString& Verdict);
 };
