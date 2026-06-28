@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 /**
- * E2E gate: UWBuildWorld commandlet artifact test.
+ * E2E gate: UWBuildWorld artifact tests.
  *
  * Two tests:
  *   UEWorlds.E2E.BuildWorldArtifact      — unit/integration: scene + round-trip (no I/O)
@@ -11,9 +11,14 @@
  * the fallback for environments where `-run=UWBuildWorld` crashes due to the pre-existing
  * StateTreeEditorModule/GEditor assertion in UE 5.8 commandlet mode.
  *
+ * Output path override (BuildWorldArtifactFile):
+ *   1. Command-line flag:  -E2EOut="<abs-path>"
+ *   2. Environment var:    UW_E2E_OUT=<abs-path>
+ *   3. Default:            <ProjectDir>/../artifacts/e2e/world.uwld
+ *
  * TDD order:
  *   Step 1 — this test fails (BuildE2EScene undefined)
- *   Step 2 — implement commandlet, rebuild → test passes
+ *   Step 2 — implement helpers, rebuild → test passes
  *
  * Test: UEWorlds.E2E.BuildWorldArtifact
  * Test: UEWorlds.E2E.BuildWorldArtifactFile
@@ -27,10 +32,12 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/Parse.h"
+#include "Misc/CommandLine.h"
+#include "HAL/PlatformMisc.h"
 
-// Include the commandlet header — both helpers are declared there
-// and defined in UWBuildWorldCommandlet.cpp (same UWTests module).
-#include "UWBuildWorldCommandlet.h"
+// Free-function helpers (scene-builder, SHA-256, save pipeline)
+#include "UWBuildWorldHelpers.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogUWBuildWorldTest, Log, All);
 
@@ -105,11 +112,15 @@ bool FUWBuildWorldArtifact::RunTest(const FString& Parameters)
 // UEWorlds.E2E.BuildWorldArtifactFile
 //
 // Writes the real .uwld artifact to disk and logs SHA-256 + byte size.
-// This is the automation-runner equivalent of `UWBuildWorldCommandlet::Main`
+// This is the automation-runner equivalent of the former commandlet Main()
 // for environments where -run=UWBuildWorld cannot execute (StateTreeEditorModule
 // startup crash in UE 5.8 commandlet mode).
 //
-// Output path: artifacts/e2e/world.uwld (relative to project root).
+// Output path resolution (first non-empty wins):
+//   1. -E2EOut=<path>  from FCommandLine::Get()
+//   2. env var UW_E2E_OUT
+//   3. default: <ProjectDir>/../artifacts/e2e/world.uwld
+//
 // Log lines (machine-parseable):
 //   E2E_UWLD_SHA256=<hexlower>
 //   E2E_UWLD_BYTES=<n>
@@ -121,7 +132,35 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWBuildWorldArtifactFile,
 bool FUWBuildWorldArtifactFile::RunTest(const FString& Parameters)
 {
 	// =====================================================================
-	// PHASE 1 — Build scene
+	// PHASE 1 — Resolve output path (flag > env > default)
+	// =====================================================================
+
+	FString OutPath;
+
+	// 1. Try -E2EOut=<path> from command line
+	FParse::Value(FCommandLine::Get(), TEXT("E2EOut="), OutPath);
+
+	// 2. Fall back to environment variable
+	if (OutPath.IsEmpty())
+	{
+		OutPath = FPlatformMisc::GetEnvironmentVariable(TEXT("UW_E2E_OUT"));
+	}
+
+	// 3. Fall back to default location
+	if (OutPath.IsEmpty())
+	{
+		OutPath = FPaths::ConvertRelativePathToFull(
+			FPaths::Combine(FPaths::ProjectDir(), TEXT("../artifacts/e2e/world.uwld")));
+	}
+	else
+	{
+		OutPath = FPaths::ConvertRelativePathToFull(OutPath);
+	}
+
+	UE_LOG(LogUWBuildWorldTest, Log, TEXT("E2E artifact output path: %s"), *OutPath);
+
+	// =====================================================================
+	// PHASE 2 — Build scene
 	// =====================================================================
 
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
@@ -137,7 +176,7 @@ bool FUWBuildWorldArtifactFile::RunTest(const FString& Parameters)
 	}
 
 	// =====================================================================
-	// PHASE 2 — Serialize to binary buffer
+	// PHASE 3 — Serialize to binary buffer
 	// =====================================================================
 
 	const FUWWorldDocument Doc = UUWWorldSerializer::WorldToDocument(World);
@@ -158,14 +197,8 @@ bool FUWBuildWorldArtifactFile::RunTest(const FString& Parameters)
 	}
 
 	// =====================================================================
-	// PHASE 3 — Write artifact to disk
+	// PHASE 4 — Write artifact to disk
 	// =====================================================================
-
-	// Resolve output path: <ProjectDir>/../artifacts/e2e/world.uwld
-	// FPaths::ProjectDir() = .../NALWorlds/NALWorlds/ (project is inside NALWorlds/ subfolder)
-	// One level up lands at .../NALWorlds/ which contains the artifacts/ directory.
-	const FString OutPath = FPaths::ConvertRelativePathToFull(
-		FPaths::Combine(FPaths::ProjectDir(), TEXT("../artifacts/e2e/world.uwld")));
 
 	const FString OutDir = FPaths::GetPath(OutPath);
 	IFileManager::Get().MakeDirectory(*OutDir, /*Tree=*/true);
@@ -173,18 +206,27 @@ bool FUWBuildWorldArtifactFile::RunTest(const FString& Parameters)
 	const bool bSaved = FFileHelper::SaveArrayToFile(Buffer, *OutPath);
 	TestTrue(TEXT("Artifact saved to disk"), bSaved);
 
+	// Assert the file actually exists on disk (not just bSaved==true)
+	if (bSaved)
+	{
+		const bool bFileExists = IFileManager::Get().FileExists(*OutPath);
+		TestTrue(TEXT("Artifact file exists on disk after save"), bFileExists);
+	}
+
 	if (bSaved)
 	{
 		// =====================================================================
-		// PHASE 4 — SHA-256 (Windows BCrypt CNG) and sentinel log lines
+		// PHASE 5 — SHA-256 (Windows BCrypt CNG) and sentinel log lines
 		// =====================================================================
 
 		const FString Sha256Lower = UWComputeSHA256HexFromBuffer(Buffer);
-		TestFalse(TEXT("SHA-256 hex is non-empty"), Sha256Lower.IsEmpty());
+
+		// M-1 fix: assert non-empty (not inverted)
+		TestTrue(TEXT("SHA-256 hex is non-empty"), !Sha256Lower.IsEmpty());
 
 		if (!Sha256Lower.IsEmpty())
 		{
-			// Machine-parseable sentinel lines (same format as commandlet)
+			// Machine-parseable sentinel lines (same format as the former commandlet)
 			UE_LOG(LogUWBuildWorldTest, Log, TEXT("E2E_UWLD_SHA256=%s"), *Sha256Lower);
 			UE_LOG(LogUWBuildWorldTest, Log, TEXT("E2E_UWLD_BYTES=%d"), Buffer.Num());
 			UE_LOG(LogUWBuildWorldTest, Log,
