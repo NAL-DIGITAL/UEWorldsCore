@@ -4,6 +4,7 @@
 #include "Marketplace/UWMarketplaceSubsystem.h"
 #include "Marketplace/UWMarketplaceTypes.h"
 #include "UObject/Package.h"
+#include "Helpers/UWTestHelpers.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -38,7 +39,7 @@ bool FUWMarketplaceCreateListingNoEconomyTest::RunTest(const FString& Parameters
 	AddExpectedError(TEXT("EconomySubsystem"),
 		EAutomationExpectedErrorFlags::Contains, /*Occurrences=*/ -1, /*bIsRegex=*/ false);
 
-	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(GetTransientPackage());
+	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(UWTest::NewTestGameInstance());
 	TestNotNull(TEXT("Subsystem"), Sub);
 
 	FUWMarketListing L = UWMarketplaceTest::MakeListing();
@@ -60,7 +61,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWMarketplaceCreateListingInvalidFieldsTest,
 
 bool FUWMarketplaceCreateListingInvalidFieldsTest::RunTest(const FString& Parameters)
 {
-	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(GetTransientPackage());
+	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(UWTest::NewTestGameInstance());
 
 	// Missing ItemID
 	{
@@ -104,7 +105,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWMarketplaceUnknownListingTest,
 
 bool FUWMarketplaceUnknownListingTest::RunTest(const FString& Parameters)
 {
-	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(GetTransientPackage());
+	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(UWTest::NewTestGameInstance());
 	const FGuid Bogus = FGuid::NewGuid();
 	FUniqueNetIdRepl Whoever;
 
@@ -131,7 +132,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWMarketplaceFeeCalculationTest,
 
 bool FUWMarketplaceFeeCalculationTest::RunTest(const FString& Parameters)
 {
-	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(GetTransientPackage());
+	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(UWTest::NewTestGameInstance());
 
 	Sub->MarketplaceFeePercent = 5.0f;
 	TestEqual(TEXT("5%% of 1000 = 50"), Sub->CalculateFee(1000), (int64)50);
@@ -154,7 +155,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWMarketplaceEmptyPlayerListingsTest,
 
 bool FUWMarketplaceEmptyPlayerListingsTest::RunTest(const FString& Parameters)
 {
-	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(GetTransientPackage());
+	UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(UWTest::NewTestGameInstance());
 	FUniqueNetIdRepl Seller;
 
 	const TArray<FUWMarketListing> Result = Sub->GetPlayerListings(Seller);

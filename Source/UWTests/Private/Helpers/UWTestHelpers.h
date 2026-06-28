@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "Engine/World.h"
+#include "Engine/GameInstance.h"
+#include "Engine/Engine.h"
 #include "Primitives/UWPrimitive.h"
 #include "Character/UWCharacterTypes.h"
 #include "Creator/UWWorldSerializer.h"
@@ -12,6 +14,35 @@
 
 namespace UWTest
 {
+	/**
+	 * Create a transient UGameInstance suitable as an outer for UGameInstanceSubsystem
+	 * NewObject calls in automation tests.
+	 *
+	 * UGameInstanceSubsystem declares ClassWithin=UGameInstance, so NewObject<T> must
+	 * receive a UGameInstance (or subclass) as its outer — passing GetTransientPackage()
+	 * violates the assertion and crashes in -game strict mode.
+	 *
+	 * Usage:
+	 *   UGameInstance* GI = UWTest::NewTestGameInstance();
+	 *   UUWMarketplaceSubsystem* Sub = NewObject<UUWMarketplaceSubsystem>(GI);
+	 *
+	 * The returned instance is owned by GEngine (or GetTransientPackage() as fallback)
+	 * and lives until the next GC cycle; tests do not need to destroy it.
+	 *
+	 * For UWorldSubsystem (ClassWithin=World), use NewObject<T>(SomeUWorld*) instead.
+	 */
+	inline UGameInstance* NewTestGameInstance()
+	{
+		UObject* Outer = GEngine ? static_cast<UObject*>(GEngine) : GetTransientPackage();
+		UGameInstance* GI = NewObject<UGameInstance>(Outer);
+		// Do NOT call GI->Init() — it tries to create a LocalPlayer and a full engine
+		// world context, which is not available in headless automation tests.
+		// The subsystem ctors we test do not call GetGameInstance()->GetWorld() at
+		// construction time; they are invoked after Initialize() which we skip.
+		return GI;
+	}
+
+
 	/** Create a minimal signal payload for testing */
 	inline FUWSignalPayload MakePayload(FName Name = NAME_None, float Value = 0.f, bool bBool = false)
 	{

@@ -7,6 +7,7 @@
 #include "TechTree/UWTechTreeTypes.h"
 #include "Core/UWCoreDelegates.h"
 #include "UObject/Package.h"
+#include "Helpers/UWTestHelpers.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -91,7 +92,7 @@ bool FUWTechTreeInsufficientResourcesTest::RunTest(const FString& Parameters)
 	Mock.Bind();
 	ON_SCOPE_EXIT { Mock.Unbind(); };
 
-	UUWTechTreeSubsystem* Sub = NewObject<UUWTechTreeSubsystem>(GetTransientPackage());
+	UUWTechTreeSubsystem* Sub = NewObject<UUWTechTreeSubsystem>(UWTest::NewTestGameInstance());
 	UUWTechTreeAsset* Tree = UWTechTreeTest::BuildSampleTree();
 	TestTrue(TEXT("LoadTree succeeds"), Sub->LoadTree(Tree));
 
@@ -133,7 +134,7 @@ bool FUWTechTreeChargeRollbackTest::RunTest(const FString& Parameters)
 	Mock.Bind();
 	ON_SCOPE_EXIT { Mock.Unbind(); };
 
-	UUWTechTreeSubsystem* Sub = NewObject<UUWTechTreeSubsystem>(GetTransientPackage());
+	UUWTechTreeSubsystem* Sub = NewObject<UUWTechTreeSubsystem>(UWTest::NewTestGameInstance());
 	UUWTechTreeAsset* Tree = UWTechTreeTest::BuildSampleTree();
 	Sub->LoadTree(Tree);
 
@@ -173,7 +174,7 @@ bool FUWTechTreeCancelRefundsCommittedOnlyTest::RunTest(const FString& Parameter
 	Mock.Bind();
 	ON_SCOPE_EXIT { Mock.Unbind(); };
 
-	UUWTechTreeSubsystem* Sub = NewObject<UUWTechTreeSubsystem>(GetTransientPackage());
+	UUWTechTreeSubsystem* Sub = NewObject<UUWTechTreeSubsystem>(UWTest::NewTestGameInstance());
 	UUWTechTreeAsset* Tree = UWTechTreeTest::BuildSampleTree();
 	Sub->LoadTree(Tree);
 
@@ -229,7 +230,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWTechTreeTopoSortTest,
 
 bool FUWTechTreeTopoSortTest::RunTest(const FString& Parameters)
 {
-	UUWTechTreeSubsystem* Sub = NewObject<UUWTechTreeSubsystem>(GetTransientPackage());
+	UUWTechTreeSubsystem* Sub = NewObject<UUWTechTreeSubsystem>(UWTest::NewTestGameInstance());
 	UUWTechTreeAsset* Tree = UWTechTreeTest::BuildSampleTree();
 	Sub->LoadTree(Tree);
 

@@ -43,6 +43,7 @@
 #include "Primitives/UWPrimitive.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
+#include "Helpers/UWTestHelpers.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogUWCoopE2ETest, Log, All);
 
@@ -75,9 +76,12 @@ bool FUWCoopInProcReplication::RunTest(const FString& Parameters)
 
 	const FString WorldPath = TEXT("B:\\Developer\\UE\\NALWorlds\\artifacts\\e2e\\world.uwld");
 
-	// Create harness via NewObject — subsystem Init() is not called, but the methods
-	// ParseE2EArgs / LoadWorldFromFile / WriteResult do not require GameInstance.
-	UUWCoopE2EHarness* Harness = NewObject<UUWCoopE2EHarness>(GetTransientPackage());
+	// Create harness via NewObject with a valid UGameInstance outer.
+	// UUWCoopE2EHarness is a UGameInstanceSubsystem (ClassWithin=UGameInstance), so
+	// GetTransientPackage() is not a valid outer in -game strict mode.
+	// The methods used here (LoadWorldFromFile / WriteResult) do not call
+	// GetGameInstance() — they only need the object to exist and be addressable.
+	UUWCoopE2EHarness* Harness = NewObject<UUWCoopE2EHarness>(UWTest::NewTestGameInstance());
 	if (!TestNotNull(TEXT("UUWCoopE2EHarness created via NewObject"), Harness))
 	{
 		return false;
