@@ -79,8 +79,10 @@ void UUWCoopE2EHarness::Deinitialize()
 	if (UWorld* W = GetWorld())
 	{
 		W->GetTimerManager().ClearTimer(HostPollTimerHandle);
+		W->GetTimerManager().ClearTimer(HostSettleTimerHandle);
 		W->GetTimerManager().ClearTimer(HostInteractTimerHandle);
 		W->GetTimerManager().ClearTimer(HostTimeoutHandle);
+		W->GetTimerManager().ClearTimer(HostClientAckPollHandle);
 		W->GetTimerManager().ClearTimer(ClientConnPollHandle);
 		W->GetTimerManager().ClearTimer(ClientDoorPollHandle);
 		W->GetTimerManager().ClearTimer(ClientTimeoutHandle);
@@ -411,12 +413,40 @@ void UUWCoopE2EHarness::PollForClient()
 
 	UE_LOG(LogUWCoopE2EHarness, Log,
 		TEXT("PollForClient: client connected (ClientConnections=%d). "
-		     "Triggering Switch→Door interaction..."), NumClients);
+		     "Waiting 1s for client channel to settle before actuating Switch..."), NumClients);
 
 	// -----------------------------------------------------------------------
-	// Step 4: Server-side interaction — find E2E_Switch_01 and toggle it.
-	// All primitives were spawned in step 1 with server authority.
+	// Step 4 (deferred): Start a 1s settle timer before actuating the switch.
+	// This gives the client time to replicate its PlayerController and prime
+	// its replication channel so it can receive the door-state delta that
+	// follows the Switch→Door interaction.
 	// -----------------------------------------------------------------------
+	static constexpr float E2ESettleDelaySeconds = 1.0f;
+	World->GetTimerManager().SetTimer(
+		HostSettleTimerHandle,
+		this,
+		&UUWCoopE2EHarness::OnHostSettleComplete,
+		E2ESettleDelaySeconds,
+		/*bLoop=*/false);
+}
+
+// ---------------------------------------------------------------------------
+// Host: OnHostSettleComplete — fires 1s after client connected.
+// Performs the actual Switch→Door actuation now that the client channel
+// has had time to initialise and receive initial actor bundles.
+// ---------------------------------------------------------------------------
+void UUWCoopE2EHarness::OnHostSettleComplete()
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(World))
+	{
+		FinishHostFlow(bHostClientConnected, false, TEXT("FAIL_WORLD_LOST"));
+		return;
+	}
+
+	UE_LOG(LogUWCoopE2EHarness, Log,
+		TEXT("OnHostSettleComplete: settle delay elapsed — finding Switch/Door and actuating."));
+
 	AUWSwitch* ServerSwitch = nullptr;
 	AUWDoor*   ServerDoor   = nullptr;
 
@@ -436,11 +466,10 @@ void UUWCoopE2EHarness::PollForClient()
 	if (!IsValid(ServerSwitch) || !IsValid(ServerDoor))
 	{
 		UE_LOG(LogUWCoopE2EHarness, Warning,
-			TEXT("PollForClient: could not find E2E_Switch_01 / E2E_Door_01 in the world. "
-			     "The .uwld file may not have been loaded, or actor IDs differ. "
-			     "Waiting 2s then checking Door state directly..."));
+			TEXT("OnHostSettleComplete: could not find E2E_Switch_01 / E2E_Door_01. "
+			     "Proceeding to door-state poll directly..."));
 
-		// Still proceed to door poll — door may exist without switch.
+		// Still poll for the door — it may exist without the switch if .uwld load was partial.
 		World->GetTimerManager().SetTimer(
 			HostInteractTimerHandle,
 			this,
@@ -450,22 +479,22 @@ void UUWCoopE2EHarness::PollForClient()
 		return;
 	}
 
-	// Activate both so authority checks pass in NM_ListenServer.
+	// Activate both so authority checks pass on the listen server (NM_ListenServer).
 	ServerSwitch->Activate();
 	ServerDoor->Activate();
 
-	// Toggle switch — chain fires: Toggle → BroadcastStateChange → SendSignal →
+	// Toggle switch — signal chain: Toggle → BroadcastStateChange → SendSignal →
 	// Door.ReceiveSignal → Door.Open() → DoorState = Opening.
-	// On the listen server, HasAuthority() == true so the server-side path runs directly.
+	// HasAuthority() is true on the listen server so the server path runs directly.
 	const bool bToggled = ServerSwitch->Toggle(nullptr);
 	bHostInteractionTriggered = bToggled;
 
 	UE_LOG(LogUWCoopE2EHarness, Log,
-		TEXT("PollForClient: Switch.Toggle() returned %s. "
+		TEXT("OnHostSettleComplete: Switch.Toggle() returned %s. "
 		     "Waiting for Door to enter non-Closed state..."),
 		bToggled ? TEXT("true") : TEXT("false"));
 
-	// Poll for the door to actually change state (may take one tick for the door anim).
+	// Poll for the door to actually change state (may take one tick for door anim).
 	World->GetTimerManager().SetTimer(
 		HostInteractTimerHandle,
 		this,
@@ -519,8 +548,76 @@ void UUWCoopE2EHarness::PollForDoorOpenServer()
 		World->GetTimerManager().ClearTimer(HostInteractTimerHandle);
 		UE_LOG(LogUWCoopE2EHarness, Log,
 			TEXT("PollForDoorOpenServer: Door is non-Closed (state=%d). "
-			     "Host interaction confirmed. Writing PASS_SOCKET."),
+			     "Host interaction confirmed. "
+			     "Starting client-ack grace wait (up to 20s) for client to observe replication..."),
 			static_cast<int32>(ServerDoor->DoorState));
+
+		// -----------------------------------------------------------------------
+		// Grace wait — keep the session alive so the replication bundle containing
+		// the updated DoorState can be delivered to and acknowledged by the client.
+		// We poll ClientConnections.Num(): once the client observes the door state
+		// and writes its result it calls RequestExit, which disconnects from the
+		// host (ClientConnections drops to 0). We treat that as the ack signal.
+		// Hard cap: 20s so the host never hangs.
+		// -----------------------------------------------------------------------
+		HostClientAckStartTime = World->GetTimeSeconds();
+		World->GetTimerManager().SetTimer(
+			HostClientAckPollHandle,
+			this,
+			&UUWCoopE2EHarness::PollForClientAck,
+			E2EPollIntervalSeconds,
+			/*bLoop=*/true);
+	}
+	// else: still waiting — timer loops.
+}
+
+// ---------------------------------------------------------------------------
+// Host: PollForClientAck — waits for client to disconnect after observing
+// the replicated door state. Fires every 0.5s; hard cap 20s grace window.
+// ---------------------------------------------------------------------------
+void UUWCoopE2EHarness::PollForClientAck()
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(World))
+	{
+		FinishHostFlow(true, true, TEXT("PASS_SOCKET"));
+		return;
+	}
+
+	UNetDriver* NetDriver = World->GetNetDriver();
+	const int32 NumClients = NetDriver ? NetDriver->ClientConnections.Num() : 0;
+	const float GraceElapsed = World->GetTimeSeconds() - HostClientAckStartTime;
+
+	UE_LOG(LogUWCoopE2EHarness, Verbose,
+		TEXT("PollForClientAck: ClientConnections=%d, grace_elapsed=%.1fs"),
+		NumClients, GraceElapsed);
+
+	// Client has disconnected — it finished its flow (PASS or FAIL) and exited.
+	const bool bClientGone = (NumClients == 0);
+	// Grace timeout expired — do not hold the host open indefinitely.
+	const bool bGraceExpired = (GraceElapsed >= 20.0f);
+
+	if (bClientGone || bGraceExpired)
+	{
+		World->GetTimerManager().ClearTimer(HostClientAckPollHandle);
+
+		if (bClientGone)
+		{
+			UE_LOG(LogUWCoopE2EHarness, Log,
+				TEXT("PollForClientAck: client disconnected after %.1fs — "
+				     "client observed replication and exited. Writing host PASS_SOCKET."),
+				GraceElapsed);
+		}
+		else
+		{
+			UE_LOG(LogUWCoopE2EHarness, Warning,
+				TEXT("PollForClientAck: 20s grace expired with ClientConnections=%d still live. "
+				     "Writing host PASS_SOCKET (interaction confirmed server-side)."),
+				NumClients);
+		}
+
+		// Host interaction is confirmed regardless — we already verified server-side.
+		// The client's result file will determine the end-to-end verdict.
 		FinishHostFlow(true, true, TEXT("PASS_SOCKET"));
 	}
 	// else: still waiting — timer loops.
@@ -535,7 +632,9 @@ void UUWCoopE2EHarness::OnHostTimeout()
 	if (World)
 	{
 		World->GetTimerManager().ClearTimer(HostPollTimerHandle);
+		World->GetTimerManager().ClearTimer(HostSettleTimerHandle);
 		World->GetTimerManager().ClearTimer(HostInteractTimerHandle);
+		World->GetTimerManager().ClearTimer(HostClientAckPollHandle);
 	}
 
 	const FString Verdict = bHostClientConnected
@@ -554,7 +653,9 @@ void UUWCoopE2EHarness::FinishHostFlow(bool bConnected, bool bInteraction, const
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(HostPollTimerHandle);
+		World->GetTimerManager().ClearTimer(HostSettleTimerHandle);
 		World->GetTimerManager().ClearTimer(HostInteractTimerHandle);
+		World->GetTimerManager().ClearTimer(HostClientAckPollHandle);
 		World->GetTimerManager().ClearTimer(HostTimeoutHandle);
 	}
 	WriteResult(TEXT("host"), bConnected, bInteraction, Verdict);

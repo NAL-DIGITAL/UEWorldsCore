@@ -195,11 +195,25 @@ private:
 	/** Timer handle for the host connection-wait poll loop. */
 	FTimerHandle HostPollTimerHandle;
 
+	/** Timer handle for the 1s settle delay after client connects (before actuation). */
+	FTimerHandle HostSettleTimerHandle;
+
 	/** Timer handle for the host interaction-wait loop. */
 	FTimerHandle HostInteractTimerHandle;
 
-	/** Timer handle for the host hard-timeout watchdog. */
+	/** Timer handle for the hard-timeout watchdog. */
 	FTimerHandle HostTimeoutHandle;
+
+	/**
+	 * Timer handle for polling client-ack phase.
+	 * After door opens server-side the host waits here (up to 20s) for
+	 * ClientConnections to drop to 0, indicating the client acknowledged
+	 * replication and exited cleanly.
+	 */
+	FTimerHandle HostClientAckPollHandle;
+
+	/** Wall-clock time when the client-ack wait phase started (for 20s grace timeout). */
+	float HostClientAckStartTime = 0.0f;
 
 	// ── Client flow state ────────────────────────────────────────────────
 
@@ -231,8 +245,22 @@ private:
 	/** Host: called on each poll tick while waiting for a client connection. */
 	void PollForClient();
 
+	/**
+	 * Host: fires 1s after the client first connects.
+	 * A short settle gives the client time to replicate its PlayerController
+	 * and prime its replication channel before we actuate the Switch→Door chain.
+	 */
+	void OnHostSettleComplete();
+
 	/** Host: called on each poll tick while waiting for the Door to open server-side. */
 	void PollForDoorOpenServer();
+
+	/**
+	 * Host: called on each poll tick during the client-ack grace window.
+	 * Waits up to 20s for ClientConnections to drop to 0, which signals
+	 * that the client observed the replicated door state and exited cleanly.
+	 */
+	void PollForClientAck();
 
 	/** Host: fires when the total 60s timeout elapses without success. */
 	void OnHostTimeout();
