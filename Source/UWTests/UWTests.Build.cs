@@ -28,9 +28,6 @@ public class UWTests : ModuleRules
 			"NetCore",
 			"EnhancedInput",
 			"NavigationSystem",
-			"GeometryCore",            // FDynamicMesh3, FDynamicMeshAABBTree3 (BreachableWall raycast tests)
-			"GeometryFramework",       // UDynamicMeshComponent::ProcessMesh
-			"GeometryScriptingCore",   // AppendBox to build a known test wall
 			"SignificanceManager",
 			"ALS",                 // Bridge tests reference ALS types
 			"ALSXT",               // Bridge tests reference ALSXT types
