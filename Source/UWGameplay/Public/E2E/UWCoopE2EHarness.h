@@ -64,9 +64,11 @@ class UWorld;
  *
  * -----------------------------------------------------------------------
  *
- * Usage in automation tests (without a full GameInstance):
+ * Usage in automation tests (requires a UGameInstance outer — UGameInstanceSubsystem
+ * does not accept GetTransientPackage() as its outer):
  *
- *   UUWCoopE2EHarness* H = NewObject<UUWCoopE2EHarness>(GetTransientPackage());
+ *   UGameInstance* GI = UWTest::NewTestGameInstance(GetWorld());
+ *   UUWCoopE2EHarness* H = GI->GetSubsystem<UUWCoopE2EHarness>();
  *   UWorld* W = UWorld::CreateWorld(EWorldType::Game, false);
  *   H->LoadWorldFromFile(WorldPath, W);
  *   H->WriteResult("test", false, true, "PASS_ONREP_CALLBACK_PATH");
@@ -203,6 +205,14 @@ private:
 	/** true once the Switch→Door interaction has been triggered server-side. */
 	bool bHostInteractionTriggered = false;
 
+	/**
+	 * true once PollForDoorOpenServer confirms the Door's DoorState is non-Closed.
+	 * Set before the client-ack grace window starts.  Used by OnHostTimeout to decide
+	 * the verdict: if the door opened server-side the interaction is real regardless of
+	 * whether the ack-phase timer was still active when the watchdog fired.
+	 */
+	bool bDoorOpenedServerSide = false;
+
 	/** Timer handle for the host connection-wait poll loop. */
 	FTimerHandle HostPollTimerHandle;
 
@@ -239,6 +249,12 @@ private:
 
 	/** Timer handle for the client Door-replication poll loop. */
 	FTimerHandle ClientDoorPollHandle;
+
+	/**
+	 * Tick counter for PollForDoorReplication log throttling (was static local — now a
+	 * member so it resets correctly if RunClientFlow is re-entered, e.g. in tests).
+	 */
+	int32 DoorPollTickCount = 0;
 
 	/** Timer handle for the client hard-timeout watchdog. */
 	FTimerHandle ClientTimeoutHandle;

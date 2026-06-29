@@ -413,6 +413,7 @@ void UUWCoopE2EHarness::RunHostFlow()
 	HostFlowStartTime = World->GetTimeSeconds();
 	bHostClientConnected = false;
 	bHostInteractionTriggered = false;
+	bDoorOpenedServerSide = false;
 
 	// Hard-timeout watchdog — fires if the total flow exceeds 60s.
 	World->GetTimerManager().SetTimer(
@@ -593,6 +594,10 @@ void UUWCoopE2EHarness::PollForDoorOpenServer()
 
 	if (bDoorMoved)
 	{
+		// Mark that the server-side door opened — used by OnHostTimeout to decide the
+		// verdict honestly even if the ack-phase timer has already been cleared by then.
+		bDoorOpenedServerSide = true;
+
 		World->GetTimerManager().ClearTimer(HostInteractTimerHandle);
 
 		// Interaction is confirmed — reset the 60s watchdog with enough time for the
@@ -701,14 +706,18 @@ void UUWCoopE2EHarness::OnHostTimeout()
 	}
 
 	// Determine verdict based on what was confirmed before the timeout.
-	// If HostClientAckPollHandle is active it means the door already opened — write
-	// PASS_SOCKET (interaction confirmed server-side) rather than a FAIL verdict.
+	//
+	// IMPORTANT: we use bDoorOpenedServerSide (set in PollForDoorOpenServer the moment
+	// the door transitions to non-Closed) rather than IsTimerActive(HostClientAckPollHandle).
+	// IsTimerActive is unreliable here because OnHostTimeout clears the ack handle above
+	// BEFORE the check would execute, always yielding false — meaning the host would write
+	// a FAIL verdict even when the door did genuinely open server-side.
 	FString Verdict;
 	bool bInteraction = false;
-	const bool bAckPhase = World && World->GetTimerManager().IsTimerActive(HostClientAckPollHandle);
-	if (bAckPhase)
+	if (bDoorOpenedServerSide)
 	{
-		// Door already opened; 25s ack watchdog expired but interaction is real.
+		// Door opened server-side; the ack-grace window expired before the client
+		// disconnected, but the authoritative server-side interaction is confirmed.
 		Verdict      = TEXT("PASS_SOCKET");
 		bInteraction = true;
 	}
@@ -722,8 +731,11 @@ void UUWCoopE2EHarness::OnHostTimeout()
 	}
 
 	UE_LOG(LogUWCoopE2EHarness, Warning,
-		TEXT("OnHostTimeout: timeout elapsed — verdict=%s (clientConnected=%s, ackPhase=%s)"),
-		*Verdict, bHostClientConnected ? TEXT("true") : TEXT("false"), bAckPhase ? TEXT("true") : TEXT("false"));
+		TEXT("OnHostTimeout: timeout elapsed — verdict=%s "
+		     "(clientConnected=%s, doorOpenedServerSide=%s)"),
+		*Verdict,
+		bHostClientConnected      ? TEXT("true") : TEXT("false"),
+		bDoorOpenedServerSide     ? TEXT("true") : TEXT("false"));
 
 	FinishHostFlow(bHostClientConnected, bInteraction, Verdict);
 }
@@ -843,6 +855,7 @@ void UUWCoopE2EHarness::RunClientFlow()
 	// -----------------------------------------------------------------------
 	ClientFlowStartTime = World->GetTimeSeconds();
 	bClientConnected = false;
+	DoorPollTickCount = 0;
 
 	// Hard-timeout watchdog.
 	World->GetTimerManager().SetTimer(
@@ -887,22 +900,16 @@ void UUWCoopE2EHarness::PollForConnection()
 		bClientConnected = true;
 
 		UE_LOG(LogUWCoopE2EHarness, Log,
-			TEXT("PollForConnection: connected! NetMode=%d. Watching Door replicated state..."),
+			TEXT("PollForConnection: connected! NetMode=%d. "
+			     "OnClientConnectedMapLoaded is the single owner of the door-poll start."),
 			static_cast<int32>(NetMode));
 
-		// Only start the door-poll here if OnClientConnectedMapLoaded has NOT already
-		// started it (the PostLoadMap approach is preferred because it fires on the
-		// fully-initialized connected world; PollForConnection may fire during the
-		// transition/loading phase before actors are available).
-		if (!World->GetTimerManager().IsTimerActive(ClientDoorPollHandle))
-		{
-			World->GetTimerManager().SetTimer(
-				ClientDoorPollHandle,
-				this,
-				&UUWCoopE2EHarness::PollForDoorReplication,
-				E2EPollIntervalSeconds,
-				/*bLoop=*/true);
-		}
+		// Do NOT start ClientDoorPollHandle here.  PollForConnection runs on the OLD
+		// standalone world whose TimerManager dies during ClientTravel; any timer started
+		// here would be silently orphaned on the destroyed world.
+		// OnClientConnectedMapLoaded (registered before ClientTravel) fires once the NEW
+		// connected world finishes loading and anchors PollForDoorReplication on its
+		// TimerManager — that is the single, authoritative start point for the door poll.
 	}
 	// else: still waiting — timer loops.
 }
@@ -940,9 +947,10 @@ void UUWCoopE2EHarness::PollForDoorReplication()
 		// Door not replicated yet — keep waiting.
 		// Log at Log level (not Verbose) so we can see the progression without
 		// recompiling with verbose logging enabled.  Throttle to every 10th tick.
-		static int32 PollTickCount = 0;
-		++PollTickCount;
-		if (PollTickCount % 10 == 1)
+		// DoorPollTickCount is a member (reset at flow start) so it doesn't persist
+		// across test runs the way a static local would.
+		++DoorPollTickCount;
+		if (DoorPollTickCount % 10 == 1)
 		{
 			UE_LOG(LogUWCoopE2EHarness, Log,
 				TEXT("PollForDoorReplication: world='%s' NetMode=%d AllDoors=%d NamedDoor=%d "
@@ -1076,6 +1084,13 @@ void UUWCoopE2EHarness::OnClientConnectedMapLoaded(UWorld* LoadedWorld)
 		/*bLoop=*/false);
 
 	// Start polling for the replicated door.
+	// Clear any stale handle first (defensive: the standalone world's timer manager is
+	// dead at this point so the handle is invalid, but ClearTimer is safe on dead handles).
+	// This is the SINGLE owner of ClientDoorPollHandle — PollForConnection no longer
+	// starts this timer, avoiding the race where a timer on the old standalone world
+	// dies silently during travel and leaves the door poll un-started on the new world.
+	DoorPollTickCount = 0;
+	LoadedWorld->GetTimerManager().ClearTimer(ClientDoorPollHandle);
 	LoadedWorld->GetTimerManager().SetTimer(
 		ClientDoorPollHandle,
 		this,
@@ -1084,5 +1099,5 @@ void UUWCoopE2EHarness::OnClientConnectedMapLoaded(UWorld* LoadedWorld)
 		/*bLoop=*/true);
 
 	UE_LOG(LogUWCoopE2EHarness, Log,
-		TEXT("OnClientConnectedMapLoaded: Door poll and 30s watchdog started on connected world."));
+		TEXT("OnClientConnectedMapLoaded: Door poll (single-owner) and 30s watchdog started on connected world."));
 }
