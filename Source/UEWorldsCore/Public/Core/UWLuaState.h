@@ -83,6 +83,13 @@ public:
 	/** Try to consume one spawn slot under the per-second budget. Returns true if allowed. */
 	bool TryConsumeSpawnBudget();
 
+	/** Seed the per-VM deterministic PRNG used by uw.random() for replayable worlds. */
+	UFUNCTION(BlueprintCallable, Category = "UW|Lua")
+	void SetRandomSeed(int32 NewSeed) { DeterministicRng.Initialize(NewSeed); }
+
+	/** Per-VM deterministic RNG stream backing uw.random(min, max). */
+	FRandomStream DeterministicRng = FRandomStream(1337);
+
 	// --- Execution ---
 
 	/** Execute a Lua code string. Returns true on success, error message on failure. */
@@ -187,6 +194,7 @@ private:
 	// === Debug ===
 	static int Lua_Log(lua_State* L);
 	static int Lua_Warn(lua_State* L);
+	static int Lua_Seed(lua_State* L);
 	static int Lua_Random(lua_State* L);
 
 	// === Helper ===

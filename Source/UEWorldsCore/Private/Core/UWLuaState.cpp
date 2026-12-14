@@ -250,6 +250,7 @@ void UUWLuaState::RegisterUWAPI(lua_State* InL)
 		// Debug
 		{"log", Lua_Log},
 		{"warn", Lua_Warn},
+		{"seed", Lua_Seed},
 		{"random", Lua_Random},
 		// Asset discovery
 		{"get_spawnable_classes", Lua_GetSpawnableClasses},
@@ -874,11 +875,28 @@ int UUWLuaState::Lua_Warn(lua_State* L)
 	return 0;
 }
 
+int UUWLuaState::Lua_Seed(lua_State* L)
+{
+	const int32 SeedValue = static_cast<int32>(luaL_checkinteger(L, 1));
+	if (UUWLuaState* State = GetUWState(L))
+	{
+		State->SetRandomSeed(SeedValue);
+	}
+	return 0;
+}
+
 int UUWLuaState::Lua_Random(lua_State* L)
 {
-	float Min = static_cast<float>(luaL_checknumber(L, 1));
-	float Max = static_cast<float>(luaL_checknumber(L, 2));
-	lua_pushnumber(L, FMath::RandRange(Min, Max));
+	const float Min = static_cast<float>(luaL_checknumber(L, 1));
+	const float Max = static_cast<float>(luaL_checknumber(L, 2));
+	if (UUWLuaState* State = GetUWState(L))
+	{
+		lua_pushnumber(L, State->DeterministicRng.FRandRange(Min, Max));
+	}
+	else
+	{
+		lua_pushnumber(L, FMath::RandRange(Min, Max));
+	}
 	return 1;
 }
 

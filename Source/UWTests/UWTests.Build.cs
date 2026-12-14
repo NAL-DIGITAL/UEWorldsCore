@@ -8,12 +8,6 @@ public class UWTests : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		// BCrypt CNG for SHA-256 in E2E artifact tests (Win Vista+, always available)
-		if (Target.Platform == UnrealTargetPlatform.Win64)
-		{
-			PublicSystemLibraries.Add("Bcrypt.lib");
-		}
-
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Core",

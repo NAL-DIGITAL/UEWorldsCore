@@ -9,10 +9,13 @@
 
 #include "Misc/AutomationTest.h"
 #include "Core/UWLuaState.h"
+#include "Core/UWLuaContextProvider.h"
 #include "Core/UWSignalDepth.h"
 #include "Core/UWSimulationTags.h"
+#include "Core/UWStyleBible.h"
 #include "Creator/UWWorldFormat.h"
 #include "Creator/UWWorldSerializer.h"
+#include "../E2E/UWBuildWorldHelpers.h"
 #include "Stages/UWVisionLocalAdapter.h"
 #include "UWEcoSimSubsystem.h"
 #include "UWMacroEconomySubsystem.h"
@@ -279,6 +282,102 @@ bool FUWAutoLabelModularFeatureTest::RunTest(const FString& Parameters)
 	// In full NALWorldsEditor (where UWVisionTagger is enabled), the provider must be registered cleanly.
 	const bool bAvailable = IModularFeatures::Get().IsModularFeatureAvailable(FeatureName);
 	TestTrue(TEXT("UWVisionTagger registered IUWLocalVisionClassifierFeature"), bAvailable);
+	return true;
+}
+
+// ============================================================================
+// 8. Deterministic Replay PRNG in UWLuaState (uw.seed + uw.random)
+// ============================================================================
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FUWLuaDeterministicRngTest,
+	"UEWorlds.Core.LuaDeterministicRng",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FUWLuaDeterministicRngTest::RunTest(const FString& Parameters)
+{
+	TStrongObjectPtr<UUWLuaState> LuaA(NewObject<UUWLuaState>(GetTransientPackage()));
+	TStrongObjectPtr<UUWLuaState> LuaB(NewObject<UUWLuaState>(GetTransientPackage()));
+	LuaA->GetLuaState(nullptr);
+	LuaB->GetLuaState(nullptr);
+
+	const FString Script = TEXT(
+		"uw.seed(424242)\n"
+		"local a1, a2, a3 = uw.random(0, 1000), uw.random(0, 1000), uw.random(0, 1000)\n"
+		"uw.seed(424242)\n"
+		"local b1, b2, b3 = uw.random(0, 1000), uw.random(0, 1000), uw.random(0, 1000)\n"
+		"assert(a1 == b1 and a2 == b2 and a3 == b3, 'deterministic sequence mismatch')\n"
+		"uw.seed(999999)\n"
+		"local c1 = uw.random(0, 1000)\n"
+		"assert(c1 ~= a1, 'different seed should diverge')\n"
+	);
+
+	FString ErrA, ErrB;
+	TestTrue(TEXT("VM A deterministic RNG script passed"), LuaA->ExecuteLuaString(Script, ErrA));
+	TestTrue(TEXT("VM B deterministic RNG script passed"), LuaB->ExecuteLuaString(Script, ErrB));
+	TestTrue(TEXT("API Reference documents uw.seed"), UUWLuaContextProvider::GetAPIReference().Contains(TEXT("uw.seed")));
+	return true;
+}
+
+// ============================================================================
+// 9. World Style Bible JSON Round-Trip & Prompt Injection
+// ============================================================================
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FUWStyleBibleRoundTripTest,
+	"UEWorlds.Creator.StyleBiblePromptAndRoundTrip",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FUWStyleBibleRoundTripTest::RunTest(const FString& Parameters)
+{
+	FUWWorldDocument Doc;
+	Doc.Metadata.WorldName = TEXT("ScrapyardArena");
+	Doc.Metadata.StyleBible.Theme = TEXT("Brutalist desert scrapyard at golden hour");
+	Doc.Metadata.StyleBible.LightingPreset = TEXT("GoldenHour");
+	Doc.Metadata.StyleBible.PaletteKeywords = { TEXT("Rust"), TEXT("Sandstone"), TEXT("TealAccent") };
+	Doc.Metadata.StyleBible.AllowedAssetPacks = { TEXT("JankYardCore"), TEXT("IndustrialKit") };
+	Doc.Metadata.StyleBible.GuidanceNotes = TEXT("Keep silhouettes chunky and readable; avoid neon cyber props.");
+
+	const FString Json = UUWWorldSerializer::DocumentToJson(Doc);
+	FUWWorldDocument Loaded;
+	TestTrue(TEXT("StyleBible document round-trips through JSON"), UUWWorldSerializer::JsonToDocument(Json, Loaded));
+	TestEqual(TEXT("Theme preserved"), Loaded.Metadata.StyleBible.Theme, Doc.Metadata.StyleBible.Theme);
+	TestEqual(TEXT("LightingPreset preserved"), Loaded.Metadata.StyleBible.LightingPreset, Doc.Metadata.StyleBible.LightingPreset);
+	TestEqual(TEXT("PaletteKeywords count preserved"), Loaded.Metadata.StyleBible.PaletteKeywords.Num(), 3);
+	TestEqual(TEXT("AllowedAssetPacks count preserved"), Loaded.Metadata.StyleBible.AllowedAssetPacks.Num(), 2);
+
+	const FString Prompt = Loaded.Metadata.StyleBible.FormatForPrompt();
+	TestTrue(TEXT("Prompt contains Style Bible header"), Prompt.Contains(TEXT("World Style Bible")));
+	TestTrue(TEXT("Prompt contains theme"), Prompt.Contains(TEXT("Brutalist desert scrapyard")));
+	TestTrue(TEXT("Prompt contains palette"), Prompt.Contains(TEXT("Rust, Sandstone, TealAccent")));
+	return true;
+}
+
+// ============================================================================
+// 10. Cross-Platform RFC 6234 SHA-256 NIST Test Vectors (no Bcrypt.lib)
+// ============================================================================
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FUWCrossPlatformSHA256Test,
+	"UEWorlds.E2E.CrossPlatformSHA256Vectors",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FUWCrossPlatformSHA256Test::RunTest(const FString& Parameters)
+{
+	auto HashAscii = [](const char* Str) -> FString
+	{
+		TArray<uint8> Buf;
+		const int32 Len = FCStringAnsi::Strlen(Str);
+		Buf.Append(reinterpret_cast<const uint8*>(Str), Len);
+		return UWComputeSHA256HexFromBuffer(Buf);
+	};
+
+	TestEqual(TEXT("SHA-256(\"\")"),
+		HashAscii(""),
+		FString(TEXT("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")));
+	TestEqual(TEXT("SHA-256(\"abc\")"),
+		HashAscii("abc"),
+		FString(TEXT("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")));
+	TestEqual(TEXT("SHA-256(448-bit NIST vector)"),
+		HashAscii("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+		FString(TEXT("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")));
 	return true;
 }
 

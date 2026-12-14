@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Core/UWStyleBible.h"
 #include "UWLuaContextProvider.generated.h"
 
 /**
@@ -60,6 +61,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW|Context")
 	static FString GetAPIReference();
 
+	/** Set the active world's Style Bible (injected into CollectFullContext for AI Editor). */
+	UFUNCTION(BlueprintCallable, Category = "UW|Context")
+	void SetStyleBible(const FUWWorldStyleBible& InStyleBible) { ActiveStyleBible = InStyleBible; }
+
+	/** Get the currently active Style Bible. */
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "UW|Context")
+	const FUWWorldStyleBible& GetStyleBible() const { return ActiveStyleBible; }
+
+	/** Format the active Style Bible for prompt injection (empty if unset). */
+	UFUNCTION(BlueprintCallable, Category = "UW|Context")
+	FString CollectStyleBible() const { return ActiveStyleBible.FormatForPrompt(); }
+
 	/** Max nearby actors to include in context */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Context")
 	int32 DefaultMaxNearbyActors = 30;
@@ -67,4 +80,7 @@ public:
 	/** Radius for nearby actor search */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Context")
 	float DefaultNearbyRadius = 5000.0f;
+
+private:
+	FUWWorldStyleBible ActiveStyleBible;
 };

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "JsonObjectWrapper.h"
+#include "Core/UWStyleBible.h"
 #include "Creator/UWLevelLink.h"
 #include "UWWorldFormat.generated.h"
 
@@ -217,6 +218,10 @@ struct UWCREATOR_API FUWWorldMetadata
 	/** World-level settings (key -> value) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	TMap<FString, FUWPropertyValue> Settings;
+
+	/** Style Bible constraints for style-locked AI world authoring */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FUWWorldStyleBible StyleBible;
 };
 
 /** Complete world document — the root serialization unit */

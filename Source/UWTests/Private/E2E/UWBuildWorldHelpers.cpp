@@ -33,74 +33,108 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
-// SHA-256 via Windows BCrypt CNG (available Win Vista+, no extra SDK needed)
-// Bcrypt.lib is linked via UWTests.Build.cs PublicSystemLibraries — no #pragma comment needed.
-#include "Windows/AllowWindowsPlatformTypes.h"
-THIRD_PARTY_INCLUDES_START
-#include <bcrypt.h>
-// NT_SUCCESS is defined in <ntstatus.h> / WDK — define it here if not already present
-#ifndef NT_SUCCESS
-#define NT_SUCCESS(Status) (((NTSTATUS)(Status)) >= 0)
-#endif
-THIRD_PARTY_INCLUDES_END
-#include "Windows/HideWindowsPlatformTypes.h"
-
+// Cross-platform RFC 6234 SHA-256 (zero OS library dependencies — compiles cleanly on Win64/Linux/Mac)
 DEFINE_LOG_CATEGORY_STATIC(LogUWBuildWorldHelpers, Log, All);
 
 // ---------------------------------------------------------------------------
-//  Internal SHA-256 helper using Windows BCrypt CNG
+//  Internal cross-platform RFC 6234 SHA-256 helper
 // ---------------------------------------------------------------------------
+
+namespace UWPortableSHA256
+{
+	static constexpr uint32 K[64] = {
+		0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
+		0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
+		0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
+		0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
+		0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+		0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
+		0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+		0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
+	};
+
+	static FORCEINLINE uint32 RotR(uint32 X, uint32 N) { return (X >> N) | (X << (32u - N)); }
+
+	static void TransformBlock(uint32 State[8], const uint8 Block[64])
+	{
+		uint32 W[64];
+		for (int32 i = 0; i < 16; ++i)
+		{
+			W[i] = (static_cast<uint32>(Block[i * 4]) << 24)
+				| (static_cast<uint32>(Block[i * 4 + 1]) << 16)
+				| (static_cast<uint32>(Block[i * 4 + 2]) << 8)
+				| static_cast<uint32>(Block[i * 4 + 3]);
+		}
+		for (int32 i = 16; i < 64; ++i)
+		{
+			const uint32 S0 = RotR(W[i - 15], 7) ^ RotR(W[i - 15], 18) ^ (W[i - 15] >> 3);
+			const uint32 S1 = RotR(W[i - 2], 17) ^ RotR(W[i - 2], 19) ^ (W[i - 2] >> 10);
+			W[i] = W[i - 16] + S0 + W[i - 7] + S1;
+		}
+
+		uint32 A = State[0], B = State[1], C = State[2], D = State[3];
+		uint32 E = State[4], F = State[5], G = State[6], H = State[7];
+
+		for (int32 i = 0; i < 64; ++i)
+		{
+			const uint32 S1 = RotR(E, 6) ^ RotR(E, 11) ^ RotR(E, 25);
+			const uint32 Ch = (E & F) ^ ((~E) & G);
+			const uint32 Temp1 = H + S1 + Ch + K[i] + W[i];
+			const uint32 S0 = RotR(A, 2) ^ RotR(A, 13) ^ RotR(A, 22);
+			const uint32 Maj = (A & B) ^ (A & C) ^ (B & C);
+			const uint32 Temp2 = S0 + Maj;
+
+			H = G; G = F; F = E; E = D + Temp1;
+			D = C; C = B; B = A; A = Temp1 + Temp2;
+		}
+
+		State[0] += A; State[1] += B; State[2] += C; State[3] += D;
+		State[4] += E; State[5] += F; State[6] += G; State[7] += H;
+	}
+}
 
 static FString ComputeSHA256Hex(const void* Data, uint32 DataSize)
 {
-	BCRYPT_ALG_HANDLE hAlg = nullptr;
-	BCRYPT_HASH_HANDLE hHash = nullptr;
+	uint32 State[8] = {
+		0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+		0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+	};
+
+	const uint8* Bytes = static_cast<const uint8*>(Data);
+	uint32 Offset = 0;
+	while (DataSize - Offset >= 64u)
+	{
+		UWPortableSHA256::TransformBlock(State, Bytes + Offset);
+		Offset += 64u;
+	}
+
+	uint8 Tail[128];
+	FMemory::Memzero(Tail, sizeof(Tail));
+	const uint32 Rem = DataSize - Offset;
+	if (Rem > 0u && Bytes != nullptr)
+	{
+		FMemory::Memcpy(Tail, Bytes + Offset, Rem);
+	}
+	Tail[Rem] = 0x80u;
+
+	const uint32 PadLen = (Rem < 56u) ? 64u : 128u;
+	const uint64 BitLen = static_cast<uint64>(DataSize) * 8ull;
+	for (int32 i = 0; i < 8; ++i)
+	{
+		Tail[PadLen - 1u - static_cast<uint32>(i)] = static_cast<uint8>((BitLen >> (i * 8)) & 0xFFu);
+	}
+
+	UWPortableSHA256::TransformBlock(State, Tail);
+	if (PadLen == 128u)
+	{
+		UWPortableSHA256::TransformBlock(State, Tail + 64);
+	}
+
 	FString Result;
-
-	NTSTATUS status = BCryptOpenAlgorithmProvider(
-		&hAlg,
-		BCRYPT_SHA256_ALGORITHM,
-		nullptr,
-		0);
-	if (!NT_SUCCESS(status))
+	Result.Reserve(64);
+	for (int32 i = 0; i < 8; ++i)
 	{
-		UE_LOG(LogUWBuildWorldHelpers, Error, TEXT("BCryptOpenAlgorithmProvider failed: 0x%08X"), (uint32)status);
-		return FString();
-	}
-
-	status = BCryptCreateHash(hAlg, &hHash, nullptr, 0, nullptr, 0, 0);
-	if (!NT_SUCCESS(status))
-	{
-		UE_LOG(LogUWBuildWorldHelpers, Error, TEXT("BCryptCreateHash failed: 0x%08X"), (uint32)status);
-		BCryptCloseAlgorithmProvider(hAlg, 0);
-		return FString();
-	}
-
-	status = BCryptHashData(hHash, (PUCHAR)Data, DataSize, 0);
-	if (!NT_SUCCESS(status))
-	{
-		UE_LOG(LogUWBuildWorldHelpers, Error, TEXT("BCryptHashData failed: 0x%08X"), (uint32)status);
-		BCryptDestroyHash(hHash);
-		BCryptCloseAlgorithmProvider(hAlg, 0);
-		return FString();
-	}
-
-	uint8 Digest[32];
-	status = BCryptFinishHash(hHash, Digest, 32, 0);
-	if (!NT_SUCCESS(status))
-	{
-		UE_LOG(LogUWBuildWorldHelpers, Error, TEXT("BCryptFinishHash failed: 0x%08X"), (uint32)status);
-		BCryptDestroyHash(hHash);
-		BCryptCloseAlgorithmProvider(hAlg, 0);
-		return FString();
-	}
-
-	BCryptDestroyHash(hHash);
-	BCryptCloseAlgorithmProvider(hAlg, 0);
-
-	for (int32 i = 0; i < 32; ++i)
-	{
-		Result += FString::Printf(TEXT("%02x"), Digest[i]);
+		Result += FString::Printf(TEXT("%08x"), State[i]);
 	}
 	return Result;
 }

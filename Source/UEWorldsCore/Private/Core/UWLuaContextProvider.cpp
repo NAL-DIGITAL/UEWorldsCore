@@ -19,6 +19,12 @@ FString UUWLuaContextProvider::CollectFullContext() const
 	Context.Reserve(4096);
 
 	Context += TEXT("=== WORLD CONTEXT ===\n\n");
+	const FString StyleSection = CollectStyleBible();
+	if (!StyleSection.IsEmpty())
+	{
+		Context += StyleSection;
+		Context += TEXT("\n");
+	}
 	Context += CollectSceneOverview();
 	Context += TEXT("\n");
 	Context += CollectNearbyActors(DefaultNearbyRadius, DefaultMaxNearbyActors);
@@ -290,7 +296,7 @@ FString UUWLuaContextProvider::GetAPIReference()
 		"  meshes = uw.find_assets(query, max?)\n"
 		"-- Other\n"
 		"  uw.undo(), uw.redo(), uw.progress(msg), uw.log(msg), uw.warn(msg)\n"
-		"  n = uw.random(min,max)\n"
+		"  uw.seed(intSeed), n = uw.random(min,max)\n"
 	);
 
 	// Plugin tables. Without this the model is told about 33 functions and never hears that
