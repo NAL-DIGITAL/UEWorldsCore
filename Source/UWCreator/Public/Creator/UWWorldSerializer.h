@@ -17,6 +17,7 @@ namespace UWWorldFormat
 	constexpr uint8 MAGIC[] = {'U', 'W', 'L', 'D'};
 	constexpr int32 MAGIC_SIZE = 4;
 	constexpr uint8 FORMAT_VERSION = 2;
+	constexpr int32 CURRENT_SCHEMA_VERSION = 2;
 	constexpr uint8 COMPRESSION_NONE = 0;
 	constexpr uint8 COMPRESSION_OODLE = 1;
 	constexpr int32 HEADER_SIZE = 10; // 4 magic + 1 version + 1 compression + 4 uncompressed size
@@ -71,6 +72,20 @@ public:
 
 	static FUWActorRecord ActorToRecord(AActor* Actor);
 	static AActor* RecordToActor(UWorld* World, const FUWActorRecord& Record);
+
+	// ===== Schema Evolution & Logical Class Aliases =====
+
+	/** Resolve a logical primitive alias (e.g. "uw:door") or legacy module path to its canonical UE class path. */
+	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
+	static FString ResolveClassPath(const FString& ClassPathOrAlias);
+
+	/** Return the stable logical alias (e.g. "uw:door") for a canonical UE class path, or empty if none registered. */
+	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
+	static FString GetLogicalAliasForClassPath(const FString& ClassPath);
+
+	/** Deterministically migrate an older world document schema in-place to CURRENT_SCHEMA_VERSION. Returns true if modified. */
+	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
+	static bool MigrateDocument(FUWWorldDocument& Document);
 
 	// ===== Property Reflection =====
 

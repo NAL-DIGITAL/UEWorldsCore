@@ -509,6 +509,14 @@ void AUWPrimitive::SendSignal(FName SignalName, const FUWSignalPayload& Payload)
 	{
 		if (ConnectedPrimitive)
 		{
+			if (UWSignal::GetDispatchCount() >= UWSignal::MaxDispatchesPerChain)
+			{
+				UE_LOG(LogUEWorldsCore, Warning,
+					TEXT("Primitive %s: signal dispatch budget exhausted (%d/%d). Throttling fan-out."),
+					*PrimitiveID.ToString(), UWSignal::GetDispatchCount(), UWSignal::MaxDispatchesPerChain);
+				break;
+			}
+			UWSignal::GetDispatchCount()++;
 			ConnectedPrimitive->ReceiveSignal(this, SignalName, Payload);
 		}
 	}

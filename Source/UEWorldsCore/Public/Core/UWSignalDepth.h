@@ -19,14 +19,19 @@ namespace UWSignal
 	/** Max recursion depth before breaking a signal loop. */
 	inline constexpr int32 MaxDepth = 64;
 
+	/** Max total signal deliveries across a single top-level signal chain.
+	 *  Closes exponential DAG fan-out amplification (e.g. depth 10 × fan-out 4). */
+	inline constexpr int32 MaxDispatchesPerChain = 1000;
+
 	/** Current recursion depth across SendSignal + Bus::Broadcast calls. */
 	/** Accessed via UWSignal::GetDepth() / UWSignal::GetVisitedSet() in UWSignalDepth.cpp */
 	UEWORLDSCORE_API int32& GetDepth();
 	UEWORLDSCORE_API TSet<const AActor*>& GetVisitedSet();
+	UEWORLDSCORE_API int32& GetDispatchCount();
 
 	/**
 	 * RAII guard that increments depth on construction and decrements on destruction.
-	 * Clears the visited set when the outermost frame unwinds (depth returns to 0).
+	 * Clears the visited set and total dispatch budget when the outermost frame unwinds (depth returns to 0).
 	 * Exception-safe: even if ReceiveSignal crashes, depth is always restored.
 	 */
 	struct FDepthGuard
@@ -36,6 +41,10 @@ namespace UWSignal
 		FDepthGuard()
 		{
 			bIsOutermost = (GetDepth() == 0);
+			if (bIsOutermost)
+			{
+				GetDispatchCount() = 0;
+			}
 			GetDepth()++;
 		}
 
@@ -45,6 +54,7 @@ namespace UWSignal
 			if (bIsOutermost && GetDepth() == 0)
 			{
 				GetVisitedSet().Reset();
+				GetDispatchCount() = 0;
 			}
 		}
 

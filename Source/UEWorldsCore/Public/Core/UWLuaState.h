@@ -53,6 +53,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "0"))
 	float MaxExecutionTime = 5.0f;
 
+	/** Preemptive bytecode instruction quota per ExecuteLuaString call (0 = unlimited).
+	 *  Checked every 500 instructions via LUA_MASKCOUNT so infinite loops abort in milliseconds
+	 *  instead of stalling the GameThread until MaxExecutionTime expires. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "0"))
+	int32 MaxInstructionsPerExecution = 500000;
+
+	/** Maximum Lua VM heap usage in KB before the hook aborts the script (0 = unlimited). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "0"))
+	int32 MaxMemoryKB = 16 * 1024;
+
 	/** Maximum actors a single Lua execution can spawn (legacy — kept for back-compat). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UW|Lua|Security", meta = (ClampMin = "1"))
 	int32 MaxSpawnsPerExecution = 100;

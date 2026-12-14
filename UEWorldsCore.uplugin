@@ -161,6 +161,14 @@
 			"Enabled": true
 		},
 		{
+			"Name": "ALSXT",
+			"Enabled": true
+		},
+		{
+			"Name": "CableComponent",
+			"Enabled": true
+		},
+		{
 			"Name": "OnlineSubsystem",
 			"Enabled": true
 		},
@@ -170,27 +178,23 @@
 		},
 		{
 			"Name": "Flow",
-			"Enabled": true,
-			"Optional": true
+			"Enabled": true
 		},
 		{
 			"Name": "CommonUI",
 			"Enabled": true
 		},
 		{
-			"Name": "OUUTags",
-			"Enabled": true,
-			"Optional": true
+			"Name": "CommonGame",
+			"Enabled": true
 		},
 		{
 			"Name": "OpenUnrealUtilities",
-			"Enabled": true,
-			"Optional": true
+			"Enabled": true
 		},
 		{
 			"Name": "ProceduralDungeon",
-			"Enabled": true,
-			"Optional": true
+			"Enabled": true
 		},
 		{
 			"Name": "SignificanceManager",
@@ -201,53 +205,48 @@
 			"Enabled": true
 		},
 		{
+			"Name": "ModularGameplayExperiences",
+			"Enabled": true
+		},
+		{
 			"Name": "GameFeatures",
 			"Enabled": true
 		},
 		{
-			"Name": "VRExpansionPlugin",
-			"Enabled": true,
-			"Optional": true
+			"Name": "MassGameplay",
+			"Enabled": true
 		},
 		{
-			"Name": "OpenXRExpansionPlugin",
-			"Enabled": true,
-			"Optional": true
+			"Name": "LuaMachine",
+			"Enabled": true
+		},
+		{
+			"Name": "ThermoForge",
+			"Enabled": true
+		},
+		{
+			"Name": "VRExpansionPlugin",
+			"Enabled": true
 		},
 		{
 			"Name": "LGUI",
-			"Enabled": true,
-			"Optional": true
+			"Enabled": true
 		},
 		{
 			"Name": "ReasonablePlanningAI",
-			"Enabled": true,
-			"Optional": true
+			"Enabled": true
 		},
 		{
 			"Name": "Inkpot",
-			"Enabled": true,
-			"Optional": true
-		},
-		{
-			"Name": "PCGExtendedToolkit",
-			"Enabled": true,
-			"Optional": true,
-			"SupportedTargetPlatforms": [ "Win64", "Linux" ]
+			"Enabled": true
 		},
 		{
 			"Name": "PCG",
 			"Enabled": true
 		},
 		{
-			"Name": "MultiplayerChatPlugin",
-			"Enabled": true,
-			"Optional": true
-		},
-		{
 			"Name": "VRM4U",
-			"Enabled": true,
-			"Optional": true
+			"Enabled": true
 		},
 		{
 			"Name": "UWInteraction",

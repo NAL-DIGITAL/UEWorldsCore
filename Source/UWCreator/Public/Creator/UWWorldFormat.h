@@ -196,6 +196,10 @@ struct UWCREATOR_API FUWWorldMetadata
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 FormatVersion = 1;
 
+	/** Logical schema version for deterministic world document migrations (0/1 = legacy, 2 = logical aliases). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SchemaVersion = 2;
+
 	/** ISO 8601 string — use FDateTime::ToIso8601() for serialization, not raw FDateTime */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FString CreatedAt;

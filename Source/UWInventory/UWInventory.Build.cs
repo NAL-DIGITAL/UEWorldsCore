@@ -17,11 +17,5 @@ public class UWInventory : ModuleRules
 			"UEWorldsCore",
 			"UWCharacter"
 		});
-
-		// Break circular dependency: UWObjects -> UWInventory -> UWCharacter -> UWObjects
-		CircularlyReferencedDependentModules.AddRange(new string[]
-		{
-			"UWCharacter"
-		});
 	}
 }

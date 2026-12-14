@@ -37,13 +37,5 @@ public class UWObjects : ModuleRules
 			// UWGameplay removed — IUWOfflineTickable moved to UEWorldsCore/Core/UWOfflineTickable.h
 			// to break the UWObjects ↔ UWGameplay cyclic DLL import.
 		});
-
-		// Circular deps from UWObjects' side.
-		// (UWGameplay no longer circular: interface moved to UEWorldsCore — see comment above.)
-		CircularlyReferencedDependentModules.AddRange(new string[]
-		{
-			"UWCharacter",
-			"UWInventory"
-		});
 	}
 }

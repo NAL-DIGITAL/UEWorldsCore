@@ -54,11 +54,14 @@ public class UWTests : ModuleRules
 			"UWCommonUI",
 			"UWAnimation",
 			"UWAvatar",
+			"UWAvatarUI",
 			"UWSimulation",
 			"UWSimHarness",
 			"UWMaterial",
 			"UWBio",
 			"UWPsych",
+			"UWEcoSim",
+			"UWMacroEconomy",
 			"UMG",                 // UDragDropOperation base
 			"CommonUI",            // UCommonActivatableWidget base, for the dialogue widget probe
 			"CommonInput",

@@ -70,25 +70,53 @@ void UUWLuaState::LuaStateInit()
 	}
 }
 
-// Registry key for execution deadline (seconds since epoch)
+// Registry keys for execution safety quotas
 static const char* UW_DEADLINE_REGISTRY_KEY = "UW_ExecDeadline";
+static const char* UW_INSTR_COUNT_REGISTRY_KEY = "UW_ExecInstrCount";
+static const char* UW_INSTR_LIMIT_REGISTRY_KEY = "UW_ExecInstrLimit";
+static const char* UW_MEM_LIMIT_REGISTRY_KEY = "UW_ExecMemLimitKB";
 
-/** Maximum Lua VM heap usage (KB) before the hook aborts the script.
- *  64MB is generous for legitimate scripts but cheap enough to cap an OOM attack. */
-static constexpr int32 UW_LUA_MEMORY_BUDGET_KB = 64 * 1024;
+static constexpr int32 UW_LUA_HOOK_STEP = 500;
 
-/** Hook function called every N Lua instructions to enforce execution timeout
- *  AND a memory budget. Aborts with luaL_error on violation. */
+/** Hook function called every UW_LUA_HOOK_STEP Lua instructions to enforce:
+ *  1. Preemptive instruction-count budget (stops infinite loops in milliseconds)
+ *  2. Wall-clock execution timeout
+ *  3. Per-VM memory budget
+ *  Aborts cleanly via luaL_error on violation. */
 static void UWLuaTimeoutHook(lua_State* L, lua_Debug* /*ar*/)
 {
-	// Retrieve the deadline from the registry
+	// 1. Instruction budget
+	lua_pushstring(L, UW_INSTR_LIMIT_REGISTRY_KEY);
+	lua_gettable(L, LUA_REGISTRYINDEX);
+	const lua_Integer InstrLimit = lua_isinteger(L, -1) ? lua_tointeger(L, -1) : 0;
+	lua_pop(L, 1);
+
+	if (InstrLimit > 0)
+	{
+		lua_pushstring(L, UW_INSTR_COUNT_REGISTRY_KEY);
+		lua_gettable(L, LUA_REGISTRYINDEX);
+		const lua_Integer NewCount = (lua_isinteger(L, -1) ? lua_tointeger(L, -1) : 0) + UW_LUA_HOOK_STEP;
+		lua_pop(L, 1);
+
+		lua_pushstring(L, UW_INSTR_COUNT_REGISTRY_KEY);
+		lua_pushinteger(L, NewCount);
+		lua_settable(L, LUA_REGISTRYINDEX);
+
+		if (NewCount > InstrLimit)
+		{
+			luaL_error(L, "CPU instruction quota exceeded (%d > %d instructions)",
+				static_cast<int>(NewCount), static_cast<int>(InstrLimit));
+		}
+	}
+
+	// 2. Wall-clock deadline
 	lua_pushstring(L, UW_DEADLINE_REGISTRY_KEY);
 	lua_gettable(L, LUA_REGISTRYINDEX);
 	if (lua_isnumber(L, -1))
 	{
 		const double Deadline = lua_tonumber(L, -1);
 		lua_pop(L, 1);
-		if (FPlatformTime::Seconds() >= Deadline)
+		if (Deadline > 0.0 && FPlatformTime::Seconds() >= Deadline)
 		{
 			luaL_error(L, "Execution timeout exceeded");
 		}
@@ -98,11 +126,19 @@ static void UWLuaTimeoutHook(lua_State* L, lua_Debug* /*ar*/)
 		lua_pop(L, 1);
 	}
 
-	// Memory budget: lua_gc(L, LUA_GCCOUNT, 0) returns total bytes / 1024 (KB).
-	const int32 UsedKB = lua_gc(L, LUA_GCCOUNT, 0);
-	if (UsedKB > UW_LUA_MEMORY_BUDGET_KB)
+	// 3. Memory budget: lua_gc(L, LUA_GCCOUNT, 0) returns total bytes / 1024 (KB).
+	lua_pushstring(L, UW_MEM_LIMIT_REGISTRY_KEY);
+	lua_gettable(L, LUA_REGISTRYINDEX);
+	const int32 MemLimitKB = lua_isinteger(L, -1) ? static_cast<int32>(lua_tointeger(L, -1)) : 0;
+	lua_pop(L, 1);
+
+	if (MemLimitKB > 0)
 	{
-		luaL_error(L, "memory budget exceeded (%d KB used, limit %d KB)", UsedKB, UW_LUA_MEMORY_BUDGET_KB);
+		const int32 UsedKB = lua_gc(L, LUA_GCCOUNT, 0);
+		if (UsedKB > MemLimitKB)
+		{
+			luaL_error(L, "memory budget exceeded (%d KB used, limit %d KB)", UsedKB, MemLimitKB);
+		}
 	}
 }
 
@@ -116,15 +152,30 @@ bool UUWLuaState::ExecuteLuaString(const FString& Code, FString& OutError)
 		return false;
 	}
 
-	// Install timeout/memory hook: check every 500 instructions so we react quickly to
-	// runaway scripts without paying too much per-instruction overhead.
-	if (MaxExecutionTime > 0.0f)
+	// Install preemptive instruction / timeout / memory hook whenever any quota is enabled.
+	const bool bUseHook = (MaxExecutionTime > 0.0f) || (MaxInstructionsPerExecution > 0) || (MaxMemoryKB > 0);
+	if (bUseHook)
 	{
-		const double Deadline = FPlatformTime::Seconds() + static_cast<double>(MaxExecutionTime);
+		const double Deadline = (MaxExecutionTime > 0.0f)
+			? (FPlatformTime::Seconds() + static_cast<double>(MaxExecutionTime))
+			: 0.0;
 		lua_pushstring(InternalL, UW_DEADLINE_REGISTRY_KEY);
 		lua_pushnumber(InternalL, Deadline);
 		lua_settable(InternalL, LUA_REGISTRYINDEX);
-		lua_sethook(InternalL, UWLuaTimeoutHook, LUA_MASKCOUNT, 500);
+
+		lua_pushstring(InternalL, UW_INSTR_COUNT_REGISTRY_KEY);
+		lua_pushinteger(InternalL, 0);
+		lua_settable(InternalL, LUA_REGISTRYINDEX);
+
+		lua_pushstring(InternalL, UW_INSTR_LIMIT_REGISTRY_KEY);
+		lua_pushinteger(InternalL, MaxInstructionsPerExecution);
+		lua_settable(InternalL, LUA_REGISTRYINDEX);
+
+		lua_pushstring(InternalL, UW_MEM_LIMIT_REGISTRY_KEY);
+		lua_pushinteger(InternalL, MaxMemoryKB);
+		lua_settable(InternalL, LUA_REGISTRYINDEX);
+
+		lua_sethook(InternalL, UWLuaTimeoutHook, LUA_MASKCOUNT, UW_LUA_HOOK_STEP);
 	}
 
 	// Reset per-execution rate limiters
@@ -132,8 +183,8 @@ bool UUWLuaState::ExecuteLuaString(const FString& Code, FString& OutError)
 
 	int Result = luaL_dostring(InternalL, TCHAR_TO_UTF8(*Code));
 
-	// Remove timeout hook
-	if (MaxExecutionTime > 0.0f)
+	// Remove hook
+	if (bUseHook)
 	{
 		lua_sethook(InternalL, nullptr, 0, 0);
 	}

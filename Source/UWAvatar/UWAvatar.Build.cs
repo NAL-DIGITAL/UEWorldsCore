@@ -16,7 +16,6 @@ public class UWAvatar : ModuleRules
 			"GameplayTags",
 			"Json",
 			"JsonUtilities",
-			"StructUtils",
 			"UEWorldsCore",
 			"UWCharacter"
 		});

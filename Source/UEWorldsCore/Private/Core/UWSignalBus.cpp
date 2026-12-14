@@ -130,7 +130,7 @@ void UUWSignalBus::Broadcast(FGameplayTag ChannelTag, const FUWSignalPayload& Pa
 			continue;
 		}
 
-		// Re-check depth in case a ReceiveSignal cascaded and consumed budget
+		// Re-check depth and total dispatch budget in case a ReceiveSignal cascaded
 		if (UWSignal::GetDepth() >= UWSignal::MaxDepth)
 		{
 			UE_LOG(LogUEWorldsCore, Warning,
@@ -138,7 +138,15 @@ void UUWSignalBus::Broadcast(FGameplayTag ChannelTag, const FUWSignalPayload& Pa
 				UWSignal::GetDepth(), *ChannelTag.ToString());
 			break;
 		}
+		if (UWSignal::GetDispatchCount() >= UWSignal::MaxDispatchesPerChain)
+		{
+			UE_LOG(LogUEWorldsCore, Warning,
+				TEXT("SignalBus::Broadcast dispatch budget exhausted (%d/%d) on channel [%s]. Throttling fan-out."),
+				UWSignal::GetDispatchCount(), UWSignal::MaxDispatchesPerChain, *ChannelTag.ToString());
+			break;
+		}
 
+		UWSignal::GetDispatchCount()++;
 		UWSignal::GetVisitedSet().Add(Target);
 		Target->ReceiveSignal(nullptr, Payload.SignalName, Payload);
 	}

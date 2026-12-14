@@ -541,6 +541,107 @@ FUWActorRecord UUWWorldSerializer::ActorToRecord(AActor* Actor)
 }
 
 // ============================================================================
+// Schema Evolution & Logical Primitive Type Aliases
+// ============================================================================
+
+static const TMap<FString, FString>& GetLogicalAliasMap()
+{
+	static const TMap<FString, FString> AliasToClassPath = {
+		{ TEXT("uw:switch"),          TEXT("/Script/UWObjects.UWSwitch") },
+		{ TEXT("uw:door"),            TEXT("/Script/UWObjects.UWDoor") },
+		{ TEXT("uw:platform"),        TEXT("/Script/UWObjects.UWPlatform") },
+		{ TEXT("uw:pressure_plate"),  TEXT("/Script/UWObjects.UWPressurePlate") },
+		{ TEXT("uw:zone"),            TEXT("/Script/UWObjects.UWZone") },
+		{ TEXT("uw:logic_gate"),      TEXT("/Script/UWObjects.UWLogicGate") },
+		{ TEXT("uw:counter"),         TEXT("/Script/UWObjects.UWCounter") },
+		{ TEXT("uw:timer"),           TEXT("/Script/UWObjects.UWTimer") },
+		{ TEXT("uw:teleporter"),      TEXT("/Script/UWObjects.UWTeleporter") },
+		{ TEXT("uw:pickup"),          TEXT("/Script/UWObjects.UWPickup") },
+		{ TEXT("uw:spawner"),         TEXT("/Script/UWObjects.UWSpawner") },
+		{ TEXT("uw:bounce_pad"),      TEXT("/Script/UWObjects.UWBouncePad") },
+		{ TEXT("uw:conveyor_belt"),   TEXT("/Script/UWObjects.UWConveyorBelt") },
+		{ TEXT("uw:laser_emitter"),   TEXT("/Script/UWObjects.UWLaserEmitter") },
+		{ TEXT("uw:destructible"),    TEXT("/Script/UWObjects.UWDestructibleObject") },
+		{ TEXT("uw:effect_volume"),   TEXT("/Script/UWObjects.UWEffectVolume") },
+		{ TEXT("uw:sequence_lock"),   TEXT("/Script/UWObjects.UWSequenceLock") },
+		{ TEXT("uw:ball"),            TEXT("/Script/UWObjects.UWBall") },
+		{ TEXT("uw:chest"),           TEXT("/Script/UWObjects.UWChest") },
+		{ TEXT("uw:checkpoint"),      TEXT("/Script/UWObjects.UWCheckpoint") },
+		{ TEXT("uw:water"),           TEXT("/Script/UWObjects.UWWater") },
+		{ TEXT("uw:campfire"),        TEXT("/Script/UWGameplay.UWCampfire") },
+		{ TEXT("uw:processor"),       TEXT("/Script/UWProcessor.UWProcessorActor") },
+	};
+	return AliasToClassPath;
+}
+
+FString UUWWorldSerializer::ResolveClassPath(const FString& ClassPathOrAlias)
+{
+	if (ClassPathOrAlias.IsEmpty())
+	{
+		return ClassPathOrAlias;
+	}
+
+	// 1. Logical alias lookup (case-insensitive via lowercased key)
+	if (ClassPathOrAlias.StartsWith(TEXT("uw:"), ESearchCase::IgnoreCase))
+	{
+		const FString LowerKey = ClassPathOrAlias.ToLower();
+		if (const FString* Resolved = GetLogicalAliasMap().Find(LowerKey))
+		{
+			return *Resolved;
+		}
+	}
+
+	// 2. Legacy module redirect: pre-split /Script/UEWorldsGameplay.* -> /Script/UWObjects.*
+	static const FString LegacyPrefix = TEXT("/Script/UEWorldsGameplay.");
+	if (ClassPathOrAlias.StartsWith(LegacyPrefix))
+	{
+		return TEXT("/Script/UWObjects.") + ClassPathOrAlias.RightChop(LegacyPrefix.Len());
+	}
+
+	return ClassPathOrAlias;
+}
+
+FString UUWWorldSerializer::GetLogicalAliasForClassPath(const FString& ClassPath)
+{
+	if (ClassPath.IsEmpty())
+	{
+		return FString();
+	}
+
+	for (const TPair<FString, FString>& Pair : GetLogicalAliasMap())
+	{
+		if (Pair.Value.Equals(ClassPath, ESearchCase::IgnoreCase))
+		{
+			return Pair.Key;
+		}
+	}
+	return FString();
+}
+
+bool UUWWorldSerializer::MigrateDocument(FUWWorldDocument& Document)
+{
+	bool bModified = false;
+
+	if (Document.Metadata.SchemaVersion < UWWorldFormat::CURRENT_SCHEMA_VERSION)
+	{
+		// v0/v1 -> v2: normalize legacy /Script/UEWorldsGameplay.* paths & stamp SchemaVersion
+		for (FUWActorRecord& Actor : Document.Actors)
+		{
+			if (Actor.ClassPath.StartsWith(TEXT("/Script/UEWorldsGameplay.")))
+			{
+				Actor.ClassPath = ResolveClassPath(Actor.ClassPath);
+				bModified = true;
+			}
+		}
+
+		Document.Metadata.SchemaVersion = UWWorldFormat::CURRENT_SCHEMA_VERSION;
+		bModified = true;
+	}
+
+	return bModified;
+}
+
+// ============================================================================
 // Record -> Actor
 // ============================================================================
 
@@ -552,11 +653,12 @@ AActor* UUWWorldSerializer::RecordToActor(UWorld* World, const FUWActorRecord& R
 		return nullptr;
 	}
 
-	UClass* ActorClass = StaticLoadClass(AActor::StaticClass(), nullptr, *Record.ClassPath);
+	const FString ResolvedClassPath = ResolveClassPath(Record.ClassPath);
+	UClass* ActorClass = StaticLoadClass(AActor::StaticClass(), nullptr, *ResolvedClassPath);
 	if (!ActorClass)
 	{
-		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::RecordToActor — failed to load class '%s'"),
-			*Record.ClassPath);
+		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::RecordToActor — failed to load class '%s' (resolved: '%s')"),
+			*Record.ClassPath, *ResolvedClassPath);
 		return nullptr;
 	}
 
@@ -649,6 +751,7 @@ FUWWorldDocument UUWWorldSerializer::WorldToDocument(const UObject* WorldContext
 	Document.Metadata.CreatedAt = FDateTime::UtcNow().ToIso8601();
 	Document.Metadata.ModifiedAt = Document.Metadata.CreatedAt;
 	Document.Metadata.FormatVersion = 1;
+	Document.Metadata.SchemaVersion = UWWorldFormat::CURRENT_SCHEMA_VERSION;
 
 	// Serialize all relevant actors
 	for (TActorIterator<AActor> It(World); It; ++It)
@@ -829,6 +932,9 @@ bool UUWWorldSerializer::JsonToDocument(const FString& JsonString, FUWWorldDocum
 		UE_LOG(LogTemp, Error, TEXT("UWWorldSerializer::JsonToDocument — failed to parse JSON to document"));
 		return false;
 	}
+
+	// Run deterministic schema migration (e.g. v0/v1 legacy paths -> v2)
+	MigrateDocument(OutDocument);
 
 	// Resolve template inheritance (CDDA-style modifiers) before returning
 	FUWTemplateResolver::ResolveAll(OutDocument);
