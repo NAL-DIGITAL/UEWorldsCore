@@ -83,6 +83,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
 	static FString GetLogicalAliasForClassPath(const FString& ClassPath);
 
+	/** Return a copy of the full logical alias -> canonical class path registry. */
+	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
+	static TMap<FString, FString> GetAllLogicalAliases();
+
 	/** Deterministically migrate an older world document schema in-place to CURRENT_SCHEMA_VERSION. Returns true if modified. */
 	UFUNCTION(BlueprintCallable, Category = "UW Creator|Serializer")
 	static bool MigrateDocument(FUWWorldDocument& Document);

@@ -63,5 +63,14 @@ public class UWTests : ModuleRules
 			"PCG",                 // PCG taxonomy tests
 			"AIModule"             // EQS types (UEnvQueryGenerator, UEnvQueryContext)
 		});
+
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[]
+			{
+				"ToolsetRegistry",
+				"UWCreatorToolset"
+			});
+		}
 	}
 }

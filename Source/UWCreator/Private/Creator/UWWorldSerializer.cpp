@@ -618,6 +618,11 @@ FString UUWWorldSerializer::GetLogicalAliasForClassPath(const FString& ClassPath
 	return FString();
 }
 
+TMap<FString, FString> UUWWorldSerializer::GetAllLogicalAliases()
+{
+	return GetLogicalAliasMap();
+}
+
 bool UUWWorldSerializer::MigrateDocument(FUWWorldDocument& Document)
 {
 	bool bModified = false;

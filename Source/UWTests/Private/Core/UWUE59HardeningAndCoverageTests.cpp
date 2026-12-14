@@ -23,8 +23,14 @@
 #include "Engine/World.h"
 #include "Features/IModularFeatures.h"
 #include "GameplayTagContainer.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "UObject/StrongObjectPtr.h"
+#if WITH_EDITOR
+#include "UWCreatorToolset.h"
+#endif
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -380,5 +386,50 @@ bool FUWCrossPlatformSHA256Test::RunTest(const FString& Parameters)
 		FString(TEXT("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")));
 	return true;
 }
+
+#if WITH_EDITOR
+// ============================================================================
+// 11. UE 5.9 Native MCP UWCreatorToolset Verification
+// ============================================================================
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FUWCreatorToolsetNativeMCPTest,
+	"UEWorlds.Creator.NativeMCPToolset",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FUWCreatorToolsetNativeMCPTest::RunTest(const FString& Parameters)
+{
+	// 1. Catalog of logical uw:* aliases exposed to UE 5.9 Native MCP
+	const TArray<FUWPrimitiveAliasEntry> Aliases = UUWCreatorToolset::ListPrimitiveAliases();
+	TestTrue(TEXT("ListPrimitiveAliases returns >= 20 stable aliases"), Aliases.Num() >= 20);
+
+	const FUWPrimitiveAliasEntry DoorEntry = UUWCreatorToolset::ResolvePrimitiveAlias(TEXT("uw:door"));
+	TestEqual(TEXT("ResolvePrimitiveAlias(uw:door) canonical path"), DoorEntry.CanonicalClassPath, FString(TEXT("/Script/UWObjects.UWDoor")));
+	TestEqual(TEXT("ResolvePrimitiveAlias(uw:door) reverse alias"), DoorEntry.LogicalAlias, FString(TEXT("uw:door")));
+
+	// 2. 3-axis taxonomy query
+	const TArray<FString> BiomeTags = UUWCreatorToolset::QueryTaxonomyTags(TEXT("UW.Biome"));
+	TestTrue(TEXT("QueryTaxonomyTags(UW.Biome) returns registered biome tags"), BiomeTags.Num() >= 5);
+
+	// 3. ValidateWorldDocument catches missing endpoints and accepts valid schema-v2 docs
+	const FString TempFile = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UWCreatorToolset_TestWorld.uworld.json"));
+	const FString ValidJson = TEXT(R"({"metadata":{"worldName":"McpSmoke","formatVersion":1,"schemaVersion":2},"actors":[{"actorID":"sw1","classPath":"uw:switch"},{"actorID":"dr1","classPath":"uw:door"}],"connections":[{"sourceActorID":"sw1","targetActorID":"dr1","signalName":"Activated"}]})");
+	TestTrue(TEXT("Wrote temp valid world JSON"), FFileHelper::SaveStringToFile(ValidJson, *TempFile));
+
+	const FUWWorldValidationReport ValidReport = UUWCreatorToolset::ValidateWorldDocument(TempFile);
+	TestTrue(TEXT("Valid world passes ValidateWorldDocument"), ValidReport.bValid);
+	TestEqual(TEXT("ActorCount is 2"), ValidReport.ActorCount, 2);
+	TestEqual(TEXT("ConnectionCount is 1"), ValidReport.ConnectionCount, 1);
+
+	const FString BrokenJson = TEXT(R"({"metadata":{"worldName":"Broken","formatVersion":1,"schemaVersion":2},"actors":[{"actorID":"sw1","classPath":"uw:nonexistent_alias"}],"connections":[{"sourceActorID":"sw1","targetActorID":"missing_target","signalName":"Activated"}]})");
+	TestTrue(TEXT("Wrote temp broken world JSON"), FFileHelper::SaveStringToFile(BrokenJson, *TempFile));
+
+	const FUWWorldValidationReport BrokenReport = UUWCreatorToolset::ValidateWorldDocument(TempFile);
+	TestFalse(TEXT("Broken world fails ValidateWorldDocument"), BrokenReport.bValid);
+	TestTrue(TEXT("Broken world reports >= 2 errors (unknown alias + missing target)"), BrokenReport.Errors.Num() >= 2);
+
+	IFileManager::Get().Delete(*TempFile);
+	return true;
+}
+#endif // WITH_EDITOR
 
 #endif // WITH_DEV_AUTOMATION_TESTS
