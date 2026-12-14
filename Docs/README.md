@@ -1,6 +1,6 @@
 # UEWorldsCore Plugin
 
-Tag-based game mechanics plugin for Unreal Engine 5.7. Universal world simulator foundation with composable, reusable primitives, signal routing, and 11 game modes.
+Tag-based game mechanics plugin for Unreal Engine 5.8. Universal world simulator foundation with composable, reusable primitives, signal routing, and 11 game modes.
 
 ## Overview
 
@@ -20,7 +20,7 @@ UEWorldsCore is the foundation of the NALWorlds ecosystem. It provides:
 
 ### 1. Enable the Plugin
 
-In your UE 5.7 project:
+In your UE 5.8 project:
 1. Copy `UEWorldsCore/` folder to `YourProject/Plugins/NAL/`
 2. Edit `YourProject.uproject`, add:
    ```json
@@ -522,6 +522,8 @@ Query via gameplay tag matching for flexible, extensible behavior.
 ## Further Reading
 
 - **PRIMITIVES.md** — Complete reference for all 32 primitive classes, properties, and signal behavior
+- **TESTING.md** — Headless automation testing: how to run the suite, and the engine behaviours that make a test lie to you (dropped `Execute_*` calls, rootless actors, empty gameplay tags)
+- **PERFORMANCE.md** — What has actually been profiled, the before/after numbers, and the measure-first method
 - **LUA_API.md** — Full Lua scripting API with 35+ functions, examples, and security model
 - **TAG_TAXONOMY_COMPACT.md** — Condensed version of 2,933 gameplay tags for AI context
 - **TAG_TAXONOMY.md** — Full annotated taxonomy (40 files, comprehensive reference)

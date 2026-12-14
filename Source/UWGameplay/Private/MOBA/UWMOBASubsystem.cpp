@@ -313,3 +313,25 @@ void UUWMOBASubsystem::NotifyJungleCampDied(AActor* DeadCampActor)
 		}
 	}
 }
+
+void UUWMOBASubsystem::RegisterMinion(AUWMinion* Minion)
+{
+	if (!Minion)
+	{
+		return;
+	}
+
+	// Compact while we are here. This is the only call that grows the array, and a minion
+	// torn down with the level never runs EndPlay, so without this the registry would keep
+	// stale entries for the lifetime of the world.
+	LiveMinions.RemoveAll([](const TWeakObjectPtr<AUWMinion>& Entry) { return !Entry.IsValid(); });
+	LiveMinions.AddUnique(Minion);
+}
+
+void UUWMOBASubsystem::UnregisterMinion(AUWMinion* Minion)
+{
+	LiveMinions.RemoveAll([Minion](const TWeakObjectPtr<AUWMinion>& Entry)
+	{
+		return !Entry.IsValid() || Entry.Get() == Minion;
+	});
+}

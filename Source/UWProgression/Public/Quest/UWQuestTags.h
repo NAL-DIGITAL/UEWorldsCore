@@ -6,7 +6,8 @@
 
 /**
  * UWQuestTags — Tags for quest types, objective types, reward categories, and quest states.
- * Used by UUWQuestComponent, UUWQuestGeneratorSubsystem, and dialogue system integration.
+ * Used by UUWQuestComponent and by QuestGen/UWQuestGenTags.h. (UUWQuestGeneratorSubsystem,
+ * the third consumer this line used to name, was deleted as dead code on 2026-09-08.)
  */
 namespace UWTags
 {

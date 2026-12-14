@@ -187,7 +187,35 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AutoBattler|Config")
     TSubclassOf<UUWAutoBattlerCombatSimulator> SimulatorClass;
 
+    // ========== Determinism ==========
+
+    /**
+     * Seed the whole match. Shop rolls, combat pairing and every battle's crit
+     * rolls are drawn from this one stream, so a match is a pure function of
+     * (seed, player inputs): replaying the inputs against the same seed
+     * reproduces the match exactly.
+     *
+     * Call before the first StartRound. Calling it again rewinds the stream.
+     */
+    UFUNCTION(BlueprintCallable, Category = "AutoBattler|Match")
+    void SetMatchSeed(int32 InSeed);
+
+    /** Seed last passed to SetMatchSeed. Store it with the match record. */
+    UFUNCTION(BlueprintPure, Category = "AutoBattler|Match")
+    int32 GetMatchSeed() const { return MatchSeed; }
+
 protected:
+    /** Seed last passed to SetMatchSeed. */
+    UPROPERTY(BlueprintReadOnly, Category = "AutoBattler|Match")
+    int32 MatchSeed = 0;
+
+    /**
+     * The only source of randomness in the match. Mutable because pairing is a
+     * const query that still has to advance the stream -- the RNG cursor is
+     * match state, not a cache.
+     */
+    mutable FRandomStream MatchRng;
+
     /** Round counter, starts at 0 (StartRound bumps to 1). */
     UPROPERTY(BlueprintReadOnly, Category = "AutoBattler|State")
     int32 CurrentRound = 0;

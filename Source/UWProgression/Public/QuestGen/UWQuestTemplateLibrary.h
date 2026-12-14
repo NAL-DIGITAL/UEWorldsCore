@@ -7,7 +7,7 @@
 #include "QuestGen/UWQuestGrammarTypes.h"
 #include "UWQuestTemplateLibrary.generated.h"
 
-class UUWTraceryExpander;
+class UUWProceduralText;
 
 /**
  * Difficulty enum used when querying templates from the library. Maps onto

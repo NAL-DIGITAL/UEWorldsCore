@@ -8,12 +8,15 @@
 #include "QuestGen/UWQuestTemplateLibrary.h"
 #include "UWQuestGenSubsystem.generated.h"
 
-class UUWTraceryExpander;
+class UUWProceduralText;
+class UUWQuest;
+class UUWQuestComponent;
 
 /**
  * Multicast delegate broadcast every time GenerateQuest produces a quest.
- * Listeners include AI Editor (for surfacing to the UI), save systems, and
- * — when present — the older UWQuestSubsystem which can adopt the result.
+ * Listeners include the AI Editor (for surfacing to the UI) and save systems.
+ * Handing the quest to the live runtime is not a listener's job — that is what
+ * InstantiateInQuestComponent does.
  */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnQuestGenerated, const FUWGenQuest&, GeneratedQuest);
 
@@ -24,7 +27,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FUWOnQuestGenerated, const FUWGenQue
  * Investigate/Explore) paired with Tracery-style narrative grammars.
  *
  * Composition:
- *   - UUWTraceryExpander: expands narrative grammars into Title/Description.
+ *   - UUWProceduralText: expands narrative grammars into Title/Description.
  *   - UUWQuestObjectiveAssembler (static): builds FUWQuestObjective entries
  *     compatible with the existing UUWQuestComponent runtime.
  *   - Templates: either loaded from UUWQuestTemplateLibrary assets or baked
@@ -86,12 +89,31 @@ public:
 	TArray<FUWGenQuest> GenerateDailyQuests(int32 Count, const FUWQuestGenerationContext& Ctx);
 
 	/**
-	 * Instantiate a generated quest into the live quest system. If a legacy
-	 * UWQuestSubsystem (or compatible component) is present, the quest is
-	 * registered there; otherwise the OnQuestGenerated delegate is the only
-	 * notification.
+	 * Turn a generated quest into a live UUWQuest object.
 	 *
-	 * Returns true if the quest was claimed by a downstream system.
+	 * The result is transient: it is a runtime quest, not an asset, and it is
+	 * outered to InOuter (pass the quest component so the quest lives exactly as
+	 * long as the component holding it). Returns null for an invalid quest.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW|Quest|Generation")
+	UUWQuest* MakeRuntimeQuest(const FUWGenQuest& Quest, UObject* InOuter);
+
+	/**
+	 * Hand a generated quest to a specific quest component — the bridge from
+	 * generation to the runtime that the UI and FlowGraph actually read.
+	 *
+	 * Returns true only if the component accepted the quest.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW|Quest|Generation")
+	bool InstantiateInQuestComponent(const FUWGenQuest& Quest, UUWQuestComponent* QuestComponent);
+
+	/**
+	 * Instantiate a generated quest for the local player: finds the first player
+	 * controller's pawn, takes its UUWQuestComponent, and accepts the quest there.
+	 *
+	 * Returns true only if a component was found AND it accepted the quest.
+	 * OnQuestGenerated is broadcast either way, so listeners still see the quest
+	 * when there is no player to give it to.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "UW|Quest|Generation")
 	bool InstantiateInActiveQuest(const FUWGenQuest& Quest);
@@ -100,7 +122,7 @@ public:
 
 	/** Get the Tracery expander instance. */
 	UFUNCTION(BlueprintCallable, Category = "UW|Quest|Generation")
-	UUWTraceryExpander* GetExpander() const { return Expander; }
+	UUWProceduralText* GetExpander() const { return Expander; }
 
 	/** Broadcast whenever a quest is generated. */
 	UPROPERTY(BlueprintAssignable, Category = "UW|Quest|Generation|Events")
@@ -121,6 +143,16 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "UW|Quest|Generation")
 	void EnsureExpander();
+
+	/**
+	 * Difficulty tag -> 1..5. Easy 1, Normal 2, Hard 4, Epic 5; anything else Normal.
+	 *
+	 * Public because it is the one table that turns an authored difficulty into a number,
+	 * and a second caller now needs it: UWLife's job board reads it as the posting's
+	 * danger rating. A private copy there would drift the moment a tier is added.
+	 */
+	UFUNCTION(BlueprintPure, Category = "UW|Quest|Generation")
+	static int32 DifficultyFromTag(const FGameplayTag& DifficultyTag);
 
 protected:
 
@@ -152,7 +184,7 @@ protected:
 protected:
 	/** Tracery expander instance. */
 	UPROPERTY()
-	TObjectPtr<UUWTraceryExpander> Expander;
+	TObjectPtr<UUWProceduralText> Expander;
 
 	/** Loaded libraries (designer-authored). */
 	UPROPERTY()

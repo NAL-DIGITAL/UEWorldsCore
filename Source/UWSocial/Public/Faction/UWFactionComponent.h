@@ -1,7 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 //
 // Per-actor faction membership. Attach to any AActor that should participate
-// in the UUWFactionSubsystem reputation web.
+// in the UUWFactionMatrixSubsystem reputation web.
 
 #pragma once
 
@@ -15,7 +15,7 @@
  *
  * FactionTag is replicated so client-side AI / UI can react to faction queries
  * locally. Mutations to the reputation matrix itself must go through the
- * UUWFactionSubsystem on the server.
+ * UUWFactionMatrixSubsystem on the server.
  */
 UCLASS(ClassGroup = "UW", meta = (BlueprintSpawnableComponent))
 class UWSOCIAL_API UUWFactionComponent : public UActorComponent

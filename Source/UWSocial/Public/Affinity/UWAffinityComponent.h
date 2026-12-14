@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Affinity/UWAffinityTypes.h"
+#include "Core/UWAggregateTickSubsystem.h"
 #include "UWAffinityComponent.generated.h"
 
 class UUWAffinityComponent;
@@ -37,12 +38,29 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FUWAffinityLevelChangedDelegate,
  * convert to FUWAffinitySaveEntry rows keyed by a stable string PlayerKey.
  */
 UCLASS(ClassGroup = (UEWorlds), meta = (BlueprintSpawnableComponent))
-class UWSOCIAL_API UUWAffinityComponent : public UActorComponent
+class UWSOCIAL_API UUWAffinityComponent : public UActorComponent, public IUWAggregateTick
 {
 	GENERATED_BODY()
 
 public:
 	UUWAffinityComponent();
+
+	// ========== Identity ==========
+
+	/**
+	 * Stable identifier for the NPC this component belongs to.
+	 *
+	 * This is the key gifts are looked up under (UUWGiftItem::NPCAffinityModifiers)
+	 * and the key the save file is written against, so it must survive a respawn.
+	 * Leave it unset and the owning actor's name is used, which is stable for
+	 * placed actors but not for runtime-spawned ones — set it explicitly there.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Affinity|Identity")
+	FName NPCID;
+
+	/** NPCID if set, otherwise the owning actor's name. Never NAME_None with a valid owner. */
+	UFUNCTION(BlueprintPure, Category = "UW Affinity|Identity")
+	FName GetNPCID() const;
 
 	// ========== Configuration ==========
 
@@ -69,6 +87,22 @@ public:
 	/** Maximum number of history entries kept per player (older entries trimmed). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Affinity|Config", meta = (ClampMin = "1"))
 	int32 MaxHistoryEntries = 32;
+
+	/**
+	 * Affinity points lost per second once a player has been away longer than
+	 * DecayInactivityThreshold.
+	 *
+	 * Zero — the default — means the relationship never fades on its own, which
+	 * is the behaviour every existing NPC had before decay was driven at all.
+	 * Opt in per NPC; a relationship that decays without the designer asking
+	 * for it is a bug, not a feature.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Affinity|Decay", meta = (ClampMin = "0.0"))
+	float DecayRatePerSecond = 0.0f;
+
+	/** Seconds of no interaction before DecayRatePerSecond starts to apply. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Affinity|Decay", meta = (ClampMin = "0.0"))
+	float DecayInactivityThreshold = 60.0f;
 
 	/** Populate AffinityLevels with the canonical Stranger/Acquaintance/.../Lover brackets. */
 	UFUNCTION(BlueprintCallable, Category = "UW Affinity|Config")
@@ -136,8 +170,18 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "UW Affinity|Events")
 	FUWAffinityLevelChangedDelegate OnLevelChanged;
 
+	// --- IUWAggregateTick ---
+
+	/**
+	 * Drives DecayInactivePlayers. Registered with UUWAggregateTickSubsystem in
+	 * BeginPlay rather than ticking per component: a village of NPCs should cost
+	 * one tick, not one tick each.
+	 */
+	virtual void AggregateTick(float DeltaTime) override;
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Resolve a stable key for a Player actor (PlayerState UniqueId string, or actor name fallback). */
 	FString GetPlayerKey(AActor* Player) const;

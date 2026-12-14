@@ -82,6 +82,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSerializerInvalidJson,
 
 bool FSerializerInvalidJson::RunTest(const FString& Parameters)
 {
+	AddExpectedError(TEXT("failed to parse JSON to document"), EAutomationExpectedErrorFlags::Contains, 0);
+
 	FUWWorldDocument Doc;
 	bool bOk = UUWWorldSerializer::JsonToDocument(TEXT("{invalid json!!!}"), Doc);
 	TestFalse(TEXT("Invalid JSON returns false"), bOk);
@@ -243,6 +245,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSerializerMissingFile,
 
 bool FSerializerMissingFile::RunTest(const FString& Parameters)
 {
+	AddExpectedError(TEXT("failed to read"), EAutomationExpectedErrorFlags::Contains, 0);
+
 	FUWWorldDocument Doc;
 	bool bLoaded = UUWWorldSerializer::LoadDocumentFromFile(TEXT("/nonexistent/path/file.json"), Doc);
 	TestFalse(TEXT("Missing file returns false"), bLoaded);

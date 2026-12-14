@@ -3,12 +3,16 @@
 // Caves-of-Qud style faction reputation web.
 // See docs/architecture/universal-simulation-architecture.md section 6.8.
 //
-// NOTE: A separate, older subsystem named UUWFactionSubsystem lives in the
-// UWProgression module and handles designer-authored faction databases with
-// per-player reputation components. This subsystem (UUWFactionMatrixSubsystem)
-// is the lighter, world-scoped CoQ matrix described in section 6.8 — it
-// stores symmetric faction-to-faction reputation entries and cascades
-// reputation changes through the web.
+// This is the one owner of faction reputation. A second subsystem,
+// UUWFactionSubsystem, used to live in UWProgression and held designer-authored
+// faction databases with per-player reputation components; it was removed on
+// 2026-09-09 together with the rest of UWProgression/Reputation/, which had no
+// consumers in code or assets. What it did — player-to-faction reputation and
+// authored faction definitions — has no replacement here: this subsystem stores
+// symmetric faction-to-faction entries only. See
+// UWLife/docs/DUPLICATES_AND_OWNERSHIP.md §2.
+//
+// Faction identity tags are UWTags::Faction_* from UEWorldsCore/Core/UWSimulationTags.h.
 //
 // Faction-to-faction reputation is stored symmetrically (the pair {A, B} is
 // canonicalised so MakeKey(A,B) == MakeKey(B,A)). Mutations cascade through

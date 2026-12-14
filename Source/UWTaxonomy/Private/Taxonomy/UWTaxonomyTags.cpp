@@ -90,6 +90,14 @@ namespace UWTags
 
 	// === Taxonomy: Function ===
 	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Destructible, "UW.Taxonomy.Function.Destructible");
+	// Destruction response patterns (Affordance axis — what an object CAN DO)
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Destructible_Shatter, "UW.Taxonomy.Function.Destructible.Shatter");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Destructible_Splinter, "UW.Taxonomy.Function.Destructible.Splinter");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Destructible_Crumble, "UW.Taxonomy.Function.Destructible.Crumble");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Destructible_Dent, "UW.Taxonomy.Function.Destructible.Dent");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Destructible_Collapse, "UW.Taxonomy.Function.Destructible.Collapse");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Destructible_Carve, "UW.Taxonomy.Function.Destructible.Carve");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Destructible_StateSwap, "UW.Taxonomy.Function.Destructible.StateSwap");
 	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Interactable, "UW.Taxonomy.Function.Interactable");
 	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Container, "UW.Taxonomy.Function.Container");
 	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Climbable, "UW.Taxonomy.Function.Climbable");
@@ -103,6 +111,15 @@ namespace UWTags
 	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Switch, "UW.Taxonomy.Function.Switch");
 	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Door, "UW.Taxonomy.Function.Door");
 	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Function_Platform, "UW.Taxonomy.Function.Platform");
+
+	// === Taxonomy: Destruction (Property axis) ===
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Destruction_Integrity_Fragile, "UW.Taxonomy.Destruction.Integrity.Fragile");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Destruction_Integrity_Light, "UW.Taxonomy.Destruction.Integrity.Light");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Destruction_Integrity_Standard, "UW.Taxonomy.Destruction.Integrity.Standard");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Destruction_Integrity_Reinforced, "UW.Taxonomy.Destruction.Integrity.Reinforced");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Destruction_Integrity_Indestructible, "UW.Taxonomy.Destruction.Integrity.Indestructible");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Destruction_Net_Cosmetic, "UW.Taxonomy.Destruction.Net.Cosmetic");
+	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Destruction_Net_Authoritative, "UW.Taxonomy.Destruction.Net.Authoritative");
 
 	// === Taxonomy: Size ===
 	UE_DEFINE_GAMEPLAY_TAG(Taxonomy_Size_Tiny, "UW.Taxonomy.Size.Tiny");

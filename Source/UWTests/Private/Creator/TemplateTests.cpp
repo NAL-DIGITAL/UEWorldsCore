@@ -195,14 +195,14 @@ bool FTemplateTagModifiers::RunTest(const FString& Parameters)
 	Template.bIsTemplate = true;
 	Template.ClassPath = TEXT("/Script/UWObjects.UWSwitch");
 	Template.Tags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Active"))));
-	Template.Tags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Locked"))));
+	Template.Tags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Disabled"))));
 	Doc.Actors.Add(Template);
 
 	FUWActorRecord Instance = MakeInstance(TEXT("Tagged_1"), TEXT("Tmpl_Tagged"));
-	// Extend: add a new tag
-	Instance.ExtendTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Powered"))));
+	// Extend: add a new tag (a declared one — RequestGameplayTag ensures on an unknown name)
+	Instance.ExtendTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Inactive"))));
 	// Delete: remove Locked tag
-	Instance.DeleteTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Locked"))));
+	Instance.DeleteTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Disabled"))));
 	Doc.Actors.Add(Instance);
 
 	FUWTemplateResolver::ResolveAll(Doc);
@@ -213,10 +213,10 @@ bool FTemplateTagModifiers::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("Active tag preserved"),
 		Resolved->Tags.HasTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Active")))));
-	TestTrue(TEXT("Powered tag added"),
-		Resolved->Tags.HasTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Powered")))));
-	TestFalse(TEXT("Locked tag removed"),
-		Resolved->Tags.HasTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Locked")))));
+	TestTrue(TEXT("Inactive tag added"),
+		Resolved->Tags.HasTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Inactive")))));
+	TestFalse(TEXT("Disabled tag removed"),
+		Resolved->Tags.HasTag(FGameplayTag::RequestGameplayTag(FName(TEXT("UW.State.Primitive.Disabled")))));
 
 	// Extend/Delete containers cleared
 	TestTrue(TEXT("ExtendTags cleared"), Resolved->ExtendTags.IsEmpty());

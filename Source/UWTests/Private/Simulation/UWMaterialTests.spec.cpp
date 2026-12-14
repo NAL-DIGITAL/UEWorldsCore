@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
+#include "../Helpers/UWTestHelpers.h"
 #include "UWMaterialDef.h"
 #include "UWMaterialComponent.h"
 #include "UWMaterialRegistry.h"
@@ -108,7 +109,9 @@ void FUWMaterialSpec::Define()
 	{
 		It(TEXT("should register and resolve by tag"), [this]()
 		{
-			UUWMaterialRegistry* Registry = NewObject<UUWMaterialRegistry>();
+			// A UGameInstanceSubsystem declares ClassWithin = UGameInstance, so the transient
+			// package is an invalid outer and NewObject() ensures on it.
+			UUWMaterialRegistry* Registry = NewObject<UUWMaterialRegistry>(UWTest::NewTestGameInstance());
 			TestNotNull(TEXT("Registry created"), Registry);
 			TestEqual(TEXT("Registry starts empty"), Registry->GetRegisteredCount(), 0);
 
@@ -125,7 +128,9 @@ void FUWMaterialSpec::Define()
 
 		It(TEXT("should ignore null defs and unregistered tags"), [this]()
 		{
-			UUWMaterialRegistry* Registry = NewObject<UUWMaterialRegistry>();
+			// A UGameInstanceSubsystem declares ClassWithin = UGameInstance, so the transient
+			// package is an invalid outer and NewObject() ensures on it.
+			UUWMaterialRegistry* Registry = NewObject<UUWMaterialRegistry>(UWTest::NewTestGameInstance());
 			Registry->RegisterMaterial(nullptr);
 			TestEqual(TEXT("Null def is ignored"), Registry->GetRegisteredCount(), 0);
 
@@ -139,7 +144,9 @@ void FUWMaterialSpec::Define()
 
 		It(TEXT("should overwrite a previous mapping for the same tag"), [this]()
 		{
-			UUWMaterialRegistry* Registry = NewObject<UUWMaterialRegistry>();
+			// A UGameInstanceSubsystem declares ClassWithin = UGameInstance, so the transient
+			// package is an invalid outer and NewObject() ensures on it.
+			UUWMaterialRegistry* Registry = NewObject<UUWMaterialRegistry>(UWTest::NewTestGameInstance());
 			const FGameplayTag Steel = UWMaterialTestHelpers::SteelTag();
 
 			UUWMaterialDef* First  = UWMaterialTestHelpers::MakeMaterial(Steel);

@@ -2,10 +2,33 @@
 
 #include "Misc/AutomationTest.h"
 #include "Core/UWContentPool.h"
+#include "NativeGameplayTags.h"
 #include "Core/UWContentSelector.h"
 #include "Core/UWPacingCurve.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+
+// ── Why these tags are declared here ──
+//
+// This file used to ask for UW.Taxonomy.Item.* through RequestGameplayTag without anything
+// ever having registered that branch. RequestGameplayTag defaults to ErrorIfNotFound, so
+// each name cost one ensure (GameplayTagsManager.cpp, "must be loaded from config or
+// registered as a native tag") and then returned an EMPTY tag - and FGameplayTagContainer
+// ::AddTag drops an invalid tag silently. Every pool entry therefore carried no tags and
+// every query asked for none, which UUWContentSelector reads as "no filter" and answers
+// with the whole pool. Four of the six failures were "expected 3, got 4": the filter was
+// not wrong, it was never applied.
+//
+// Declaring them here registers them for the test module only (UWTests is a DeveloperTool
+// module, not shipped), which keeps the fixture readable without inventing a production
+// taxonomy axis. Whether an item taxonomy belongs in UWTaxonomyTags.cpp is a separate,
+// owner-level question; docs/TAG_TAXONOMY*.md has no Theme axis today.
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_TestItem_Weapon_Melee,     "UW.Taxonomy.Item.Weapon.Melee");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_TestItem_Weapon_Ranged,    "UW.Taxonomy.Item.Weapon.Ranged");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_TestItem_Consumable_Health, "UW.Taxonomy.Item.Consumable.Health");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_TestItem_Theme_Medieval,   "UW.Taxonomy.Item.Theme.Medieval");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_TestItem_Theme_SciFi,      "UW.Taxonomy.Item.Theme.SciFi");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_TestItem_Theme_Cyberpunk,  "UW.Taxonomy.Item.Theme.Cyberpunk");
 
 // Helper: create a content pool with tagged entries
 static UUWContentPool* MakeTestPool()
@@ -45,6 +68,34 @@ static UUWContentPool* MakeTestPool()
 	Pool->Entries.Add(Potion);
 
 	return Pool;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWContentSelectorTagsRegisteredTest,
+	"UEWorlds.Core.ContentSelector.FixtureTagsAreRegistered",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FUWContentSelectorTagsRegisteredTest::RunTest(const FString& Parameters)
+{
+	// An unregistered tag is returned as an empty tag, and an empty required-tag container
+	// matches every entry - so a typo here does not fail a filter, it disables it. This
+	// test exists so that failure is loud and in one place.
+	const TPair<const TCHAR*, FGameplayTag> Expected[] = {
+		{ TEXT("UW.Taxonomy.Item.Weapon.Melee"),      TAG_TestItem_Weapon_Melee.GetTag() },
+		{ TEXT("UW.Taxonomy.Item.Weapon.Ranged"),     TAG_TestItem_Weapon_Ranged.GetTag() },
+		{ TEXT("UW.Taxonomy.Item.Consumable.Health"), TAG_TestItem_Consumable_Health.GetTag() },
+		{ TEXT("UW.Taxonomy.Item.Theme.Medieval"),    TAG_TestItem_Theme_Medieval.GetTag() },
+		{ TEXT("UW.Taxonomy.Item.Theme.SciFi"),       TAG_TestItem_Theme_SciFi.GetTag() },
+		{ TEXT("UW.Taxonomy.Item.Theme.Cyberpunk"),   TAG_TestItem_Theme_Cyberpunk.GetTag() },
+	};
+
+	for (const TPair<const TCHAR*, FGameplayTag>& Pair : Expected)
+	{
+		TestTrue(FString::Printf(TEXT("%s is registered"), Pair.Key), Pair.Value.IsValid());
+		TestEqual(FString::Printf(TEXT("%s resolves by name"), Pair.Key),
+			FGameplayTag::RequestGameplayTag(FName(Pair.Key)), Pair.Value);
+	}
+
+	return true;
 }
 
 // ============================================================================

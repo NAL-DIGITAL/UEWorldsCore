@@ -21,6 +21,31 @@ BEGIN_DEFINE_SPEC(FUWSignalSystemSpec, "UEWorlds.Core.Signal",
 		return TestWorld->SpawnActor<AUWSwitch>(AUWSwitch::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
 	}
 
+	/**
+	 * A switch a test can actually operate.
+	 *
+	 * Two things stand between a freshly spawned primitive and a working one, and neither
+	 * is reachable from the editor:
+	 *   1. AUWPrimitive's constructor sets CurrentState = Inactive and nothing in BeginPlay
+	 *      changes it, so SetState()/Toggle() refuse outright (UWSwitch.cpp, !IsActive()).
+	 *   2. Cooldown defaults to 0.5s and IsOnCooldown() reads GetWorld()->GetTimeSeconds(),
+	 *      which never moves in a CreateWorld world that is not ticked - so the first
+	 *      successful toggle stamps LastActivationTime = 0 and every later one is refused
+	 *      for the rest of the test.
+	 * The PrimitiveState tests below deliberately use the raw SpawnSwitch instead, because
+	 * the inactive default is what they are about.
+	 */
+	AUWSwitch* SpawnUsableSwitch()
+	{
+		AUWSwitch* Switch = SpawnSwitch();
+		if (Switch)
+		{
+			Switch->Activate();
+			Switch->Cooldown = 0.0f;
+		}
+		return Switch;
+	}
+
 	AUWDoor* SpawnDoor()
 	{
 		FActorSpawnParameters Params;
@@ -58,7 +83,7 @@ void FUWSignalSystemSpec::Define()
 		It(TEXT("should call ReceiveSignal on connected primitives"), [this]()
 		{
 			AUWSwitch* Sender = SpawnSwitch();
-			AUWSwitch* Receiver = SpawnSwitch();
+			AUWSwitch* Receiver = SpawnUsableSwitch();
 			TestNotNull(TEXT("Sender spawned"), Sender);
 			TestNotNull(TEXT("Receiver spawned"), Receiver);
 
@@ -77,7 +102,8 @@ void FUWSignalSystemSpec::Define()
 		It(TEXT("should not propagate to unconnected primitives"), [this]()
 		{
 			AUWSwitch* Sender = SpawnSwitch();
-			AUWSwitch* Unconnected = SpawnSwitch();
+			// Operable, so "did not change" cannot pass merely because it could not change.
+			AUWSwitch* Unconnected = SpawnUsableSwitch();
 
 			TestFalse(TEXT("Unconnected starts off"), Unconnected->IsOn());
 			Sender->SendSignal(TEXT("TestSignal"), UWTest::MakePayload());
@@ -91,7 +117,7 @@ void FUWSignalSystemSpec::Define()
 
 			for (int32 i = 0; i < 5; ++i)
 			{
-				AUWSwitch* R = SpawnSwitch();
+				AUWSwitch* R = SpawnUsableSwitch();
 				Connect(Sender, R);
 				Receivers.Add(R);
 			}
@@ -213,7 +239,7 @@ void FUWSignalSystemSpec::Define()
 	{
 		It(TEXT("should toggle on and off"), [this]()
 		{
-			AUWSwitch* S = SpawnSwitch();
+			AUWSwitch* S = SpawnUsableSwitch();
 			S->SwitchType = EUWSwitchType::Toggle;
 
 			TestFalse(TEXT("Starts off"), S->IsOn());
@@ -225,7 +251,7 @@ void FUWSignalSystemSpec::Define()
 
 		It(TEXT("should only activate once for OneShot"), [this]()
 		{
-			AUWSwitch* S = SpawnSwitch();
+			AUWSwitch* S = SpawnUsableSwitch();
 			S->SwitchType = EUWSwitchType::OneShot;
 
 			bool bFirst = S->Toggle();
@@ -239,7 +265,7 @@ void FUWSignalSystemSpec::Define()
 
 		It(TEXT("should set state directly"), [this]()
 		{
-			AUWSwitch* S = SpawnSwitch();
+			AUWSwitch* S = SpawnUsableSwitch();
 			S->SwitchType = EUWSwitchType::Toggle;
 
 			S->SetState(true);

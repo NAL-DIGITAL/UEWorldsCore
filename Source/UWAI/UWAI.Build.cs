@@ -39,7 +39,6 @@ public class UWAI : ModuleRules
 			"ALSXT",                 // AAlsxtCharacter virtuals (AUWCharacter → AAlsxtCharacterAdvanced → AAlsxtCharacter)
 			"ReasonablePlanningAI",  // GOAP planner, composer, brain component
 			"UWCombat",              // Combat-AI bridge (damage events, aggro)
-			"SmartObjectsModule",    // Environment affordance queries (Task 7)
 			"GameplayAbilities",     // GAS for CombatProfile ability refs
 			"MassCommon",            // FTransformFragment, FAgentRadiusFragment
 			"MassMovement",          // FMassVelocityFragment, FMassForceFragment

@@ -3,6 +3,8 @@
 #include "Affinity/UWAffinityComponent.h"
 
 #include "Affinity/UWAffinityTags.h"
+#include "Affinity/UWAffinitySubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
@@ -13,6 +15,16 @@ UUWAffinityComponent::UUWAffinityComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
+FName UUWAffinityComponent::GetNPCID() const
+{
+	if (!NPCID.IsNone())
+	{
+		return NPCID;
+	}
+	const AActor* Owner = GetOwner();
+	return Owner ? Owner->GetFName() : NAME_None;
+}
+
 void UUWAffinityComponent::BeginPlay()
 {
 	Super::BeginPlay();
@@ -20,6 +32,53 @@ void UUWAffinityComponent::BeginPlay()
 	if (AffinityLevels.Num() == 0)
 	{
 		SetupDefaultLevels();
+	}
+
+	if (const UWorld* World = GetWorld())
+	{
+		if (UUWAggregateTickSubsystem* TickSubsystem = World->GetSubsystem<UUWAggregateTickSubsystem>())
+		{
+			TickSubsystem->RegisterTickable(this);
+		}
+		if (UGameInstance* GI = World->GetGameInstance())
+		{
+			if (UUWAffinitySubsystem* Affinity = GI->GetSubsystem<UUWAffinitySubsystem>())
+			{
+				// Registering also hands over any state a load restored before
+				// this NPC existed.
+				Affinity->RegisterComponent(this);
+			}
+		}
+	}
+}
+
+void UUWAffinityComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (const UWorld* World = GetWorld())
+	{
+		if (UUWAggregateTickSubsystem* TickSubsystem = World->GetSubsystem<UUWAggregateTickSubsystem>())
+		{
+			TickSubsystem->UnregisterTickable(this);
+		}
+		if (UGameInstance* GI = World->GetGameInstance())
+		{
+			if (UUWAffinitySubsystem* Affinity = GI->GetSubsystem<UUWAffinitySubsystem>())
+			{
+				// Hand the state back before disappearing, so an NPC that is
+				// unloaded and re-streamed keeps its relationships.
+				Affinity->UnregisterComponent(this);
+			}
+		}
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void UUWAffinityComponent::AggregateTick(float DeltaTime)
+{
+	if (DecayRatePerSecond > 0.0f)
+	{
+		DecayInactivePlayers(DeltaTime, DecayRatePerSecond, DecayInactivityThreshold);
 	}
 }
 

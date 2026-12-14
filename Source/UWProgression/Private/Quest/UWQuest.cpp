@@ -4,6 +4,79 @@
 #include "Character/UWCharacter.h"
 #include "Inventory/UWInventoryComponent.h"
 #include "Inventory/UWItem.h"
+#include "AssetRegistry/AssetData.h"
+#include "AssetRegistry/IAssetRegistry.h"
+#include "UObject/UObjectIterator.h"
+
+UUWQuest* UUWQuest::FindByID(FName InQuestID)
+{
+	if (InQuestID.IsNone())
+	{
+		return nullptr;
+	}
+
+	// 1. Already loaded. Covers PIE, automation tests, and quests a level or a
+	//    previous lookup pulled in.
+	for (TObjectIterator<UUWQuest> It; It; ++It)
+	{
+		UUWQuest* Quest = *It;
+		if (IsValid(Quest) && Quest->QuestID == InQuestID)
+		{
+			return Quest;
+		}
+	}
+
+	// 2. On disk. QuestID is a plain UPROPERTY, not an asset-registry tag, so
+	//    matching it means loading the asset. Try the asset whose file name is
+	//    the ID first — that is the naming convention — and only fall back to
+	//    loading the rest when the convention was not followed.
+	const IAssetRegistry* Registry = IAssetRegistry::Get();
+	if (!Registry)
+	{
+		return nullptr;
+	}
+
+	TArray<FAssetData> Assets;
+	Registry->GetAssetsByClass(UUWQuest::StaticClass()->GetClassPathName(), Assets, /*bSearchSubClasses=*/ true);
+
+	const FString IDString = InQuestID.ToString();
+	int32 PreferredIdx = INDEX_NONE;
+	for (int32 i = 0; i < Assets.Num(); ++i)
+	{
+		if (Assets[i].AssetName.ToString() == IDString)
+		{
+			PreferredIdx = i;
+			break;
+		}
+	}
+	if (Assets.IsValidIndex(PreferredIdx))
+	{
+		if (UUWQuest* Quest = Cast<UUWQuest>(Assets[PreferredIdx].GetAsset()))
+		{
+			if (Quest->QuestID == InQuestID)
+			{
+				return Quest;
+			}
+		}
+	}
+
+	for (int32 i = 0; i < Assets.Num(); ++i)
+	{
+		if (i == PreferredIdx)
+		{
+			continue;
+		}
+		if (UUWQuest* Quest = Cast<UUWQuest>(Assets[i].GetAsset()))
+		{
+			if (Quest->QuestID == InQuestID)
+			{
+				return Quest;
+			}
+		}
+	}
+
+	return nullptr;
+}
 
 FPrimaryAssetId UUWQuest::GetPrimaryAssetId() const
 {

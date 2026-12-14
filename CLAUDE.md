@@ -1,13 +1,13 @@
 # UEWorldsCore — Compact Reference
 
-Tag-based game mechanics plugin for UE 5.7. 30 runtime modules + 1 test module, 32 primitives, signal system, 11 game modes + 15 new genre modules (2026-05-13).
+Tag-based game mechanics plugin for UE 5.8. 25 runtime modules + 1 test module (`UWTests`, DeveloperTool), ~283K LOC of which ~25K is tests, 32 primitives, signal system, 11 game modes + 15 genre modules (2026-05-13). The module list of record is `UEWorldsCore.uplugin`.
 
 ## Modules
 
 | Module | Type | Purpose |
 |--------|------|---------|
 | UEWorldsCore | Runtime | Core: primitives base, signal system, gameplay tags, subsystems |
-| UWCreator | Runtime | World serialization (FUWWorldDocument), HTTP API, undo/redo, taxonomy |
+| UWCreator | Runtime | World serialization (FUWWorldDocument), text worlds + nesting ([`Docs/WORLD_TEXT.md`](Docs/WORLD_TEXT.md)), HTTP API, undo/redo, taxonomy |
 | UWTaxonomy | Runtime | Mesh classification, auto-wrapper, tag mapping |
 | UWCharacter | Runtime | AUWCharacter (ALS-based), metrics, modifiers, input, interactions |
 | UWCombat | Runtime | Damage pipeline, weapons, projectiles, GAS abilities |
@@ -21,6 +21,16 @@ Tag-based game mechanics plugin for UE 5.7. 30 runtime modules + 1 test module, 
 | UWAnimation | Runtime | ML motion capture, NNE integration, anim test actors |
 | UWFlowNodes | Runtime | FlowGraph visual scripting (18 nodes) |
 | UWCommonUI | Runtime | HUD, scoreboards, widgets (CommonUI + LGUI) |
+| UWSimulation | Runtime | Director, scheduler, simulation data tables |
+| UWSimHarness | Runtime | Headless simulation harness (DIAG output, used by JankYard + UWLife) |
+| UWPsych | Runtime | Personality, emotion, memory - owner of the cognitive axis |
+| UWBio | Runtime | Biology/physiology model |
+| UWMaterial | Runtime | Material/substance model |
+| UWEcoSim | Runtime | Ecology simulation |
+| UWMacroEconomy | Runtime | Macro-economic model |
+| UWAvatar | Runtime | Avatar definition + customisation |
+| UWAvatarUI | Runtime | Avatar editor widgets |
+| UWAutoLabel | Runtime | Auto-labelling cascade (6 stages) |
 | UWTests | DeveloperTool | Automation tests for all modules above |
 
 ### Sub-modules added 2026-05-13 (15 new feature folders, 22.7K LOC)
@@ -90,10 +100,15 @@ All primitives inherit `AUWPrimitive`. ClassPath format: `/Script/UEWorldsGamepl
 |-----------|---------------|-----------------|
 | **UWLaserEmitter** | BeamDirection, MaxBeamLength(5000), BeamColor(Red), DamagePerSecond(0), BeamWidth(2.0) | IN: any→SetEmitterActive OUT: OnBeamHit/OnBeamBlocked |
 | **UWLaserMirror** | Reflects laser beams | Passive reflection |
-| **UWDestructibleObject** | Damageable, destroys on threshold | OUT: OnDestroyed |
+| **UWDestructibleObject** | Damageable, destroys on threshold (health-based swap-mesh) | OUT: OnDestroyed |
+| **UWBreachableWall** | Shoot to cut a WALKABLE hole (Geometry Script boolean); rebuilds render+collision+navmesh | OUT: OnBreached → "Breached" |
+| **UWCollapsibleStructure** | Chaos building collapse; support's "Destroyed"/"Breached" signal → RemoveAnchors+strain | IN: "Destroyed"/"Breached" OUT: "Collapsed" |
 | **UWEffectVolume** | Damage/effect area | Continuous effect |
 | **UWWater** | Water physics volume | Physics-driven |
 | **UWZone** | Generic trigger volume (used by KotH) | IN/OUT: OnActorEnter/OnActorExit |
+
+> **Destruction:** full architecture (3-axis taxonomy, walkable-hole boolean, Chaos collapse,
+> networking model, setup checklists, 7/7 tests) in [`docs/DESTRUCTION.md`](docs/DESTRUCTION.md).
 
 ### Special Purpose
 
@@ -300,6 +315,22 @@ DELETE /api/observer          → Destroy
   ]
 }
 ```
+
+## Worlds as Text (`.uworld.json`)
+
+The binary path (`UUWWorldSerializer`, UWLD v2) ships a world down a wire; the text path
+(`UWWorldText`) is the one a person or an agent edits. `Content/Worlds/<name>.uworld.json`, sorted
+keys, empty fields dropped, LF — the same document is the same bytes every time.
+
+A record with `documentRef` is a whole document standing at that transform: `FUWDocumentComposer`
+expands it, prefixing every ID inside with `<instanceId>/`, remapping connections and parent links,
+and applying `overrides` keyed `InnerActorId.PropertyName`. Cycles are refused, depth is capped at
+16, and one broken reference costs one missing thing rather than the whole level.
+
+`Content/Worlds/room.uworld.json` + `house.uworld.json` are a working example, checked by a test.
+`Content/Python/uw_worlds.py` lists, searches and validates documents with no engine at all.
+
+Full reference: [`Docs/WORLD_TEXT.md`](Docs/WORLD_TEXT.md).
 
 ## Conventions
 

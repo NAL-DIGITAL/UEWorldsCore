@@ -58,12 +58,12 @@ void AUWDayNightCycle::Tick(float DeltaTime)
 			const float TimeDelta = (DeltaTime * TimeScale) / CycleSeconds;
 			CurrentTimeOfDay += TimeDelta;
 
-			// Wrap around
-			if (CurrentTimeOfDay >= 1.0f)
-			{
-				CurrentTimeOfDay -= 1.0f;
-			}
-			else if (CurrentTimeOfDay < 0.0f)
+			// Wrap around. One subtraction is not enough: a hitch, a long load, or a large
+			// TimeScale can advance more than a whole day in a single tick, and a value left
+			// at >= 1.0 pins IsNight() true for ever (it is both >= SunsetTime and never
+			// < SunriseTime again), so the sun never comes back up.
+			CurrentTimeOfDay = FMath::Fmod(CurrentTimeOfDay, 1.0f);
+			if (CurrentTimeOfDay < 0.0f)
 			{
 				CurrentTimeOfDay += 1.0f;
 			}
@@ -186,32 +186,35 @@ void AUWDayNightCycle::SetTimeScale(float NewTimeScale)
 
 float AUWDayNightCycle::GetSunFactor() const
 {
-	// Returns 0.0 at night, 1.0 during full day, interpolated during dawn/dusk
-	if (IsNight())
-	{
-		// Check if we're within the dawn approach or dusk exit transition
-		// Dawn transition: SunriseTime - TransitionBand to SunriseTime + TransitionBand
-		// Dusk transition: SunsetTime - TransitionBand to SunsetTime + TransitionBand
-		return 0.0f;
-	}
-
-	// Dawn fade-in
+	// Returns 0.0 at night, 1.0 during full day, interpolated during dawn/dusk.
+	//
+	// The transition bands straddle sunrise and sunset, so HALF of each one lies in what
+	// IsNight() calls night: dawn is [0.21, 0.29) around a 0.25 sunrise, and night runs up
+	// to 0.25. An early `if (IsNight()) return 0` therefore flattened [0.21, 0.25) and
+	// [0.75, 0.79) to zero and the sun jumped straight to half strength at sunrise and
+	// snapped off at sunset - two visible discontinuities a day. The bands are evaluated
+	// on their own; full sun is only what lies strictly between them.
 	const float DawnStart = SunriseTime - TransitionBand;
 	const float DawnEnd = SunriseTime + TransitionBand;
+	const float DuskStart = SunsetTime - TransitionBand;
+	const float DuskEnd = SunsetTime + TransitionBand;
+
+	// Dawn fade-in
 	if (CurrentTimeOfDay >= DawnStart && CurrentTimeOfDay < DawnEnd)
 	{
-		return FMath::Clamp((CurrentTimeOfDay - DawnStart) / (DawnEnd - DawnStart), 0.0f, 1.0f);
+		const float Width = FMath::Max(DawnEnd - DawnStart, UE_KINDA_SMALL_NUMBER);
+		return FMath::Clamp((CurrentTimeOfDay - DawnStart) / Width, 0.0f, 1.0f);
 	}
 
 	// Dusk fade-out
-	const float DuskStart = SunsetTime - TransitionBand;
-	const float DuskEnd = SunsetTime + TransitionBand;
 	if (CurrentTimeOfDay >= DuskStart && CurrentTimeOfDay < DuskEnd)
 	{
-		return FMath::Clamp(1.0f - (CurrentTimeOfDay - DuskStart) / (DuskEnd - DuskStart), 0.0f, 1.0f);
+		const float Width = FMath::Max(DuskEnd - DuskStart, UE_KINDA_SMALL_NUMBER);
+		return FMath::Clamp(1.0f - (CurrentTimeOfDay - DuskStart) / Width, 0.0f, 1.0f);
 	}
 
-	return 1.0f;
+	// Full sun between the bands, none outside them.
+	return (CurrentTimeOfDay >= DawnEnd && CurrentTimeOfDay < DuskStart) ? 1.0f : 0.0f;
 }
 
 void AUWDayNightCycle::UpdateSun()

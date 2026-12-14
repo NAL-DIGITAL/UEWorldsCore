@@ -3,6 +3,8 @@
 #include "Core/UWLuaState.h"
 #include "Core/UWScriptingSubsystem.h"
 #include "Core/UWClassAllowlist.h"
+#include "Core/IUWLuaExtension.h"
+#include "Core/UWLuaExtensionRegistry.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/GameStateBase.h"
@@ -206,9 +208,132 @@ void UUWLuaState::RegisterUWAPI(lua_State* InL)
 	};
 
 	luaL_setfuncs(InL, UWFunctions, 0);
+
+	// Plugins add their own sub-tables here, while `uw` is still on the stack and before it
+	// becomes reachable from script.
+	RegisterLuaExtensions(InL);
+
 	lua_setglobal(InL, "uw");
 
-	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered fresh 'uw' API table (33 fns)"));
+	UE_LOG(LogUWLua, Log, TEXT("UWLuaState: registered fresh 'uw' API table (33 fns + %d extensions)"),
+		FUWLuaExtensionRegistry::Get().Num());
+}
+
+void UUWLuaState::RegisterLuaExtensions(lua_State* InL)
+{
+	// The `uw` table is at the top of the stack; everything below leaves it there.
+	for (IUWLuaExtension* Extension : FUWLuaExtensionRegistry::Get())
+	{
+		if (Extension == nullptr)
+		{
+			continue;
+		}
+
+		const FString TableName = Extension->GetTableName();
+		const FTCHARToUTF8 TableNameUtf8(*TableName);
+
+		// A core uw function of the same name would be shadowed, and a script calling it
+		// would get a table where it expected a function. Refuse and say so.
+		lua_getfield(InL, -1, TableNameUtf8.Get());
+		const bool bTaken = !lua_isnil(InL, -1);
+		lua_pop(InL, 1);
+
+		if (bTaken)
+		{
+			UE_LOG(LogUWLua, Warning,
+				TEXT("Lua extension table 'uw.%s' collides with an existing uw entry; skipped."),
+				*TableName);
+			continue;
+		}
+
+		const TArray<FString> FunctionNames = Extension->GetFunctionNames();
+
+		lua_newtable(InL);
+		for (const FString& FunctionName : FunctionNames)
+		{
+			if (FunctionName.IsEmpty())
+			{
+				continue;
+			}
+
+			const FTCHARToUTF8 FunctionNameUtf8(*FunctionName);
+
+			lua_pushlightuserdata(InL, Extension);
+			lua_pushstring(InL, FunctionNameUtf8.Get());
+			lua_pushcclosure(InL, &UUWLuaState::Lua_ExtensionThunk, 2);
+			lua_setfield(InL, -2, FunctionNameUtf8.Get());
+		}
+		lua_setfield(InL, -2, TableNameUtf8.Get());
+
+		UE_LOG(LogUWLua, Verbose, TEXT("UWLuaState: bound uw.%s with %d functions."),
+			*TableName, FunctionNames.Num());
+	}
+}
+
+int UUWLuaState::Lua_ExtensionThunk(lua_State* L)
+{
+	IUWLuaExtension* Extension =
+		static_cast<IUWLuaExtension*>(lua_touserdata(L, lua_upvalueindex(1)));
+	const char* FunctionName = lua_tostring(L, lua_upvalueindex(2));
+
+	// A state built before an extension was unregistered still holds the pointer in its
+	// closures. Checking the registry turns a dangling call into a script-level error.
+	if (!FunctionName || !FUWLuaExtensionRegistry::Contains(Extension))
+	{
+		lua_pushnil(L);
+		lua_pushstring(L, "this uw extension is no longer registered");
+		return 2;
+	}
+
+	TArray<FString> Args;
+	const int32 ArgCount = lua_gettop(L);
+	Args.Reserve(ArgCount);
+
+	for (int32 Index = 1; Index <= ArgCount; ++Index)
+	{
+		switch (lua_type(L, Index))
+		{
+		case LUA_TNIL:
+			Args.Add(FString());
+			break;
+
+		case LUA_TBOOLEAN:
+			Args.Add(lua_toboolean(L, Index) ? TEXT("true") : TEXT("false"));
+			break;
+
+		case LUA_TNUMBER:
+		case LUA_TSTRING:
+		{
+			// lua_tolstring on a number converts IN PLACE, which would corrupt the stack
+			// for a later pass; the value is copied out immediately, so it is safe here.
+			size_t Length = 0;
+			const char* Text = lua_tolstring(L, Index, &Length);
+			Args.Add(FString(UTF8_TO_TCHAR(Text ? Text : "")));
+			break;
+		}
+
+		default:
+			lua_pushnil(L);
+			lua_pushstring(L, TCHAR_TO_UTF8(*FString::Printf(
+				TEXT("uw extension argument %d is a %s; only strings, numbers, booleans and nil cross this seam"),
+				Index, UTF8_TO_TCHAR(lua_typename(L, lua_type(L, Index))))));
+			return 2;
+		}
+	}
+
+	FString Result;
+	const bool bOk = Extension->CallFunction(
+		FString(UTF8_TO_TCHAR(FunctionName)), Args, Result);
+
+	if (bOk)
+	{
+		lua_pushstring(L, TCHAR_TO_UTF8(*Result));
+		return 1;
+	}
+
+	lua_pushnil(L);
+	lua_pushstring(L, TCHAR_TO_UTF8(*Result));
+	return 2;
 }
 
 void UUWLuaState::ApplySandbox(lua_State* InL)

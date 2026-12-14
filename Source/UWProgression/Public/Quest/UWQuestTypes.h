@@ -270,109 +270,19 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FUWObjectiveProgressDelegate, UUWQ
 /** Delegate for quest rewards */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FUWQuestRewardDelegate, UUWQuestComponent*, QuestComponent, const FUWQuestReward&, Reward);
 
-// ========== Quest Generation Types ==========
-
-/**
- * Objective type for quest generation templates.
- * Maps to EUWObjectiveType but used in generation context.
- */
-UENUM(BlueprintType)
-enum class EUWQuestObjectiveType : uint8
-{
-	Kill,
-	Collect,
-	GoTo,
-	Interact,
-	Survive,
-	Escort,
-	Custom
-};
-
-/**
- * Template for generating quest objectives.
- * Defines ranges and constraints for procedural quest creation.
- */
-USTRUCT(BlueprintType)
-struct UWPROGRESSION_API FUWQuestObjectiveTemplate
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	EUWQuestObjectiveType Type = EUWQuestObjectiveType::Custom;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FText DescriptionTemplate;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FGameplayTag TargetTag;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	int32 MinCount = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	int32 MaxCount = 5;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FGameplayTagContainer RequiredWorldTags;
-};
-
-/**
- * UWQuestData - Generated quest data asset.
- * Holds the results of procedural quest generation.
- */
-UCLASS(BlueprintType)
-class UWPROGRESSION_API UUWQuestData : public UPrimaryDataAsset
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	FName QuestID;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	FText QuestName;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	FText QuestDescription;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	FGameplayTag QuestType;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	int32 Difficulty = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	TArray<FUWQuestObjectiveTemplate> Objectives;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	FGameplayTagContainer RewardTags;
-};
-
-/**
- * UWQuestTemplateData - Template for procedural quest generation.
- * Defines the parameters and constraints for generating quests.
- */
-UCLASS(BlueprintType)
-class UWPROGRESSION_API UUWQuestTemplateData : public UPrimaryDataAsset
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	FGameplayTag QuestType;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	TArray<FUWQuestObjectiveTemplate> ObjectiveTemplates;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	FGameplayTagContainer RequiredWorldTags;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	int32 MinDifficulty = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	int32 MaxDifficulty = 5;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest")
-	TArray<FGameplayTag> PossibleRewards;
-};
+// ========== Quest Generation Types — removed 2026-09-08 (wave D3) ==========
+//
+// EUWQuestObjectiveType, FUWQuestObjectiveTemplate, UUWQuestData and
+// UUWQuestTemplateData lived here and were referenced by nothing: no C++ call
+// site outside this header, and no .uasset or .umap in Content or in any
+// plugin. They were a second, abandoned attempt at procedural quest data,
+// sitting alongside the live one. EUWQuestObjectiveType even documented itself
+// as "maps to EUWObjectiveType" — a duplicate enum by its own admission.
+//
+// The live model is:
+//   - authoring:  FUWQuestGenTemplate + UUWQuestTemplateLibrary (QuestGen/)
+//   - generation: UUWQuestGenSubsystem -> FUWGenQuest
+//   - runtime:    UUWQuest + UUWQuestComponent (this file, above)
+//
+// UUWQuestTemplate (Quest/UWQuestTemplate.h) went with them for the same reason.
+// See UWLife/docs/DUPLICATES_AND_OWNERSHIP.md §2.

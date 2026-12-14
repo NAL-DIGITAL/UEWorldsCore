@@ -66,38 +66,53 @@ void UUWOpinionComponent::ApplyOpinionEvent(AActor* Target, FGameplayTag EventTa
 	const TWeakObjectPtr<AActor> WeakTarget(Target);
 	FUWOpinion& Opinion = Opinions.FindOrAdd(WeakTarget);
 
-	// Personality modulation
-	float TrustMod = 1.0f;
-	float RespectMod = 1.0f;
-	float FearMod = 1.0f;
-	float AffectionMod = 1.0f;
-	float RivalryMod = 1.0f;
-
+	// Personality modulation. An NPC with no personality component modulates by an
+	// all-neutral profile, which the curve maps to 1.0 on every axis — the same
+	// behaviour as before, now expressed once instead of as a separate branch.
+	FUWPersonalityProfile Profile;
 	if (const UUWPersonalityComponent* Personality = GetOwner()->FindComponentByClass<UUWPersonalityComponent>())
 	{
-		// Trust spectrum amplifies trust changes (0.7x at suspicious, 1.3x at trusting)
-		TrustMod = FMath::Lerp(0.7f, 1.3f, Personality->Profile.Trust);
-		// Warmth amplifies affection changes
-		AffectionMod = FMath::Lerp(0.7f, 1.3f, Personality->Profile.Warmth);
-		// Sensitivity amplifies fear changes
-		FearMod = FMath::Lerp(0.7f, 1.3f, Personality->Profile.Sensitivity);
-		// Assertiveness amplifies respect changes (confident NPCs give/withdraw respect more)
-		RespectMod = FMath::Lerp(0.8f, 1.2f, Personality->Profile.Assertiveness);
-		// Morality amplifies rivalry changes (moral NPCs feel betrayal more)
-		RivalryMod = FMath::Lerp(0.8f, 1.2f, 1.0f - Personality->Profile.Morality);
+		Profile = Personality->Profile;
 	}
 
-	Opinion.Trust     = FMath::Clamp(Opinion.Trust     + Rule->TrustDelta     * TrustMod,     0.0f, 1.0f);
-	Opinion.Respect   = FMath::Clamp(Opinion.Respect   + Rule->RespectDelta   * RespectMod,   0.0f, 1.0f);
-	Opinion.Fear      = FMath::Clamp(Opinion.Fear      + Rule->FearDelta      * FearMod,      0.0f, 1.0f);
-	Opinion.Affection = FMath::Clamp(Opinion.Affection + Rule->AffectionDelta * AffectionMod, 0.0f, 1.0f);
-	Opinion.Rivalry   = FMath::Clamp(Opinion.Rivalry   + Rule->RivalryDelta   * RivalryMod,   0.0f, 1.0f);
+	FUWOpinion RawDelta;
+	RawDelta.Trust     = Rule->TrustDelta;
+	RawDelta.Respect   = Rule->RespectDelta;
+	RawDelta.Fear      = Rule->FearDelta;
+	RawDelta.Affection = Rule->AffectionDelta;
+	RawDelta.Rivalry   = Rule->RivalryDelta;
+
+	const FUWOpinion Modulated = ModulateOpinionDelta(Profile, RawDelta);
+
+	Opinion.Trust     = FMath::Clamp(Opinion.Trust     + Modulated.Trust,     0.0f, 1.0f);
+	Opinion.Respect   = FMath::Clamp(Opinion.Respect   + Modulated.Respect,   0.0f, 1.0f);
+	Opinion.Fear      = FMath::Clamp(Opinion.Fear      + Modulated.Fear,      0.0f, 1.0f);
+	Opinion.Affection = FMath::Clamp(Opinion.Affection + Modulated.Affection, 0.0f, 1.0f);
+	Opinion.Rivalry   = FMath::Clamp(Opinion.Rivalry   + Modulated.Rivalry,   0.0f, 1.0f);
 
 	OnOpinionChanged.Broadcast(Target, EventTag, Opinion);
 
 	UE_LOG(LogUWAI, Verbose, TEXT("OpinionComponent [%s]: Opinion about %s updated via %s → T=%.2f R=%.2f F=%.2f A=%.2f Ri=%.2f"),
 		*GetOwner()->GetName(), *Target->GetName(), *EventTag.ToString(),
 		Opinion.Trust, Opinion.Respect, Opinion.Fear, Opinion.Affection, Opinion.Rivalry);
+}
+
+FUWOpinion UUWOpinionComponent::ModulateOpinionDelta(const FUWPersonalityProfile& Profile, const FUWOpinion& RawDelta)
+{
+	FUWOpinion Out;
+
+	// Trust spectrum amplifies trust changes (0.7x at suspicious, 1.3x at trusting)
+	Out.Trust     = RawDelta.Trust     * FMath::Lerp(0.7f, 1.3f, Profile.Trust);
+	// Warmth amplifies affection changes
+	Out.Affection = RawDelta.Affection * FMath::Lerp(0.7f, 1.3f, Profile.Warmth);
+	// Sensitivity amplifies fear changes
+	Out.Fear      = RawDelta.Fear      * FMath::Lerp(0.7f, 1.3f, Profile.Sensitivity);
+	// Assertiveness amplifies respect changes (confident NPCs give/withdraw respect more)
+	Out.Respect   = RawDelta.Respect   * FMath::Lerp(0.8f, 1.2f, Profile.Assertiveness);
+	// Morality amplifies rivalry changes (moral NPCs feel betrayal more)
+	Out.Rivalry   = RawDelta.Rivalry   * FMath::Lerp(0.8f, 1.2f, 1.0f - Profile.Morality);
+
+	return Out;
 }
 
 void UUWOpinionComponent::SetOpinion(AActor* Target, const FUWOpinion& Opinion)

@@ -84,6 +84,13 @@ bool FUWPhase2CascadeChairTest::RunTest(const FString&)
         TEXT("UW.Affordance.Sittable"), false));
     Ctx.AllowedTags.Add(FName(TEXT("Affordance")), AffAllow);
 
+    // UUWCascadeOrchestrator is an EngineSubsystem - one instance for the whole test
+    // process - and UEWorlds.AutoLabel.Orchestrator.* runs earlier in alphabetical order
+    // and leaves it holding two fake stages that write only the Taxonomy axis. That is
+    // exactly the failure this test showed: taxonomy populated, function and affordance
+    // null. Rebuilding the real pipeline here makes the test independent of run order.
+    O->RegisterDefaultStages();
+
     const FUWCascadeRunResult Res = O->RunCascade(P, Ctx);
     TestFalse(TEXT("share cache not used"), Res.bUsedShareCache);
     TestNotNull(TEXT("taxonomy populated"),

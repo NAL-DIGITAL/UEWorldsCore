@@ -28,9 +28,13 @@ public class UWTests : ModuleRules
 			"NetCore",
 			"EnhancedInput",
 			"NavigationSystem",
+			"GeometryCore",            // FDynamicMesh3, FDynamicMeshAABBTree3 (BreachableWall raycast tests)
+			"GeometryFramework",       // UDynamicMeshComponent::ProcessMesh
+			"GeometryScriptingCore",   // AppendBox to build a known test wall
 			"SignificanceManager",
 			"ALS",                 // Bridge tests reference ALS types
 			"ALSXT",               // Bridge tests reference ALSXT types
+			"LuaMachine",          // the Lua extension seam tests run real script through UWLuaState
 			// All UEWorldsCore modules
 			"UEWorldsCore",
 			"UWCreator",
@@ -46,6 +50,7 @@ public class UWTests : ModuleRules
 			"UWProgression",
 			"UWGameplay",
 			"UWFlowNodes",
+			"Flow",                // UFlowNode/UFlowAsset, for the dialogue flow-node probes
 			"UWCommonUI",
 			"UWAnimation",
 			"UWAvatar",
@@ -55,6 +60,8 @@ public class UWTests : ModuleRules
 			"UWBio",
 			"UWPsych",
 			"UMG",                 // UDragDropOperation base
+			"CommonUI",            // UCommonActivatableWidget base, for the dialogue widget probe
+			"CommonInput",
 			"ModularGameplayExperiences",
 			"PCG",                 // PCG taxonomy tests
 			"AIModule"             // EQS types (UEnvQueryGenerator, UEnvQueryContext)

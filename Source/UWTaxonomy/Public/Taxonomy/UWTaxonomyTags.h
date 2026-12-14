@@ -92,6 +92,15 @@ namespace UWTags
 
 	// === Taxonomy: Function ===
 	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Destructible;
+	// Destruction response patterns — children of Destructible, so HasTag(Destructible)
+	// still matches. Each maps to a destruction tech family (see GENRE/destruction docs).
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Destructible_Shatter;    // glass/crystal/ice → instant shards
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Destructible_Splinter;   // wood → planks
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Destructible_Crumble;    // stone/concrete → rubble + dust
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Destructible_Dent;       // metal → deforms (state swap)
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Destructible_Collapse;   // structures → anchor/structural
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Destructible_Carve;      // terrain/voxel → arbitrary deform
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Destructible_StateSwap;  // networked default: intact→damaged→destroyed
 	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Interactable;
 	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Container;
 	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Climbable;
@@ -105,6 +114,18 @@ namespace UWTags
 	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Switch;
 	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Door;
 	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Function_Platform;
+
+	// === Taxonomy: Destruction (Property axis — what an object HAS) ===
+	// Integrity = durability bracket (how much damage before it breaks).
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Destruction_Integrity_Fragile;        // breaks on touch (glass, pottery)
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Destruction_Integrity_Light;          // hand weapons (wood crate)
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Destruction_Integrity_Standard;       // sustained fire (brick wall)
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Destruction_Integrity_Reinforced;     // heavy/explosive only (metal, stone)
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Destruction_Integrity_Indestructible; // never breaks (bedrock, world bounds)
+	// Net tier = replication significance. Default Cosmetic (client-only, diverges, no netcode).
+	// Authoritative is an explicit opt-in for the few gameplay-affecting cases.
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Destruction_Net_Cosmetic;      // client-side debris, not replicated
+	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Destruction_Net_Authoritative; // server-replicated destruction state
 
 	// === Taxonomy: Size ===
 	extern UWTAXONOMY_API FNativeGameplayTag Taxonomy_Size_Tiny;

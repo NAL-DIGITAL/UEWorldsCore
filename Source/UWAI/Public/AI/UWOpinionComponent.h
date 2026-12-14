@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "AI/UWOpinionTypes.h"
+#include "AI/UWPersonalityTypes.h"
 #include "UWOpinionComponent.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FUWOpinionChangedDelegate,
@@ -46,6 +47,21 @@ public:
 	/** Apply an opinion event toward a target. Personality modulates deltas. */
 	UFUNCTION(BlueprintCallable, Category = "UW|AI|Opinion")
 	void ApplyOpinionEvent(AActor* Target, FGameplayTag EventTag);
+
+	/**
+	 * The one definition of how personality scales an opinion delta.
+	 *
+	 * Pure and actor-free so a caller that has a profile but no component — the UWLife
+	 * bridge implements IUWLOpinionModulation with it — modulates through exactly the
+	 * same curve instead of keeping a second copy of these constants in step by hand.
+	 *
+	 * @param Profile   Personality of the actor forming the opinion.
+	 * @param RawDelta  Per-axis change before modulation.
+	 * @return          The same deltas scaled per axis. No clamping: the caller owns the
+	 *                  bounds of whatever it is adding to.
+	 */
+	UFUNCTION(BlueprintPure, Category = "UW|AI|Opinion")
+	static FUWOpinion ModulateOpinionDelta(const FUWPersonalityProfile& Profile, const FUWOpinion& RawDelta);
 
 	/** Directly set opinion for a target (e.g., from graph memory restore). */
 	UFUNCTION(BlueprintCallable, Category = "UW|AI|Opinion")

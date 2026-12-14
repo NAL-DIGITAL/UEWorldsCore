@@ -8,7 +8,8 @@
 #include "QuestGen/UWQuestGrammarTypes.h"
 #include "QuestGen/UWQuestObjectiveAssembler.h"
 #include "QuestGen/UWQuestTemplateLibrary.h"
-#include "QuestGen/UWTraceryExpander.h"
+#include "Text/UWProceduralText.h"
+#include "Engine/GameInstance.h"
 
 // ---------------------------------------------------------------------------
 // 1. Tracery expansion of a simple grammar:
@@ -22,7 +23,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FUWQuestGen_TraceryBasicExpansionTest::RunTest(const FString& Parameters)
 {
-	UUWTraceryExpander* Expander = NewObject<UUWTraceryExpander>();
+	UUWProceduralText* Expander = NewObject<UUWProceduralText>();
 	TestNotNull(TEXT("Expander must be constructed"), Expander);
 
 	FUWGrammar G;
@@ -54,14 +55,14 @@ bool FUWQuestGen_TraceryBasicExpansionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Should expand to 'Aria saved the Dragon'"), Result, FString(TEXT("Aria saved the Dragon")));
 
 	// Modifiers: capitalize, plural, a/an.
-	TestEqual(TEXT("Capitalize"), UUWTraceryExpander::Capitalize(TEXT("wolf")), FString(TEXT("Wolf")));
-	TestEqual(TEXT("Pluralize wolf -> wolves"), UUWTraceryExpander::Pluralize(TEXT("wolf")), FString(TEXT("wolves")));
-	TestEqual(TEXT("Pluralize knife -> knives"), UUWTraceryExpander::Pluralize(TEXT("knife")), FString(TEXT("knives")));
-	TestEqual(TEXT("Pluralize city -> cities"), UUWTraceryExpander::Pluralize(TEXT("city")), FString(TEXT("cities")));
-	TestEqual(TEXT("Pluralize box -> boxes"), UUWTraceryExpander::Pluralize(TEXT("box")), FString(TEXT("boxes")));
-	TestEqual(TEXT("Pluralize sword -> swords"), UUWTraceryExpander::Pluralize(TEXT("sword")), FString(TEXT("swords")));
-	TestEqual(TEXT("Article a apple -> an apple"), UUWTraceryExpander::ArticleA(TEXT("apple")), FString(TEXT("an apple")));
-	TestEqual(TEXT("Article a sword -> a sword"), UUWTraceryExpander::ArticleA(TEXT("sword")), FString(TEXT("a sword")));
+	TestEqual(TEXT("Capitalize"), UUWProceduralText::Capitalize(TEXT("wolf")), FString(TEXT("Wolf")));
+	TestEqual(TEXT("Pluralize wolf -> wolves"), UUWProceduralText::Pluralize(TEXT("wolf")), FString(TEXT("wolves")));
+	TestEqual(TEXT("Pluralize knife -> knives"), UUWProceduralText::Pluralize(TEXT("knife")), FString(TEXT("knives")));
+	TestEqual(TEXT("Pluralize city -> cities"), UUWProceduralText::Pluralize(TEXT("city")), FString(TEXT("cities")));
+	TestEqual(TEXT("Pluralize box -> boxes"), UUWProceduralText::Pluralize(TEXT("box")), FString(TEXT("boxes")));
+	TestEqual(TEXT("Pluralize sword -> swords"), UUWProceduralText::Pluralize(TEXT("sword")), FString(TEXT("swords")));
+	TestEqual(TEXT("Article a apple -> an apple"), UUWProceduralText::ArticleA(TEXT("apple")), FString(TEXT("an apple")));
+	TestEqual(TEXT("Article a sword -> a sword"), UUWProceduralText::ArticleA(TEXT("sword")), FString(TEXT("a sword")));
 
 	return true;
 }
@@ -77,7 +78,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FUWQuestGen_TraceryModifiersTest::RunTest(const FString& Parameters)
 {
-	UUWTraceryExpander* Expander = NewObject<UUWTraceryExpander>();
+	UUWProceduralText* Expander = NewObject<UUWProceduralText>();
 	FUWGrammar G;
 	G.StartSymbol = TEXT("title");
 	{
@@ -112,7 +113,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FUWQuestGen_GenerateHundredQuestsTest::RunTest(const FString& Parameters)
 {
 	// Build subsystem in isolation (avoid needing a GameInstance).
-	UUWQuestGenSubsystem* Subsystem = NewObject<UUWQuestGenSubsystem>();
+	// A UGameInstanceSubsystem may only be outered to a UGameInstance; the
+	// transient package trips an ensure that fires once per session, so these
+	// tests used to pass or fail depending on which of them ran first.
+	UGameInstance* OwningInstance = NewObject<UGameInstance>(GetTransientPackage());
+	UUWQuestGenSubsystem* Subsystem = NewObject<UUWQuestGenSubsystem>(OwningInstance);
 	TestNotNull(TEXT("Subsystem ctor"), Subsystem);
 
 	Subsystem->EnsureExpander();
@@ -167,7 +172,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FUWQuestGen_DeterministicSeedTest::RunTest(const FString& Parameters)
 {
-	UUWQuestGenSubsystem* Subsystem = NewObject<UUWQuestGenSubsystem>();
+	// A UGameInstanceSubsystem may only be outered to a UGameInstance; the
+	// transient package trips an ensure that fires once per session, so these
+	// tests used to pass or fail depending on which of them ran first.
+	UGameInstance* OwningInstance = NewObject<UGameInstance>(GetTransientPackage());
+	UUWQuestGenSubsystem* Subsystem = NewObject<UUWQuestGenSubsystem>(OwningInstance);
 	Subsystem->EnsureExpander();
 	Subsystem->BuildDefaultTemplates();
 

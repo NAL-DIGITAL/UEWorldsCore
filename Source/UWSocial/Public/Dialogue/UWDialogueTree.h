@@ -108,6 +108,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UW Dialogue")
 	bool Validate(TArray<FString>& OutErrors) const;
 
+	/** Tell the tree its Nodes array was changed from code.
+	 *
+	 *  Lookups validate their own cache, so forgetting this cannot return the WRONG node;
+	 *  what it can do is make a node added without changing the array length invisible
+	 *  (one removed, one added). A procedural builder should call it once when it is done. */
+	UFUNCTION(BlueprintCallable, Category = "UW Dialogue")
+	void MarkNodesChanged();
+
 #if WITH_EDITOR
 	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 #endif
@@ -116,6 +124,11 @@ private:
 	/** Cached map from NodeID to array index for O(1) lookup */
 	mutable TMap<FName, int32> NodeIndexCache;
 	mutable bool bNodeCacheDirty = true;
+
+	/** Nodes.Num() as it was when the cache was built. A length that no longer matches is
+	 *  the cheap half of "has this array been rebuilt behind our back"; the other half is
+	 *  checking the node a cache hit points at actually carries the ID asked for. */
+	mutable int32 CachedNodeCount = 0;
 
 	/** Rebuild the node index cache */
 	void RebuildNodeCache() const;

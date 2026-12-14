@@ -49,6 +49,16 @@ public:
     /** Drop all registered stages (used by tests and re-init). */
     void ResetStages();
 
+    /** Register the shipping pipeline - Stage0, Stage1, Stage2 and Stage3 if enabled in
+     *  settings, Stage5, Stage6 - replacing whatever is registered now.
+     *
+     *  This lives here rather than in the module's OnPostEngineInit lambda because the
+     *  orchestrator is an EngineSubsystem: one instance for the whole process. Anything
+     *  that calls ResetStages - a test, a re-init - leaves every later consumer holding
+     *  whatever it registered instead, and before this existed the only copy of "what the
+     *  pipeline is" sat in a lambda nobody else could reach. */
+    void RegisterDefaultStages();
+
     /** Run all registered stages against the profile in registration order.
      *  Short-circuits early if the share-cache produces a hit for the profile's
      *  ContentHash; in that case the result's bUsedShareCache will be true and

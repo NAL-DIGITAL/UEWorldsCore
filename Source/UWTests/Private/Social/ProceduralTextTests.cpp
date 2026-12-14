@@ -159,7 +159,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProceduralTextNullGrammar,
 
 bool FProceduralTextNullGrammar::RunTest(const FString& Parameters)
 {
-	FString Result = UUWProceduralText::Generate(nullptr, FName(TEXT("origin")));
+	FString Result = UUWTextGrammar::GenerateFrom(nullptr, FName(TEXT("origin")));
 	TestTrue(TEXT("Null grammar returns empty"), Result.IsEmpty());
 
 	return true;
@@ -185,7 +185,7 @@ bool FProceduralTextDataAsset::RunTest(const FString& Parameters)
 	ItemArr.Values.Add(TEXT("crystal"));
 	Grammar->Rules.Add(FName(TEXT("item")), ItemArr);
 
-	FString Result = UUWProceduralText::Generate(Grammar, FName(TEXT("origin")), 42);
+	FString Result = UUWTextGrammar::GenerateFrom(Grammar, FName(TEXT("origin")), 42);
 	TestEqual(TEXT("DataAsset generation"), Result, TEXT("The crystal"));
 
 	return true;

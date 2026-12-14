@@ -55,6 +55,10 @@ bool FAutoLabelOrchestratorGateSkipsLaterStages::RunTest(const FString& Paramete
         TestEqual(TEXT("Bumped to fake confidence"), Got->Confidence, 0.9f);
     }
     TestEqual(TEXT("Later stage not called (gate stopped it)"), Later->CallCount, 0);
+    // Leave the shared EngineSubsystem as it was found: these tests replaced the whole
+    // pipeline with fakes, and the next test to use the orchestrator is entitled to the
+    // real one.
+    Orch->RegisterDefaultStages();
     return true;
 }
 
@@ -79,6 +83,10 @@ bool FAutoLabelOrchestratorRunsAllWhenGateOpen::RunTest(const FString& Parameter
     Ctx.GateThresholds = UWAutoLabelAxes::GetDefaultGateThresholds();
     Orch->RunCascade(Profile, Ctx);
     TestEqual(TEXT("Later stage called (gate open)"), Later->CallCount, 1);
+    // Leave the shared EngineSubsystem as it was found: these tests replaced the whole
+    // pipeline with fakes, and the next test to use the orchestrator is entitled to the
+    // real one.
+    Orch->RegisterDefaultStages();
     return true;
 }
 

@@ -27,6 +27,7 @@ public class UWCommonUI : ModuleRules
 			"UWCharacter",      // Character types, UWCharacter class, GAS attributes
 			"UWInventory",      // Inventory widget
 			"UWProgression",    // Quest widget
+			"UWSocial",         // Dialogue widget (UWDialogueComponent/Subsystem/Tree)
 			"GameplayAbilities" // GAS attribute change delegates
 		});
 

@@ -19,9 +19,10 @@ class UTexture2D;
  * NOTE on cross-module references:
  *   - PaycheckCurrencyID is FName, not FGameplayTag, because UWEconomySubsystem
  *     already keys currency tables on FName.
- *   - JobTaskQuestIDs are FNames matching UWQuestTemplate::QuestID. Quest
- *     dispatch goes through UWQuestSubsystem at run time; the data asset only
- *     stores identifiers to keep the dependency graph clean.
+ *   - JobTaskQuestIDs are FNames matching UUWQuest::QuestID. At run time
+ *     UWJobSubsystem resolves each one with UUWQuest::FindByID and accepts it
+ *     on the player's UUWQuestComponent; the data asset stores identifiers
+ *     only, so job assets do not hard-reference quest assets.
  *   - UniformItemIDs are FName item IDs from UWInventory.
  *   - EmployerNPCClass is a soft class so it can reference any actor (incl.
  *     game-feature-provided types) without forcing a hard module dep.

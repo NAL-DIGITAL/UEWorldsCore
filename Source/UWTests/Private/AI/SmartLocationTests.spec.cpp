@@ -1,6 +1,8 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
+#include "TimerManager.h"
+#include "UWAITestTags.h"
 #include "Tests/AutomationCommon.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -19,6 +21,31 @@
 namespace SmartLocationTestHelpers
 {
 	/**
+	 * Fire AUWSmartLocation's rule-evaluation timer.
+	 *
+	 * ActivateScript registers a looping timer, and the world here is brand new, so its
+	 * FTimerManager has never been ticked. InternalSetTimer then takes its "pending"
+	 * branch: the timer goes into PendingTimerSet, NOT into the active heap, and the first
+	 * Tick only promotes it (ExpireTime += InternalTime). A single Tick therefore walks an
+	 * empty heap and fires nothing - which is why four Rules specs asserted on effects of
+	 * an evaluation that had never run. The second Tick has to be in a different engine
+	 * frame, because FTimerManager::Tick early-outs on HasBeenTickedThisFrame() and a
+	 * spec's latent commands all execute inside one GFrameCounter value.
+	 */
+	static void PumpRuleEvalTimer(UWorld* World, float DeltaSeconds)
+	{
+		if (!World)
+		{
+			return;
+		}
+
+		FTimerManager& TimerManager = World->GetTimerManager();
+		TimerManager.Tick(0.0f);
+		++GFrameCounter;
+		TimerManager.Tick(DeltaSeconds);
+	}
+
+	/**
 	 * Create a minimal RuleSet for testing.
 	 * - 1 role: "UW.AI.Role.Sitter" (min=0, max=2)
 	 * - 1 initial tuple: seat(chair1)
@@ -36,17 +63,17 @@ namespace SmartLocationTestHelpers
 
 		// Roles
 		FUWAmbientRole SitterRole;
-		SitterRole.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		SitterRole.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		SitterRole.MinCount = 0;
 		SitterRole.MaxCount = 2;
 		RS->Roles.Add(SitterRole);
 
 		// Rule: sit down if a seat is available
 		FUWAmbientRule SitRule;
-		SitRule.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		SitRule.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		SitRule.StateName = NAME_None; // Any state
 		SitRule.Priority = 10;
-		SitRule.ActionTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Action.Sit"), false);
+		SitRule.ActionTag = TAG_UWTest_Action_Sit.GetTag();
 
 		// Precondition: a seat must be available
 		FUWTuplePredicate SeatPred;
@@ -79,16 +106,16 @@ namespace SmartLocationTestHelpers
 		RS->InitialTuples.Add(FUWTuple::Make(FName("exit_ready"), {FName("yes")}));
 
 		FUWAmbientRole Role;
-		Role.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		Role.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		Role.MinCount = 0;
 		Role.MaxCount = 4;
 		RS->Roles.Add(Role);
 
 		FUWAmbientRule ExitRule;
-		ExitRule.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		ExitRule.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		ExitRule.StateName = NAME_None;
 		ExitRule.Priority = 10;
-		ExitRule.ActionTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Action.Leave"), false);
+		ExitRule.ActionTag = TAG_UWTest_Action_Leave.GetTag();
 		ExitRule.bTerminatesActor = true;
 
 		FUWTuplePredicate ExitPred;
@@ -112,7 +139,7 @@ namespace SmartLocationTestHelpers
 		RS->InitialTuples.Add(FUWTuple::Make(FName("seat"), {FName("chair1")}));
 
 		FUWAmbientRole Role;
-		Role.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		Role.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		Role.MinCount = 1; // At least 1 sitter required
 		Role.MaxCount = 4;
 		RS->Roles.Add(Role);
@@ -200,8 +227,7 @@ void FSmartLocationLifecycleSpec::Define()
 
 		// Add a participant to verify cleanup
 		AActor* TestNPC = TestWorld->SpawnActor<AActor>();
-		const FGameplayTag SitterTag = FGameplayTag::RequestGameplayTag(
-			FName("UW.AI.Role.Sitter"), false);
+		const FGameplayTag SitterTag = TAG_UWTest_Role_Sitter.GetTag();
 		Location->AddParticipant(TestNPC, SitterTag);
 		TestEqual(TEXT("One participant"), Location->GetParticipantCount(), 1);
 
@@ -269,7 +295,7 @@ void FSmartLocationParticipantsSpec::Define()
 		Location = TestWorld->SpawnActor<AUWSmartLocation>(Params);
 		check(Location);
 
-		SitterTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		SitterTag = TAG_UWTest_Role_Sitter.GetTag();
 	});
 
 	AfterEach([this]()
@@ -404,7 +430,7 @@ void FSmartLocationRulesSpec::Define()
 		Location = TestWorld->SpawnActor<AUWSmartLocation>(Params);
 		check(Location);
 
-		SitterTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		SitterTag = TAG_UWTest_Role_Sitter.GetTag();
 	});
 
 	AfterEach([this]()
@@ -433,11 +459,8 @@ void FSmartLocationRulesSpec::Define()
 
 		// Trigger rule evaluation by firing the timer callback.
 		// The timer is set up internally; we force a tick through the world timer manager.
-		if (UWorld* W = Location->GetWorld())
-		{
-			// Advance timers to trigger the rule evaluation
-			W->GetTimerManager().Tick(Location->TickInterval + 0.01f);
-		}
+		SmartLocationTestHelpers::PumpRuleEvalTimer(
+			Location->GetWorld(), Location->TickInterval + 0.01f);
 
 		// After evaluation, the rule should have removed seat(chair1) (immediate effect)
 		TestFalse(TEXT("seat(chair1) removed by immediate effect"),
@@ -458,10 +481,8 @@ void FSmartLocationRulesSpec::Define()
 		Location->AddParticipant(NPC, SitterTag);
 
 		// Trigger rule evaluation so participant gets an action assigned
-		if (UWorld* W = Location->GetWorld())
-		{
-			W->GetTimerManager().Tick(Location->TickInterval + 0.01f);
-		}
+		SmartLocationTestHelpers::PumpRuleEvalTimer(
+			Location->GetWorld(), Location->TickInterval + 0.01f);
 
 		// Now notify action complete — should apply deferred effects
 		// Deferred: add sitting(chair1)
@@ -484,10 +505,8 @@ void FSmartLocationRulesSpec::Define()
 		Location->AddParticipant(NPC, SitterTag);
 
 		// Trigger rule evaluation
-		if (UWorld* W = Location->GetWorld())
-		{
-			W->GetTimerManager().Tick(Location->TickInterval + 0.01f);
-		}
+		SmartLocationTestHelpers::PumpRuleEvalTimer(
+			Location->GetWorld(), Location->TickInterval + 0.01f);
 
 		// Complete the action — rule has NextState = "sitting"
 		Location->NotifyActionComplete(NPC, true);
@@ -514,10 +533,8 @@ void FSmartLocationRulesSpec::Define()
 		TestEqual(TEXT("Participant present"), Location->GetParticipantCount(), 1);
 
 		// Trigger rule evaluation — the terminating rule should match
-		if (UWorld* W = Location->GetWorld())
-		{
-			W->GetTimerManager().Tick(Location->TickInterval + 0.01f);
-		}
+		SmartLocationTestHelpers::PumpRuleEvalTimer(
+			Location->GetWorld(), Location->TickInterval + 0.01f);
 
 		// Complete the action — bTerminatesActor should remove the participant
 		Location->NotifyActionComplete(NPC, true);
@@ -536,10 +553,8 @@ void FSmartLocationRulesSpec::Define()
 		Location->AddParticipant(NPC, SitterTag);
 
 		// Trigger rule evaluation
-		if (UWorld* W = Location->GetWorld())
-		{
-			W->GetTimerManager().Tick(Location->TickInterval + 0.01f);
-		}
+		SmartLocationTestHelpers::PumpRuleEvalTimer(
+			Location->GetWorld(), Location->TickInterval + 0.01f);
 
 		// Notify failure
 		Location->NotifyActionComplete(NPC, false);
@@ -568,10 +583,8 @@ void FSmartLocationRulesSpec::Define()
 		Location->RemoveParticipant(NPC);
 
 		// Trigger rule evaluation — should detect MinCount violation and deactivate
-		if (UWorld* W = Location->GetWorld())
-		{
-			W->GetTimerManager().Tick(Location->TickInterval + 0.01f);
-		}
+		SmartLocationTestHelpers::PumpRuleEvalTimer(
+			Location->GetWorld(), Location->TickInterval + 0.01f);
 
 		TestFalse(TEXT("Script deactivated when below MinCount"),
 			Location->IsScriptActive());

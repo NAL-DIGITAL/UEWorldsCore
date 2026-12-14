@@ -164,6 +164,10 @@ void UUWAutoBattlerSubsystem::StartCombat()
             ? Syn1  // mirror match
             : CalculateSynergyTier(*P2);
 
+        // Draw each battle's seed from the match stream. This is what makes a
+        // whole match reproducible rather than just a single battle.
+        Sim->SetSeed(MatchRng.RandHelper(MAX_int32));
+
         int32 Damage = 0;
         int32 WinnerIdx = -1;
         Sim->SimulateBattle(P1->Board, P2->Board, Synergies, Syn1, Syn2, CurrentRound, Damage, WinnerIdx);
@@ -491,9 +495,9 @@ void UUWAutoBattlerSubsystem::RollShopForPlayer(int32 PlayerID)
     // Lvl 5: T1 35%, T2 35%, T3 25%, T4 5%
     // Lvl 7: T1 18%, T2 30%, T3 30%, T4 20%, T5 2%
     // Lvl 9: T1 10%, T2 15%, T3 30%, T4 30%, T5 15%
-    auto TierForLevel = [Level = State->Level]() -> int32
+    auto TierForLevel = [this, Level = State->Level]() -> int32
     {
-        const float Roll = FMath::FRand();
+        const float Roll = MatchRng.FRand();
         // Coarse buckets — good enough for prototyping; designers tune as a data table later.
         if (Level <= 2) { return 1; }
         if (Level <= 4) { return (Roll < 0.7f) ? 1 : 2; }
@@ -508,6 +512,14 @@ void UUWAutoBattlerSubsystem::RollShopForPlayer(int32 PlayerID)
     {
         ByTier.FindOrAdd(KV.Value.Tier).Add(KV.Key);
     }
+    // Units is a TMap, so its iteration order is a function of hashing and
+    // insertion, not of the data. Sorting each bucket is what turns "same seed"
+    // into "same shop" across processes -- without it the seed reproduces only
+    // the indices drawn, not the units they land on.
+    for (TPair<int32, TArray<FName>>& Bucket : ByTier)
+    {
+        Bucket.Value.Sort([](const FName& A, const FName& B) { return A.LexicalLess(B); });
+    }
 
     State->Shop.AvailableUnits.Reserve(ShopSize);
     for (int32 i = 0; i < ShopSize; ++i)
@@ -520,7 +532,7 @@ void UUWAutoBattlerSubsystem::RollShopForPlayer(int32 PlayerID)
             {
                 if (Bucket->Num() > 0)
                 {
-                    const int32 Idx = FMath::RandRange(0, Bucket->Num() - 1);
+                    const int32 Idx = MatchRng.RandRange(0, Bucket->Num() - 1);
                     State->Shop.AvailableUnits.Add((*Bucket)[Idx]);
                     Tier = -1; // signal we found one
                     break;
@@ -532,6 +544,17 @@ void UUWAutoBattlerSubsystem::RollShopForPlayer(int32 PlayerID)
             // No units at all — fill with NAME_None to keep array sized.
             State->Shop.AvailableUnits.Add(NAME_None);
         }
+    }
+}
+
+void UUWAutoBattlerSubsystem::SetMatchSeed(int32 InSeed)
+{
+    MatchSeed = InSeed;
+    MatchRng.Initialize(InSeed);
+    if (Simulator)
+    {
+        // Keep an already-created simulator in step with the rewound match.
+        Simulator->SetSeed(MatchRng.RandHelper(MAX_int32));
     }
 }
 
@@ -655,10 +678,15 @@ void UUWAutoBattlerSubsystem::PairPlayersForCombat(TArray<TPair<int32, int32>>& 
         return;
     }
 
-    // Shuffle for random pairing.
+    // PlayerStates is a TMap: the order players come out in depends on hashing,
+    // not on the match. Sort first so the shuffle below has a stable input --
+    // otherwise the same seed produces different pairings in different runs.
+    Alive.Sort();
+
+    // Shuffle for random pairing, drawn from the match stream.
     for (int32 i = Alive.Num() - 1; i > 0; --i)
     {
-        const int32 Swap = FMath::RandRange(0, i);
+        const int32 Swap = MatchRng.RandRange(0, i);
         Alive.Swap(i, Swap);
     }
 

@@ -44,6 +44,10 @@
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Helpers/UWTestHelpers.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogUWCoopE2ETest, Log, All);
 
@@ -52,6 +56,35 @@ DEFINE_LOG_CATEGORY_STATIC(LogUWCoopE2ETest, Log, All);
 // ---------------------------------------------------------------------------
 // UEWorlds.E2E.CoopInProcReplication
 // ---------------------------------------------------------------------------
+
+namespace UWCoopE2E
+{
+	/**
+	 * Where the .uwld artifact lives: -E2EOut=<file> if given, else the UW_E2E_OUT
+	 * environment variable, else <ProjectDir>/../artifacts/e2e. Both of the first two name
+	 * a FILE, because that is what the test which WRITES the artifact
+	 * (UEWorlds.E2E.BuildWorldArtifactFile) takes, so only their directory is used here.
+	 * Keeping the resolution order identical is what makes the writer and the reader agree
+	 * wherever the project happens to sit.
+	 */
+	static FString ResolveArtifactDir()
+	{
+		FString OutPath;
+		FParse::Value(FCommandLine::Get(), TEXT("E2EOut="), OutPath);
+		if (OutPath.IsEmpty())
+		{
+			OutPath = FPlatformMisc::GetEnvironmentVariable(TEXT("UW_E2E_OUT"));
+		}
+
+		if (!OutPath.IsEmpty())
+		{
+			return FPaths::GetPath(FPaths::ConvertRelativePathToFull(OutPath));
+		}
+
+		return FPaths::ConvertRelativePathToFull(
+			FPaths::Combine(FPaths::ProjectDir(), TEXT("../artifacts/e2e")));
+	}
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWCoopInProcReplication,
 	"UEWorlds.E2E.CoopInProcReplication",
@@ -74,7 +107,11 @@ bool FUWCoopInProcReplication::RunTest(const FString& Parameters)
 	//            UUWWorldSerializer::BufferToDocument → DocumentToWorld.
 	// ======================================================================
 
-	const FString WorldPath = TEXT("B:\\Developer\\UE\\NALWorlds\\artifacts\\e2e\\world.uwld");
+	// Resolved, not hardcoded. This was an absolute path on a drive letter the project
+	// no longer lives on, so the test could only ever fail on "file not found" - which
+	// is exactly what it did (LogStreaming: Failed to read file).
+	const FString ArtifactDir = UWCoopE2E::ResolveArtifactDir();
+	const FString WorldPath = FPaths::Combine(ArtifactDir, TEXT("world.uwld"));
 
 	// Create harness via NewObject with a valid UGameInstance outer.
 	// UUWCoopE2EHarness is a UGameInstanceSubsystem (ClassWithin=UGameInstance), so
@@ -88,7 +125,7 @@ bool FUWCoopInProcReplication::RunTest(const FString& Parameters)
 	}
 
 	// Set result path so WriteResult (Phase 4) also writes the JSON artifact.
-	Harness->E2EResultPath = TEXT("B:\\Developer\\UE\\NALWorlds\\artifacts\\e2e\\u3_inproc\\result.json");
+	Harness->E2EResultPath = FPaths::Combine(ArtifactDir, TEXT("u3_inproc"), TEXT("result.json"));
 	Harness->E2EMode = TEXT("inproc");
 
 	// "Server" world: bare EWorldType::Game, NM_Standalone — all actors have authority.

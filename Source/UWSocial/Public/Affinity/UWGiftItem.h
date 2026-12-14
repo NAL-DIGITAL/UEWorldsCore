@@ -65,4 +65,17 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "UW Gift")
 	bool ApplyTo(UUWAffinityComponent* Component, AActor* Player, FName NPCID) const;
+
+	/**
+	 * Give this gift from Player to NPC.
+	 *
+	 * Finds the NPC's affinity component, creating one if the NPC has none, and
+	 * uses that component's own NPCID for the reaction lookup — so a caller does
+	 * not have to know either the component or the id. This is the entry point
+	 * gameplay should use; ApplyTo stays for callers that already hold both.
+	 *
+	 * @return true if an affinity change was applied.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW Gift")
+	bool GiveTo(AActor* NPC, AActor* Player) const;
 };

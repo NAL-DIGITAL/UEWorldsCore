@@ -18,7 +18,14 @@ class UUWAutoBattlerSubsystem;
  *     for replays or a remote one for server-authoritative play).
  *   - Holds simulation tuning knobs that we expose to designers.
  *
- * Algorithm (deterministic, no engine ticks):
+ * Determinism: the class draws from its own FRandomStream and never from the
+ * global FMath::Rand family, so a given (seed, boards, tuning) triple always
+ * resolves to the same winner and the same damage -- in this process, in another
+ * process, and on a server. Callers that care must call SetSeed first;
+ * UUWAutoBattlerSubsystem::SetMatchSeed does it for them once per battle.
+ * Covered by UWTests.Gameplay.AutoBattler.*.
+ *
+ * Algorithm (no engine ticks):
  *   1. Deep-copy both boards into working buffers (so caller's data is preserved).
  *   2. Apply synergy buffs / star-level multipliers once.
  *   3. Step in fixed dt (0.1s). Each step every alive unit:
@@ -88,7 +95,31 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AutoBattler|Combat")
     TArray<float> StarDamageMultipliers = { 1.0f, 1.8f, 3.2f };
 
+    // ========== Determinism ==========
+
+    /**
+     * Seed this simulator's RNG. Rewinds the stream, so calling it again with
+     * the same value replays the previous battle exactly.
+     *
+     * Must be called before SimulateBattle by anyone who needs reproducibility
+     * (replays, server-authoritative play, tests). Without it the simulator is
+     * still deterministic -- it just starts from seed 0 on construction.
+     */
+    UFUNCTION(BlueprintCallable, Category = "AutoBattler|Combat")
+    void SetSeed(int32 InSeed);
+
+    /** Seed last passed to SetSeed. Record it alongside a match to replay it. */
+    UFUNCTION(BlueprintPure, Category = "AutoBattler|Combat")
+    int32 GetSeed() const { return Seed; }
+
 protected:
+    /** Seed last passed to SetSeed. */
+    UPROPERTY(BlueprintReadOnly, Category = "AutoBattler|Combat")
+    int32 Seed = 0;
+
+    /** The only source of randomness in this class. See SetSeed. */
+    FRandomStream Rng;
+
     /** Find the nearest *alive* enemy index in OtherBoard. -1 if none. */
     int32 FindNearestEnemy(const FUWAutoBattlerUnitInstance& Self,
                            const TArray<FUWAutoBattlerUnitInstance>& OtherBoard) const;

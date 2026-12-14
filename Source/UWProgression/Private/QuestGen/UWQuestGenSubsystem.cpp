@@ -3,8 +3,13 @@
 #include "QuestGen/UWQuestGenSubsystem.h"
 
 #include "QuestGen/UWQuestGenTags.h"
+#include "Quest/UWQuest.h"
+#include "Quest/UWQuestComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "QuestGen/UWQuestObjectiveAssembler.h"
-#include "QuestGen/UWTraceryExpander.h"
+#include "Text/UWProceduralText.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/Actor.h"
 #include "Math/RandomStream.h"
@@ -61,7 +66,7 @@ void UUWQuestGenSubsystem::EnsureExpander()
 {
 	if (!Expander)
 	{
-		Expander = NewObject<UUWTraceryExpander>(this, TEXT("QuestGenExpander"));
+		Expander = NewObject<UUWProceduralText>(this, TEXT("QuestGenExpander"));
 	}
 }
 
@@ -405,19 +410,118 @@ TArray<FUWGenQuest> UUWQuestGenSubsystem::GenerateDailyQuests(int32 Count, const
 // Active-quest integration
 // =============================================================================
 
+namespace
+{
+	/**
+	 * Map the generated difficulty band onto UUWQuest::Difficulty (1..5).
+	 * An unrecognised or unset tag reads as Normal rather than as 0 — a quest
+	 * with no difficulty is not the same thing as a trivial one.
+	 */
+}
+
+int32 UUWQuestGenSubsystem::DifficultyFromTag(const FGameplayTag& DifficultyTag)
+{
+	if (DifficultyTag == UWTags::QuestGenDifficulty_Easy)   { return 1; }
+	if (DifficultyTag == UWTags::QuestGenDifficulty_Normal) { return 2; }
+	if (DifficultyTag == UWTags::QuestGenDifficulty_Hard)   { return 4; }
+	if (DifficultyTag == UWTags::QuestGenDifficulty_Epic)   { return 5; }
+	return 2;
+}
+
+UUWQuest* UUWQuestGenSubsystem::MakeRuntimeQuest(const FUWGenQuest& Quest, UObject* InOuter)
+{
+	if (!Quest.IsValid())
+	{
+		return nullptr;
+	}
+
+	UUWQuest* Runtime = NewObject<UUWQuest>(InOuter ? InOuter : GetTransientPackage());
+	Runtime->QuestID = Quest.QuestID;
+	Runtime->DisplayName = FText::FromString(Quest.Title);
+	Runtime->Description = FText::FromString(Quest.Description);
+	Runtime->Summary = FText::FromString(Quest.Title);
+	Runtime->Objectives = Quest.Objectives;
+	Runtime->Category = EUWQuestCategory::Side;
+	Runtime->Difficulty = UUWQuestGenSubsystem::DifficultyFromTag(Quest.DifficultyTag);
+	Runtime->Rewards.Experience = Quest.XPReward;
+	Runtime->Rewards.Currency = Quest.CurrencyReward;
+	Runtime->bRequireAllObjectives = true;
+
+	// Carry the motif and the difficulty through as tags so quest UI, FlowGraph
+	// conditions and analytics can filter generated quests the same way they
+	// filter authored ones.
+	if (Quest.DifficultyTag.IsValid())
+	{
+		Runtime->QuestTags.AddTag(Quest.DifficultyTag);
+	}
+	if (!Quest.Motif.IsNone())
+	{
+		const FGameplayTag MotifTag = FGameplayTag::RequestGameplayTag(
+			FName(*FString::Printf(TEXT("UW.Quest.Motif.%s"), *Quest.Motif.ToString())),
+			/*ErrorIfNotFound=*/ false);
+		if (MotifTag.IsValid())
+		{
+			Runtime->QuestTags.AddTag(MotifTag);
+		}
+	}
+
+	return Runtime;
+}
+
+bool UUWQuestGenSubsystem::InstantiateInQuestComponent(const FUWGenQuest& Quest, UUWQuestComponent* QuestComponent)
+{
+	if (!QuestComponent)
+	{
+		return false;
+	}
+
+	// Outer the quest to the component: a generated quest is not an asset, and
+	// nothing else should keep it alive once the component is gone.
+	UUWQuest* Runtime = MakeRuntimeQuest(Quest, QuestComponent);
+	if (!Runtime)
+	{
+		return false;
+	}
+
+	return QuestComponent->AcceptQuest(Runtime);
+}
+
 bool UUWQuestGenSubsystem::InstantiateInActiveQuest(const FUWGenQuest& Quest)
 {
-	// We have no hard dependency on the legacy UWQuestSubsystem; rather than
-	// include its header (which may not exist in all configurations), let
-	// downstream systems listen for OnQuestGenerated and decide what to do.
-	// Re-broadcasting here gives subscribers a second chance to act
-	// specifically on an "instantiate" signal vs. a "generated" signal.
 	if (!Quest.IsValid())
 	{
 		return false;
 	}
+
+	// Listeners (AI Editor, save systems, analytics) see the quest whether or
+	// not there is a player to hand it to.
 	OnQuestGenerated.Broadcast(Quest);
-	return true;
+
+	UUWQuestComponent* QuestComponent = nullptr;
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UWorld* World = GI->GetWorld())
+		{
+			if (const APlayerController* PC = World->GetFirstPlayerController())
+			{
+				if (const APawn* Pawn = PC->GetPawn())
+				{
+					QuestComponent = Pawn->FindComponentByClass<UUWQuestComponent>();
+				}
+			}
+		}
+	}
+
+	if (!QuestComponent)
+	{
+		UE_LOG(LogTemp, Verbose,
+			TEXT("[UWQuestGen] Quest '%s' generated but no local quest component to accept it; ")
+			TEXT("listeners of OnQuestGenerated were still notified."),
+			*Quest.QuestID.ToString());
+		return false;
+	}
+
+	return InstantiateInQuestComponent(Quest, QuestComponent);
 }
 
 // =============================================================================

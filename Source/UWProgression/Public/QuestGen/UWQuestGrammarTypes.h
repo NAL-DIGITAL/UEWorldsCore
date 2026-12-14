@@ -5,74 +5,16 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Quest/UWQuestTypes.h"
+#include "Text/UWTextGrammarTypes.h"
 #include "UWQuestGrammarTypes.generated.h"
 
 class AActor;
 
-// =============================================================================
-// Grammar rule primitives (Tracery-style)
-// =============================================================================
-
-/**
- * Single grammar production: Symbol -> (one of) Expansions.
- *
- * A rule is selected at random (uniform) by UWTraceryExpander when its
- * Symbol is referenced via `#symbol#` syntax. Each expansion string may
- * itself contain further #symbol# references which are expanded recursively.
- */
-USTRUCT(BlueprintType)
-struct UWPROGRESSION_API FUWGrammarRule
-{
-	GENERATED_BODY()
-
-	/** Non-terminal symbol name, referenced as `#Symbol#` in expansions. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest|Grammar")
-	FName Symbol;
-
-	/** Possible expansions for this symbol. One is selected randomly. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest|Grammar", meta = (MultiLine = true))
-	TArray<FString> Expansions;
-
-	FUWGrammarRule() = default;
-	FUWGrammarRule(FName InSymbol, const TArray<FString>& InExpansions)
-		: Symbol(InSymbol), Expansions(InExpansions) {}
-};
-
-/**
- * A collection of rules forming a grammar. Expansion starts from StartSymbol.
- */
-USTRUCT(BlueprintType)
-struct UWPROGRESSION_API FUWGrammar
-{
-	GENERATED_BODY()
-
-	/** Unique identifier for this grammar (for caching / debug). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest|Grammar")
-	FName GrammarID;
-
-	/** All production rules in this grammar. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest|Grammar")
-	TArray<FUWGrammarRule> Rules;
-
-	/** Root symbol where expansion begins (default: "origin"). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW|Quest|Grammar")
-	FString StartSymbol = TEXT("origin");
-
-	/** Lookup helper: find a rule by symbol. Returns nullptr if not found. */
-	const FUWGrammarRule* FindRule(FName InSymbol) const
-	{
-		for (const FUWGrammarRule& R : Rules)
-		{
-			if (R.Symbol == InSymbol)
-			{
-				return &R;
-			}
-		}
-		return nullptr;
-	}
-
-	bool IsValid() const { return Rules.Num() > 0 && !StartSymbol.IsEmpty(); }
-};
+// FUWGrammarRule and FUWGrammar moved to UEWorldsCore/Text/UWTextGrammarTypes.h
+// on 2026-09-08 (wave D3): quest prose and dialogue text were expanding the
+// same grammar with two separate implementations, one per module, because
+// neither module could see the other's. They are included above and remain
+// usable by this name. See UWLife/docs/DUPLICATES_AND_OWNERSHIP.md §4.
 
 // =============================================================================
 // Quest template (structural skeleton + narrative grammar)
@@ -159,8 +101,9 @@ struct UWPROGRESSION_API FUWQuestGenTemplate
  * containing rendered prose and concrete objectives compatible with the
  * existing FUWQuestObjective / UUWQuest pipeline.
  *
- * NOTE: distinct from FUWGeneratedQuest in UWQuestGeneratorTypes.h. That older
- * struct is template-based; this one is grammar-based.
+ * This is now the ONLY generated-quest struct. The template-based FUWGeneratedQuest
+ * of Quest/UWQuestGeneratorTypes.h was deleted 2026-09-08 together with its unseeded,
+ * uncalled generator (zero references outside its own folder).
  */
 USTRUCT(BlueprintType)
 struct UWPROGRESSION_API FUWGenQuest

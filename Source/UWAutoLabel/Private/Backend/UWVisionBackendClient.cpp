@@ -93,10 +93,16 @@ void UUWVisionBackendClient::CallEndpoint(const FString& EndpointPath,
     }
     HttpReq->SetContentAsString(Body);
 
+    TWeakObjectPtr<UUWVisionBackendClient> WeakThis(this);
     HttpReq->OnProcessRequestComplete().BindLambda(
-        [this, Callback, Allowed = Request.AllowedTags](FHttpRequestPtr, FHttpResponsePtr Resp, bool bConnected)
+        [WeakThis, Callback, Allowed = Request.AllowedTags](FHttpRequestPtr, FHttpResponsePtr Resp, bool bConnected)
         {
-            ReleaseSlot();
+            // An engine subsystem normally outlives its requests, but a reply that
+            // arrives during shutdown must not resurrect a dead concurrency counter.
+            if (UUWVisionBackendClient* Self = WeakThis.Get())
+            {
+                Self->ReleaseSlot();
+            }
             FUWLabelResponse Out;
             if (!bConnected || !Resp.IsValid())
             {

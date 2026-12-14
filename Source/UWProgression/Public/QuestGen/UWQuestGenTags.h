@@ -14,7 +14,8 @@
  *
  * These tags are independent of (but complementary to) the older UW.Objective.*
  * tags from UWQuestTags.h — Motif tags annotate the entire quest, while
- * UW.Objective.* tags annotate a single FUWGeneratedObjective.
+ * UW.Objective.* tags annotate a single objective of the live quest runtime
+ * (FUWQuestObjective). They previously named FUWGeneratedObjective, deleted 2026-09-08.
  */
 namespace UWTags
 {

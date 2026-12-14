@@ -225,10 +225,6 @@
 			"Optional": true
 		},
 		{
-			"Name": "SmartObjects",
-			"Enabled": true
-		},
-		{
 			"Name": "Inkpot",
 			"Enabled": true,
 			"Optional": true

@@ -8,6 +8,13 @@ UUWAutoBattlerCombatSimulator::UUWAutoBattlerCombatSimulator()
 {
     StarHPMultipliers = { 1.0f, 1.8f, 3.2f };
     StarDamageMultipliers = { 1.0f, 1.8f, 3.2f };
+    Rng.Initialize(Seed);
+}
+
+void UUWAutoBattlerCombatSimulator::SetSeed(int32 InSeed)
+{
+    Seed = InSeed;
+    Rng.Initialize(InSeed);
 }
 
 const FUWAutoBattlerUnitData* UUWAutoBattlerCombatSimulator::FindUnitData(FName UnitID) const
@@ -183,7 +190,7 @@ void UUWAutoBattlerCombatSimulator::SimulateBattle(
                     SelfTimers[i] -= 1.0f;
 
                     float DmgValue = SelfDmg[i];
-                    if (FMath::FRand() < CritChance)
+                    if (Rng.FRand() < CritChance)
                     {
                         DmgValue *= CritMultiplier;
                     }

@@ -9,10 +9,20 @@
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "UObject/UObjectIterator.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "Quest/UWQuest.h"
+#include "Quest/UWQuestComponent.h"
 
-// We deliberately avoid #include of UWEconomySubsystem.h or UWLevelingComponent.h
-// to keep UWGameplay free of run-time dependencies on UWProgression. The bridges
-// below resolve target subsystems / components by class name via FindObject.
+// Economy and levelling are still reached by reflection: UWGameplay has no
+// dependency on the modules that own them, and adding one for two calls would
+// couple the game-mode layer to the progression layer wholesale.
+//
+// Quests are NOT one of those cases, and used to be treated as if they were.
+// UWGameplay already lists UWProgression as a public dependency (UWSaveHelpers.h
+// includes UWQuestComponent.h), so the quest bridge below is a direct call. The
+// reflection version looked for a class that does not exist and therefore never
+// dispatched anything -- see UWLife/docs/DUPLICATES_AND_OWNERSHIP.md section 3.
 //
 // Paycheck observation: rather than wait for FUWCoreDelegates to gain a
 // permanent slot, UUWJobSubsystem now declares a local static
@@ -379,37 +389,54 @@ void UUWJobSubsystem::DispatchJobTasks(const UUWJobDefinition& Job)
 		return;
 	}
 
-	UGameInstance* GI = GetGameInstance();
-	if (!GI)
+	// This used to hunt for a subsystem named "UWQuestSubsystem" by reflection.
+	// No such class has ever existed in this plugin, so the loop always fell
+	// through and every job silently dispatched zero quests. The live runtime is
+	// UUWQuestComponent on the player's pawn — and UWGameplay already depends on
+	// UWProgression publicly, so there was never a reason to go through
+	// reflection at all.
+	UUWQuestComponent* QuestComponent = nullptr;
+	if (const UGameInstance* GI = GetGameInstance())
 	{
+		if (const UWorld* World = GI->GetWorld())
+		{
+			if (const APlayerController* PC = World->GetFirstPlayerController())
+			{
+				if (const APawn* Pawn = PC->GetPawn())
+				{
+					QuestComponent = Pawn->FindComponentByClass<UUWQuestComponent>();
+				}
+			}
+		}
+	}
+
+	if (!QuestComponent)
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[UWJob] Job '%s' has %d task quest(s) but the player pawn has no UWQuestComponent; ")
+			TEXT("no quests were dispatched."),
+			*Job.JobID.ToString(), Job.JobTaskQuestIDs.Num());
 		return;
 	}
 
-	const TArray<UGameInstanceSubsystem*> Subs = GI->GetSubsystemArrayCopy<UGameInstanceSubsystem>();
-	for (UGameInstanceSubsystem* Sub : Subs)
+	for (FName QuestID : Job.JobTaskQuestIDs)
 	{
-		if (!Sub) continue;
-		const UClass* Cls = Sub->GetClass();
-		if (!Cls) continue;
-		if (Cls->GetName() == TEXT("UWQuestSubsystem"))
+		UUWQuest* Quest = UUWQuest::FindByID(QuestID);
+		if (!Quest)
 		{
-			UFunction* StartQuest = Cls->FindFunctionByName(TEXT("StartQuestByID"));
-			if (StartQuest)
-			{
-				for (FName QuestID : Job.JobTaskQuestIDs)
-				{
-					struct FParams
-					{
-						FName QuestID;
-						bool bReturnValue;
-					};
-					FParams Params;
-					Params.QuestID = QuestID;
-					Params.bReturnValue = false;
-					Sub->ProcessEvent(StartQuest, &Params);
-				}
-			}
-			return;
+			// Loud on purpose: a job pointing at a quest that does not exist is a
+			// data error, and the previous silence is what hid it.
+			UE_LOG(LogTemp, Warning,
+				TEXT("[UWJob] Job '%s' references quest '%s', which no UWQuest asset declares."),
+				*Job.JobID.ToString(), *QuestID.ToString());
+			continue;
+		}
+
+		if (!QuestComponent->AcceptQuest(Quest))
+		{
+			UE_LOG(LogTemp, Verbose,
+				TEXT("[UWJob] Quest '%s' was not accepted (already active, completed, or requirements unmet)."),
+				*QuestID.ToString());
 		}
 	}
 }

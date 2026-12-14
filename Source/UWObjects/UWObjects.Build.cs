@@ -25,6 +25,9 @@ public class UWObjects : ModuleRules
 			"LevelSequence",
 			"MovieScene",
 			"GeometryCollectionEngine",
+			"FieldSystemEngine",        // UWCollapsibleStructure: anchor/strain fields for Chaos collapse
+			"GeometryFramework",        // UWBreachableWall: UDynamicMeshComponent
+			"GeometryScriptingCore",    // UWBreachableWall: ApplyMeshBoolean (runtime hole cutting)
 			"NavigationSystem",
 			"AIModule",                 // UWFogBank uses AIPerceptionComponent
 			"NetCore",                  // PushModel (MARK_PROPERTY_DIRTY_FROM_NAME)

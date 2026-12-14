@@ -160,3 +160,42 @@ FString FUWWorldDocument::GenerateActorID(const FString& Prefix) const
 
 	return Candidate;
 }
+
+// ============================================================================
+// Plugin-owned sections
+// ============================================================================
+
+bool FUWWorldDocument::HasExtension(const FString& SectionName) const
+{
+	const FJsonObjectWrapper* Found = Extensions.Find(SectionName);
+	return Found && Found->JsonObject.IsValid();
+}
+
+TSharedPtr<FJsonObject> FUWWorldDocument::GetExtension(const FString& SectionName) const
+{
+	const FJsonObjectWrapper* Found = Extensions.Find(SectionName);
+	return Found ? Found->JsonObject : nullptr;
+}
+
+void FUWWorldDocument::SetExtension(const FString& SectionName, const TSharedPtr<FJsonObject>& Section)
+{
+	if (SectionName.IsEmpty())
+	{
+		return;
+	}
+
+	if (!Section.IsValid())
+	{
+		Extensions.Remove(SectionName);
+		return;
+	}
+
+	FJsonObjectWrapper Wrapper;
+	Wrapper.JsonObject = Section;
+	Extensions.Add(SectionName, MoveTemp(Wrapper));
+}
+
+bool FUWWorldDocument::RemoveExtension(const FString& SectionName)
+{
+	return Extensions.Remove(SectionName) > 0;
+}

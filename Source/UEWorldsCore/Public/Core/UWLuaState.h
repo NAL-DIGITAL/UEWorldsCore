@@ -121,6 +121,14 @@ private:
 
 	void RegisterUWAPI(lua_State* InL);
 
+	/** Adds one sub-table per registered IUWLuaExtension to the `uw` table on top of the
+	 *  stack. A table name that collides with a core uw function is refused, not merged. */
+	void RegisterLuaExtensions(lua_State* InL);
+
+	/** The one C function behind every extension function. Its two upvalues are the
+	 *  extension pointer and the function name, so one thunk serves all of them. */
+	static int Lua_ExtensionThunk(lua_State* L);
+
 	// === World Manipulation (12 existing → kept, 4 new) ===
 	static int Lua_Spawn(lua_State* L);
 	static int Lua_Destroy(lua_State* L);

@@ -11,10 +11,18 @@ class UUWQuest;
 class UUWPrimitive;
 
 // Legacy: The domain-specific structs below (FUWSavedMetric, FUWSavedItemStack,
-// FUWSavedInventory, FUWSavedQuest, FUWSavedNPC, FUWSavedEconomy, etc.) will be
+// FUWSavedInventory, FUWSavedQuest, FUWSavedEconomy, etc.) will be
 // moved to their respective modules in a future refactor. Each module will implement
 // IUWModuleSaveable (see Save/IUWModuleSaveable.h) and own its serialization format.
 // These structs remain as the concrete data format each module serializes.
+//
+// 2026-09-08: FUWSavedNPC, FUWSavedNPCGroup and FUWSavedDirectorState were REMOVED.
+// The refactor above never reached them: no .cpp anywhere constructed, read or wrote
+// them, and UUWSaveSubsystem::SaveWorldState/LoadWorldState never touched the three
+// FUWSavedWorld fields that held them. They were a schema, not a feature - and a design
+// elsewhere had already been costed on the assumption that NPC and director state
+// survived a save. Living-NPC persistence is owned by UWLifeRules now (seed + command
+// log); see plugins/NAL/UWLife/docs/DUPLICATES_AND_OWNERSHIP.md.
 
 /**
  * Saved character metric
@@ -300,93 +308,6 @@ struct UEWORLDSCORE_API FUWSavedPrimitive
 };
 
 /**
- * Saved NPC state — persists NPC position, group, and health across saves
- */
-USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWSavedNPC
-{
-	GENERATED_BODY()
-
-	/** NPC Data asset path */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	FSoftObjectPath NPCDataPath;
-
-	/** NPC unique ID */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	int32 UniqueID = 0;
-
-	/** World transform */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	FTransform Transform;
-
-	/** Health percent 0..1 */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	float HealthPercent = 1.0f;
-
-	/** Current alert level (0=Calm..3=Combat) */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	int32 AlertLevel = 0;
-
-	/** Group ID this NPC belongs to (-1 = none) */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	int32 GroupID = -1;
-
-	/** Boss phase index (0 if not a boss) */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	int32 BossPhaseIndex = 0;
-
-	/** Custom state key-values for extensibility */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	TMap<FName, float> CustomState;
-};
-
-/**
- * Saved NPC group — persists group membership across saves
- */
-USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWSavedNPCGroup
-{
-	GENERATED_BODY()
-
-	/** Group ID */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	int32 GroupID = 0;
-
-	/** Leader NPC unique ID */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	int32 LeaderUniqueID = 0;
-
-	/** Group center location */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	FVector GroupCenter = FVector::ZeroVector;
-
-	/** Group tags */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	FGameplayTagContainer GroupTags;
-};
-
-/**
- * Saved AI Director state — persists intensity and difficulty
- */
-USTRUCT(BlueprintType)
-struct UEWORLDSCORE_API FUWSavedDirectorState
-{
-	GENERATED_BODY()
-
-	/** Current difficulty level (0-4) */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	int32 DifficultyLevel = 2;
-
-	/** Current player stress intensity */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	float CurrentIntensity = 0.0f;
-
-	/** Remaining spawn budget */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	float SpawnBudget = 100.0f;
-};
-
-/**
  * Saved currency entry — single currency's persisted state
  */
 USTRUCT(BlueprintType)
@@ -520,18 +441,6 @@ struct UEWORLDSCORE_API FUWSavedWorld
 	/** World metrics */
 	UPROPERTY(SaveGame, BlueprintReadWrite)
 	TMap<FName, float> WorldMetrics;
-
-	/** Saved NPC states */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	TArray<FUWSavedNPC> NPCs;
-
-	/** Saved NPC groups */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	TArray<FUWSavedNPCGroup> NPCGroups;
-
-	/** Saved AI Director state */
-	UPROPERTY(SaveGame, BlueprintReadWrite)
-	FUWSavedDirectorState DirectorState;
 };
 
 /**

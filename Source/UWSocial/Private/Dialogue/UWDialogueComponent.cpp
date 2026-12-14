@@ -20,7 +20,9 @@ const TSet<FName> UUWDialogueComponent::EmptyFlagSet;
 
 UUWDialogueComponent::UUWDialogueComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	// Ticks only while actually facing somebody: a town full of idle NPCs pays nothing.
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 	SetIsReplicatedByDefault(true);
 }
 
@@ -57,6 +59,13 @@ void UUWDialogueComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 
 	Super::EndPlay(EndPlayReason);
+}
+
+void UUWDialogueComponent::TickComponent(float DeltaTime, ELevelTick TickType,
+	FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UpdateFacing(DeltaTime);
 }
 
 void UUWDialogueComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -115,7 +124,12 @@ bool UUWDialogueComponent::StartDialogueWithTree(AActor* PlayerActor, UUWDialogu
 		return false;
 	}
 
-	if (!CanStartDialogue(PlayerActor))
+	// Deliberately NOT CanStartDialogue: that one ends by asking SelectBestTree whether the
+	// NPC has anything of its OWN to say, and this entry point exists to override exactly
+	// that - a scripted moment pins a tree the NPC does not carry in its list. What still
+	// has to hold is everything unrelated to selection, plus the forced tree's own one-shot
+	// and cooldown record, which EndDialogue writes for it either way.
+	if (!CanTalkTo(PlayerActor) || !IsTreeAvailable(PlayerActor, Tree))
 	{
 		UE_LOG(LogUWDialogueComp, Warning, TEXT("Cannot start dialogue: preconditions not met"));
 		return false;
@@ -164,6 +178,10 @@ bool UUWDialogueComponent::StartDialogueWithTree(AActor* PlayerActor, UUWDialogu
 	{
 		Subsystem->ExecuteEffects(EntryNode->OnEnterEffects, GetOwner(), PlayerActor, ConversationID);
 	}
+
+	// Turn to the player before anything is said, so the first line is not delivered to
+	// the back of the NPC's head.
+	BeginFacing(PlayerActor);
 
 	// Fire delegates
 	OnDialogueStarted.Broadcast(GetOwner(), PlayerActor, Tree);
@@ -369,6 +387,10 @@ void UUWDialogueComponent::EndDialogue(AActor* PlayerActor)
 	// Remove local tracking
 	ActiveConversations.Remove(PlayerKey);
 
+	// After the removal, so the search for "anyone still talking" cannot pick the player
+	// whose conversation just ended.
+	StopFacing(PlayerActor);
+
 	// Fire delegates
 	OnDialogueEnded.Broadcast(GetOwner(), PlayerActor);
 	K2_OnDialogueEnded(PlayerActor);
@@ -393,6 +415,13 @@ bool UUWDialogueComponent::IsInConversationWith(AActor* PlayerActor) const
 }
 
 bool UUWDialogueComponent::CanStartDialogue(AActor* PlayerActor) const
+{
+	// Everything that is not about which tree, plus the question of whether this NPC has
+	// anything of its own to say.
+	return CanTalkTo(PlayerActor) && SelectBestTree(PlayerActor) != nullptr;
+}
+
+bool UUWDialogueComponent::CanTalkTo(AActor* PlayerActor) const
 {
 	if (!PlayerActor || !GetOwner())
 	{
@@ -425,8 +454,7 @@ bool UUWDialogueComponent::CanStartDialogue(AActor* PlayerActor) const
 		}
 	}
 
-	// Check if at least one tree is available
-	return SelectBestTree(PlayerActor) != nullptr;
+	return true;
 }
 
 UUWDialogueTree* UUWDialogueComponent::GetActiveTree(AActor* PlayerActor) const
@@ -487,8 +515,15 @@ TArray<FUWDialogueResponse> UUWDialogueComponent::GetAvailableResponses(AActor* 
 		}
 	}
 
-	// Sort by priority (higher first), stable within same priority
-	Result.Sort([](const FUWDialogueResponse& A, const FUWDialogueResponse& B)
+	// Sort by priority (higher first), stable within same priority.
+	//
+	// StableSort, not Sort: TArray::Sort is an introsort and reorders equal elements freely.
+	// SortPriority defaults to 0, so equal elements are the NORMAL case - an ordinary node
+	// whose responses an author simply listed in order. Worse, this function is called twice
+	// per choice: once by the UI to draw the list, and again inside SelectResponse to resolve
+	// the index the player clicked. Two unstable sorts of the same equal-priority list can
+	// disagree, and the player says one line and hears another.
+	Result.StableSort([](const FUWDialogueResponse& A, const FUWDialogueResponse& B)
 	{
 		return A.SortPriority > B.SortPriority;
 	});
@@ -701,4 +736,99 @@ UUWDialogueSubsystem* UUWDialogueComponent::GetDialogueSubsystem() const
 		return nullptr;
 	}
 	return GetOwner()->GetWorld()->GetSubsystem<UUWDialogueSubsystem>();
+}
+
+// ============================================================================
+// Facing
+// ============================================================================
+
+void UUWDialogueComponent::BeginFacing(AActor* PlayerActor)
+{
+	if (!bFacePlayerDuringDialogue || !PlayerActor || !GetOwner())
+	{
+		return;
+	}
+
+	FacingTarget = PlayerActor;
+	SetComponentTickEnabled(true);
+
+	// One step with no time elapsed: a zero turn rate lands on the player before the UI
+	// draws its first line, a real turn rate starts from where the NPC was standing.
+	UpdateFacing(0.0f);
+}
+
+void UUWDialogueComponent::StopFacing(AActor* PlayerActor)
+{
+	if (FacingTarget.Get() != PlayerActor)
+	{
+		return;
+	}
+
+	FacingTarget.Reset();
+
+	// Two players at one innkeeper is legal, so one of them leaving means turning to
+	// whoever is still talking.
+	for (const TPair<FString, FUWActiveConversation>& Pair : ActiveConversations)
+	{
+		AActor* Other = Pair.Value.PlayerActor.Get();
+		if (Other && Other != PlayerActor)
+		{
+			BeginFacing(Other);
+			return;
+		}
+	}
+
+	SetComponentTickEnabled(false);
+}
+
+bool UUWDialogueComponent::GetDesiredFacingYaw(float& OutYaw) const
+{
+	const AActor* Owner = GetOwner();
+	const AActor* Target = FacingTarget.Get();
+	if (!Owner || !Target)
+	{
+		return false;
+	}
+
+	const FVector Delta = Target->GetActorLocation() - Owner->GetActorLocation();
+	const FVector Flat(Delta.X, Delta.Y, 0.0);
+	if (Flat.IsNearlyZero())
+	{
+		// Standing in the same spot - there is no direction to face, and normalising this
+		// would hand back a yaw of zero, i.e. silently turn the NPC due north.
+		return false;
+	}
+
+	OutYaw = static_cast<float>(Flat.Rotation().Yaw);
+	return true;
+}
+
+void UUWDialogueComponent::UpdateFacing(float DeltaTime)
+{
+	AActor* Owner = GetOwner();
+	float DesiredYaw = 0.0f;
+	if (!Owner || !bFacePlayerDuringDialogue || !GetDesiredFacingYaw(DesiredYaw))
+	{
+		// The partner was destroyed, or facing was switched off mid-conversation. Stop
+		// rather than keep turning toward a location nobody is at.
+		if (!FacingTarget.IsValid() || !bFacePlayerDuringDialogue)
+		{
+			FacingTarget.Reset();
+			SetComponentTickEnabled(false);
+		}
+		return;
+	}
+
+	const FRotator Current = Owner->GetActorRotation();
+	const float ToGo = FMath::FindDeltaAngleDegrees(Current.Yaw, DesiredYaw);
+
+	// Rate 0 means snap: a whole turn is allowed in one step, so the clamp never bites.
+	const float Step = FacingTurnRate > 0.0f ? FacingTurnRate * DeltaTime : 360.0f;
+	const float Applied = FMath::Clamp(ToGo, -Step, Step);
+	if (FMath::IsNearlyZero(Applied))
+	{
+		return;
+	}
+
+	Owner->SetActorRotation(FRotator(Current.Pitch, Current.Yaw + Applied, Current.Roll));
 }

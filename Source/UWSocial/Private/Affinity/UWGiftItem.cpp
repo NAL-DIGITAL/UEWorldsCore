@@ -4,6 +4,7 @@
 
 #include "Affinity/UWAffinityComponent.h"
 #include "Affinity/UWAffinityTags.h"
+#include "Affinity/UWAffinitySubsystem.h"
 
 int32 UUWGiftItem::GetAffinityDeltaFor(FName NPCID) const
 {
@@ -44,4 +45,14 @@ bool UUWGiftItem::ApplyTo(UUWAffinityComponent* Component, AActor* Player, FName
 
 	Component->AddAffinity(Player, Delta, UWTags::Affinity_Action_GaveGift.GetTag().GetTagName(), Description);
 	return true;
+}
+
+bool UUWGiftItem::GiveTo(AActor* NPC, AActor* Player) const
+{
+	UUWAffinityComponent* Component = UUWAffinitySubsystem::FindOrCreateFor(NPC);
+	if (!Component)
+	{
+		return false;
+	}
+	return ApplyTo(Component, Player, Component->GetNPCID());
 }

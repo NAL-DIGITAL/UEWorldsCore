@@ -21,6 +21,7 @@ public class UWProgression : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"AssetRegistry",         // UUWQuest::FindByID resolves quests by ID on disk
 			"Json",
 			"JsonUtilities",
 			"CoreOnline",               // FUniqueNetIdWrapper::ToString

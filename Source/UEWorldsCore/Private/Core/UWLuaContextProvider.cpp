@@ -1,6 +1,8 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Core/UWLuaContextProvider.h"
+#include "Core/IUWLuaExtension.h"
+#include "Core/UWLuaExtensionRegistry.h"
 #include "Core/UWScriptingSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
@@ -265,7 +267,7 @@ FString UUWLuaContextProvider::CollectConnections() const
 
 FString UUWLuaContextProvider::GetAPIReference()
 {
-	return TEXT(
+	FString Reference = TEXT(
 		"## Lua API Quick Reference (uw.*)\n"
 		"-- Spawn/Modify\n"
 		"  id = uw.spawn(classPath, x, y, z)\n"
@@ -290,4 +292,24 @@ FString UUWLuaContextProvider::GetAPIReference()
 		"  uw.undo(), uw.redo(), uw.progress(msg), uw.log(msg), uw.warn(msg)\n"
 		"  n = uw.random(min,max)\n"
 	);
+
+	// Plugin tables. Without this the model is told about 33 functions and never hears that
+	// uw.life exists, which makes the whole authoring surface unreachable from the AI Editor
+	// no matter how well it works.
+	for (const IUWLuaExtension* Extension : FUWLuaExtensionRegistry::Get())
+	{
+		if (Extension == nullptr)
+		{
+			continue;
+		}
+
+		Reference += FString::Printf(TEXT("-- uw.%s\n"), *Extension->GetTableName());
+		for (const FString& Line : Extension->GetApiReferenceLines())
+		{
+			Reference += Line;
+			Reference += TEXT("\n");
+		}
+	}
+
+	return Reference;
 }

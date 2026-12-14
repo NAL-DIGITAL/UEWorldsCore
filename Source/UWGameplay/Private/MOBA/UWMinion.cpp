@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "MOBA/UWMinion.h"
+#include "MOBA/UWMOBASubsystem.h"
 #include "MOBA/UWLanePath.h"
 
 #include "Components/SplineComponent.h"
@@ -44,6 +45,30 @@ void AUWMinion::BeginPlay()
 	{
 		CurrentHealth = MaxHealth;
 	}
+
+	// Join the registry SelectTarget sweeps. Both sides matter: clients run SelectTarget for
+	// nothing, but a client-side minion left out of the registry would make an authority
+	// minion's sweep differ between machines if the code ever moves.
+	if (UWorld* World = GetWorld())
+	{
+		if (UUWMOBASubsystem* MOBA = World->GetSubsystem<UUWMOBASubsystem>())
+		{
+			MOBA->RegisterMinion(this);
+		}
+	}
+}
+
+void AUWMinion::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UUWMOBASubsystem* MOBA = World->GetSubsystem<UUWMOBASubsystem>())
+		{
+			MOBA->UnregisterMinion(this);
+		}
+	}
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void AUWMinion::Tick(float DeltaTime)
@@ -114,21 +139,43 @@ AActor* AUWMinion::SelectTarget()
 	const FVector MyLoc = GetActorLocation();
 	const float DetectSq = DetectionRadius * DetectionRadius;
 
-	// Pass 1 — sweep all minions for the nearest enemy in detect radius.
-	for (TActorIterator<AUWMinion> It(World); It; ++It)
+	auto Consider = [&](AUWMinion* Other)
 	{
-		AUWMinion* Other = *It;
-		if (!Other || Other == this) continue;
-		if (!Other->bIsAlive) continue;
-		if (Other->TeamID == TeamID) continue;
+		if (!Other || Other == this) return;
+		if (!Other->bIsAlive) return;
+		if (Other->TeamID == TeamID) return;
 
 		const float DistSq = FVector::DistSquared(MyLoc, Other->GetActorLocation());
-		if (DistSq > DetectSq) continue;
+		if (DistSq > DetectSq) return;
 
 		if (DistSq < BestEnemyMinionDistSq)
 		{
 			BestEnemyMinionDistSq = DistSq;
 			BestEnemyMinion = Other;
+		}
+	};
+
+	// Pass 1 — sweep the live-minion registry for the nearest enemy in detect radius.
+	// This used to be a TActorIterator<AUWMinion>, which walks EVERY actor in the level and
+	// type-checks each one. The question involves at most a wave of creeps, but the sweep ran
+	// once per minion per tick: measured at 0.035 ms per call with 100 creeps in a 2000-actor
+	// level, i.e. 3.5 ms of a 16 ms frame spent deciding what 100 creeps are looking at
+	// (UEWorlds.Gameplay.MinionTargeting "Perf:" logs the number).
+	//
+	// The iterator stays as the fallback: a minion in a world without the subsystem (an
+	// editor preview, a deliberately stripped test world) must still see, not go blind.
+	if (const UUWMOBASubsystem* MOBA = World->GetSubsystem<UUWMOBASubsystem>())
+	{
+		for (const TWeakObjectPtr<AUWMinion>& Entry : MOBA->GetLiveMinions())
+		{
+			Consider(Entry.Get());
+		}
+	}
+	else
+	{
+		for (TActorIterator<AUWMinion> It(World); It; ++It)
+		{
+			Consider(*It);
 		}
 	}
 
@@ -143,7 +190,22 @@ AActor* AUWMinion::SelectTarget()
 		return BestEnemyMinion;
 	}
 
-	return CurrentTarget; // Stick to last valid target if nothing else found.
+	// Stick to the last target if nothing else is in range - but only while it is still a
+	// LIVE one. Destroying an actor does not clear UPROPERTY references to it until the next
+	// GC, so CurrentTarget can outlive the actor by seconds, and Tick's `if (CurrentTarget)`
+	// is a raw pointer test: without this check a creep goes on swinging at a corpse, and at
+	// a freed one after collection.
+	if (!IsValid(CurrentTarget))
+	{
+		return nullptr;
+	}
+
+	if (const AUWMinion* StickyMinion = Cast<AUWMinion>(CurrentTarget))
+	{
+		return StickyMinion->bIsAlive ? CurrentTarget : nullptr;
+	}
+
+	return CurrentTarget;
 }
 
 void AUWMinion::TryAttack()

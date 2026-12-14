@@ -200,6 +200,18 @@ void AUWSwitch::ReceiveSignal(AUWPrimitive* Sender, FName SignalName, const FUWS
 	{
 		Release(Sender);
 	}
+	else
+	{
+		// Default: any other signal toggles. Both docs/PRIMITIVES.md and the plugin's
+		// CLAUDE.md state the switch's input contract as "any signal -> Toggle", and
+		// AUWDoor::ReceiveSignal is written exactly this way - but without this branch the
+		// three named signals above were the ONLY ones that did anything, and no primitive
+		// in the plugin emits them. Emitted names are "Activated", "Pressed",
+		// "TargetReached", "Switched"... so every documented wiring pattern that ends at a
+		// switch - Counter -> Switch, PressurePlate -> Switch - was silently dead.
+		// Cascades are bounded by UWSignal::FDepthGuard, as they are for the door.
+		Toggle(Sender);
+	}
 }
 
 void AUWSwitch::Reset()

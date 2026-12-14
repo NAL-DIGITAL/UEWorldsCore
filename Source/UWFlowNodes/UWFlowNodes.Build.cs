@@ -26,6 +26,7 @@ public class UWFlowNodes : ModuleRules
 			"UWCommonUI",            // Notification node (HUD subsystem)
 			"UWInventory",           // Inventory FlowNodes
 			"UWProgression",         // Quest FlowNodes
+			"UWSocial",              // Dialogue FlowNodes (UWDialogueComponent/Subsystem)
 			"ProceduralDungeon",     // Dungeon generation FlowNode
 			"UWAnimation",           // Animation FlowNodes (SetAnimStyle, PlayInteraction)
 			"Inkpot",                // Ink narrative runtime (InkStory FlowNode)

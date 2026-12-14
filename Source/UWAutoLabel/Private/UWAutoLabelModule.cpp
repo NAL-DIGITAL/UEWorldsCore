@@ -27,24 +27,7 @@ void FUWAutoLabelModule::StartupModule()
         if (!GEngine) return;
         UUWCascadeOrchestrator* Orch = GEngine->GetEngineSubsystem<UUWCascadeOrchestrator>();
         if (!Orch) return;
-        Orch->ResetStages();
-        Orch->RegisterStage(NewObject<UUWStage0ZeroCost>(Orch));
-        Orch->RegisterStageRequiringAxis(NewObject<UUWStage1WholeMeshVision>(Orch), UWAutoLabelAxes::Taxonomy);
-        const UUWAutoLabelSettings* Settings = GetDefault<UUWAutoLabelSettings>();
-        if (Settings && Settings->bEnableStage2)
-        {
-            Orch->RegisterStageRequiringAxis(
-                NewObject<UUWStage2RichVision>(Orch),
-                UWAutoLabelAxes::Function);
-        }
-        if (Settings && Settings->bEnableStage3)
-        {
-            Orch->RegisterStageRequiringAxis(
-                NewObject<UUWStage3PartLevel>(Orch),
-                UWAutoLabelAxes::Affordance);
-        }
-        Orch->RegisterStage(NewObject<UUWStage5BehaviorInference>(Orch));
-        Orch->RegisterStage(NewObject<UUWStage6Validation>(Orch));
+        Orch->RegisterDefaultStages();
         UWAutoLabelConsole::Register(GConsoleHandles);
     });
 }

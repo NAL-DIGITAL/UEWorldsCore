@@ -1,8 +1,8 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
-#include "QuestGen/UWTraceryExpander.h"
-#include "QuestGen/UWQuestGrammarTypes.h"
+#include "Text/UWProceduralText.h"
+#include "Text/UWTextGrammarTypes.h"
 #include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -29,7 +29,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWTracerySelfRecursionTest,
 
 bool FUWTracerySelfRecursionTest::RunTest(const FString& Parameters)
 {
-	UUWTraceryExpander* Expander = NewObject<UUWTraceryExpander>(GetTransientPackage());
+	UUWProceduralText* Expander = NewObject<UUWProceduralText>(GetTransientPackage());
 	Expander->SetRandomSeed(1);
 
 	FUWGrammar G;
@@ -54,7 +54,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWTraceryIndirectCycleTest,
 
 bool FUWTraceryIndirectCycleTest::RunTest(const FString& Parameters)
 {
-	UUWTraceryExpander* Expander = NewObject<UUWTraceryExpander>(GetTransientPackage());
+	UUWProceduralText* Expander = NewObject<UUWProceduralText>(GetTransientPackage());
 	Expander->SetRandomSeed(1);
 
 	FUWGrammar G;
@@ -87,7 +87,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWTraceryNestedBracketsTest,
 
 bool FUWTraceryNestedBracketsTest::RunTest(const FString& Parameters)
 {
-	UUWTraceryExpander* Expander = NewObject<UUWTraceryExpander>(GetTransientPackage());
+	UUWProceduralText* Expander = NewObject<UUWProceduralText>(GetTransientPackage());
 	Expander->SetRandomSeed(1);
 
 	FUWGrammar G;
@@ -118,7 +118,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWTraceryVariableLookupTest,
 
 bool FUWTraceryVariableLookupTest::RunTest(const FString& Parameters)
 {
-	UUWTraceryExpander* Expander = NewObject<UUWTraceryExpander>(GetTransientPackage());
+	UUWProceduralText* Expander = NewObject<UUWProceduralText>(GetTransientPackage());
 	Expander->SetRandomSeed(1);
 	Expander->SetVariable(TEXT("greeting"), TEXT("hi"));
 
@@ -148,7 +148,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUWTraceryUnmatchedTokensTest,
 
 bool FUWTraceryUnmatchedTokensTest::RunTest(const FString& Parameters)
 {
-	UUWTraceryExpander* Expander = NewObject<UUWTraceryExpander>(GetTransientPackage());
+	UUWProceduralText* Expander = NewObject<UUWProceduralText>(GetTransientPackage());
 	Expander->SetRandomSeed(1);
 
 	FUWGrammar G;

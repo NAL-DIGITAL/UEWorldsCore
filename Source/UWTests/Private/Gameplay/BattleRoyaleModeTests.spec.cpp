@@ -18,15 +18,22 @@ void FUWBattleRoyaleSpec::Define()
 	{
 		It(TEXT("should have sensible zone defaults"), [this]()
 		{
-			AUWShrinkingZone DefaultZone;
-			// Read CDO defaults
-			TestEqual(TEXT("Initial radius 50000"), DefaultZone.InitialRadius, 50000.0f);
-			TestEqual(TEXT("Final radius 500"), DefaultZone.FinalRadius, 500.0f);
-			TestEqual(TEXT("Num phases 6"), DefaultZone.NumPhases, 6);
-			TestEqual(TEXT("Phase duration 120s"), DefaultZone.PhaseDuration, 120.0f);
-			TestEqual(TEXT("Phase wait time 60s"), DefaultZone.PhaseWaitTime, 60.0f);
-			TestEqual(TEXT("Damage per second 5"), DefaultZone.DamagePerSecond, 5.0f);
-			TestEqual(TEXT("Damage scale per phase 1.5"), DefaultZone.DamageScalePerPhase, 1.5f);
+			// The CDO, not a stack instance. An AActor constructor calls
+			// CreateDefaultSubobject, which needs an active FObjectInitializer;
+			// building one on the stack crashed the process
+			// (EXCEPTION_ACCESS_VIOLATION in AUWShrinkingZone::AUWShrinkingZone)
+			// and took every full headless run down with it.
+			const AUWShrinkingZone* DefaultZone = GetDefault<AUWShrinkingZone>();
+			TestNotNull(TEXT("Shrinking zone CDO"), DefaultZone);
+			if (!DefaultZone) { return; }
+
+			TestEqual(TEXT("Initial radius 50000"), DefaultZone->InitialRadius, 50000.0f);
+			TestEqual(TEXT("Final radius 500"), DefaultZone->FinalRadius, 500.0f);
+			TestEqual(TEXT("Num phases 6"), DefaultZone->NumPhases, 6);
+			TestEqual(TEXT("Phase duration 120s"), DefaultZone->PhaseDuration, 120.0f);
+			TestEqual(TEXT("Phase wait time 60s"), DefaultZone->PhaseWaitTime, 60.0f);
+			TestEqual(TEXT("Damage per second 5"), DefaultZone->DamagePerSecond, 5.0f);
+			TestEqual(TEXT("Damage scale per phase 1.5"), DefaultZone->DamageScalePerPhase, 1.5f);
 		});
 
 		It(TEXT("should calculate escalating damage per phase"), [this]()

@@ -111,6 +111,9 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	/** Drops this minion from the MOBA subsystem's live registry. */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	UFUNCTION()
 	void OnRep_IsAlive();
 

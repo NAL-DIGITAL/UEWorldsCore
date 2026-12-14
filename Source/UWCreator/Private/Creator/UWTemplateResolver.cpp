@@ -62,17 +62,22 @@ FUWActorRecord FUWTemplateResolver::Resolve(
 		CurrentTemplateID = Template->TemplateID;
 	}
 
-	// Build result: start from root template, apply overrides down the chain
+	// Build result: the instance is the strongest layer, then the template it names, then the one
+	// that template names, and so on out to the root.
+	//
+	// The order is the opposite of what it looks like it should be because ApplyInheritance only
+	// *fills in* what is missing — it never overwrites. So whoever goes on first wins. Applying the
+	// root first and the instance last meant the root beat every override placed on top of it:
+	// an instance that set Cooldown=2 still came out with the template's 0.5.
 	FUWActorRecord Result;
 
-	// Apply templates from root to leaf (reverse order)
-	for (int32 i = Chain.Num() - 1; i >= 0; --i)
-	{
-		ApplyInheritance(Result, *Chain[i]);
-	}
-
-	// Apply the instance record on top (overrides template values)
 	ApplyInheritance(Result, Record);
+
+	// Chain is child -> ... -> root, which is already strongest-first for a fill.
+	for (const FUWActorRecord* Template : Chain)
+	{
+		ApplyInheritance(Result, *Template);
+	}
 
 	// Preserve instance identity (never inherit ID, location, template fields)
 	Result.ActorID = Record.ActorID;

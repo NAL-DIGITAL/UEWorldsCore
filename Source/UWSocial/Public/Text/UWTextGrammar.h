@@ -36,7 +36,10 @@ struct UWSOCIAL_API FUWStringArray
  *   #ruleName.upper#      — all uppercase
  *   #ruleName.s#          — simple pluralization (append 's')
  *
- * Usage: UUWProceduralText::Generate(Grammar, "origin")
+ * Usage: UUWTextGrammar::GenerateFrom(Grammar, "origin")
+ *
+ * Expansion itself belongs to UUWProceduralText in UEWorldsCore — this asset
+ * is the authored data, not a second implementation of Tracery.
  */
 UCLASS(BlueprintType)
 class UWSOCIAL_API UUWTextGrammar : public UDataAsset
@@ -48,4 +51,17 @@ public:
 	 *  Use #ruleName# in expansions to reference other rules. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Text|Grammar")
 	TMap<FName, FUWStringArray> Rules;
+
+	/**
+	 * Expand this grammar starting at RuleName.
+	 *
+	 * Static and null-tolerant so callers do not have to guard a possibly
+	 * unset asset reference: a null grammar produces an empty string.
+	 *
+	 * @param Grammar   Grammar to expand; null yields "".
+	 * @param RuleName  Starting rule (e.g. "origin").
+	 * @param Seed      Random seed for reproducible output; 0 draws a fresh one.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW Text|Grammar")
+	static FString GenerateFrom(const UUWTextGrammar* Grammar, FName RuleName, int32 Seed = 0);
 };

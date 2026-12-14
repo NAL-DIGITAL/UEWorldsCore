@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "JsonObjectWrapper.h"
 #include "Creator/UWLevelLink.h"
 #include "UWWorldFormat.generated.h"
 
@@ -133,6 +134,32 @@ struct UWCREATOR_API FUWActorRecord
 	/** Tags to remove after template inheritance */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FGameplayTagContainer DeleteTags;
+
+	// ========== Nesting (one document placed inside another) ==========
+
+	/**
+	 * This record is not an actor but another document standing here.
+	 *
+	 * The record's own transform is where it stands; `ClassPath` and `Properties` are ignored.
+	 * `FUWDocumentComposer` replaces the record with the contents of that document, with every ID
+	 * inside it prefixed by this record's `ActorID` and a slash — so `hall/door_left` reads as what
+	 * it is, and greps as what it is.
+	 *
+	 * The difference from `TemplateID`: a template is one actor inheriting from another, a
+	 * DocumentRef is a whole scene placed inside a scene.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DocumentRef;
+
+	/**
+	 * Changes to make to the placed document, keyed `InnerActorID.PropertyName`.
+	 *
+	 * `Location`, `Rotation` and `Scale` are understood as the actor's own transform; anything else
+	 * lands in that actor's `Properties`. Deeper actors are reached through their own prefix, as in
+	 * `wing/door.bLocked`.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TMap<FString, FUWPropertyValue> Overrides;
 };
 
 /** Connection between two primitives */
@@ -206,6 +233,37 @@ struct UWCREATOR_API FUWWorldDocument
 	/** Links to other levels for seamless streaming transitions */
 	UPROPERTY()
 	TArray<FUWLevelLink> LinkedLevels;
+
+	/**
+	 * Sections owned by a plugin rather than by the world format, keyed by section name
+	 * ("uwlife.population", "uwlife.storylets", ...).
+	 *
+	 * Why opaque JSON and not typed fields: a typed `TArray<FUWLResident>` here would make
+	 * UWCreator depend on the plugin that defines the type, and the dependency runs the
+	 * wrong way - the world format is the older, lower thing. An FJsonObjectWrapper is a
+	 * real nested JSON object in every one of the three formats a document is written in
+	 * (text .uworld.json, the JSON string, and the compressed UWLD buffer, all of which go
+	 * through FJsonObjectConverter), and it round-trips through an editor where the owning
+	 * plugin is NOT enabled instead of being silently dropped on the next save.
+	 *
+	 * A section is authored content and therefore part of the world: it publishes with the
+	 * document and is covered by the same SHA-256 verification.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TMap<FString, FJsonObjectWrapper> Extensions;
+
+	/** True when a section of that name is present and carries an object. */
+	bool HasExtension(const FString& SectionName) const;
+
+	/** The section's object, or null when absent. */
+	TSharedPtr<FJsonObject> GetExtension(const FString& SectionName) const;
+
+	/** Adds or replaces a section. A null object removes it, so "write what I have" and
+	 *  "I have nothing" do not need two call sites. */
+	void SetExtension(const FString& SectionName, const TSharedPtr<FJsonObject>& Section);
+
+	/** Drops a section. True when there was one. */
+	bool RemoveExtension(const FString& SectionName);
 
 	/** Find actor record by ID */
 	FUWActorRecord* FindActor(const FString& ActorID);

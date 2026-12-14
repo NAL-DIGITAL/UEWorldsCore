@@ -42,9 +42,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Dialogue|Config", meta = (ClampMin = "0.0"))
 	float MaxConversationRange = 500.0f;
 
-	/** If true, the NPC faces the player during dialogue */
+	/** If true, the NPC turns to face the player while the conversation runs, and keeps
+	 *  tracking them if they walk around. Yaw only - an NPC that pitched toward a player
+	 *  standing on a table would lie down. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Dialogue|Config")
 	bool bFacePlayerDuringDialogue = true;
+
+	/** Turn rate while facing a conversation partner (degrees per second).
+	 *  0 = snap instantly, which is also what a component with no tick budget gets. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Dialogue|Config",
+		meta = (EditCondition = "bFacePlayerDuringDialogue", ClampMin = "0.0"))
+	float FacingTurnRate = 360.0f;
 
 	/** Default speaker name for this NPC (used when node doesn't override) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UW Dialogue|Config")
@@ -57,7 +65,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UW Dialogue")
 	bool StartDialogue(AActor* PlayerActor);
 
-	/** Start a dialogue with a specific tree (bypasses tree selection).
+	/** Start a dialogue with a specific tree, which the NPC need not carry in DialogueTrees
+	 *  at all - this is how a scripted moment overrides the NPC's own priorities.
+	 *  Selection is bypassed; range, "already talking", and the given tree's own one-shot
+	 *  and cooldown record are not.
 	 *  @return true if dialogue started successfully. */
 	UFUNCTION(BlueprintCallable, Category = "UW Dialogue")
 	bool StartDialogueWithTree(AActor* PlayerActor, UUWDialogueTree* Tree);
@@ -86,9 +97,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UW Dialogue|State")
 	bool IsInConversationWith(AActor* PlayerActor) const;
 
-	/** Can this NPC start a dialogue with the given player right now? */
+	/** Can this NPC start a dialogue with the given player right now, choosing its own
+	 *  tree? False when nobody is free, the player is out of range, or the NPC has no
+	 *  available tree of its own. */
 	UFUNCTION(BlueprintPure, Category = "UW Dialogue|State")
 	bool CanStartDialogue(AActor* PlayerActor) const;
+
+	/** Everything CanStartDialogue checks except which tree: both are free, in range and
+	 *  not already talking to each other. This is the part a forced tree still obeys. */
+	UFUNCTION(BlueprintPure, Category = "UW Dialogue|State")
+	bool CanTalkTo(AActor* PlayerActor) const;
 
 	/** Get the currently active dialogue tree for a player (null if not in conversation) */
 	UFUNCTION(BlueprintPure, Category = "UW Dialogue|State")
@@ -114,6 +132,11 @@ public:
 	 *  Evaluates availability conditions and priority. */
 	UFUNCTION(BlueprintPure, Category = "UW Dialogue")
 	UUWDialogueTree* SelectBestTree(AActor* PlayerActor) const;
+
+	/** Who this NPC is currently turning toward, if anyone. Null when facing is off,
+	 *  when nobody is talking, or when the partner has been destroyed. */
+	UFUNCTION(BlueprintPure, Category = "UW Dialogue|State")
+	AActor* GetFacingTarget() const { return FacingTarget.Get(); }
 
 	// ========== Dialogue Flags ==========
 
@@ -149,6 +172,8 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
+		FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** Blueprint event when dialogue starts */
@@ -191,4 +216,25 @@ private:
 
 	/** Get the dialogue subsystem */
 	UUWDialogueSubsystem* GetDialogueSubsystem() const;
+
+	// ========== Facing ==========
+
+	/** Start turning the owner toward this player. No-op when facing is disabled. */
+	void BeginFacing(AActor* PlayerActor);
+
+	/** Stop turning toward this player. If another conversation is still running - two
+	 *  players at one innkeeper is legal - the NPC turns to whoever is left instead of
+	 *  freezing mid-turn. */
+	void StopFacing(AActor* PlayerActor);
+
+	/** Apply one step of the turn. DeltaTime 0 moves nothing unless FacingTurnRate is 0,
+	 *  which is what makes "snap" and "start of the first frame" the same thing. */
+	void UpdateFacing(float DeltaTime);
+
+	/** The yaw the owner needs to look at FacingTarget. False when there is no direction
+	 *  to face: no target, no owner, or both standing in the same spot. */
+	bool GetDesiredFacingYaw(float& OutYaw) const;
+
+	/** The conversation partner being tracked. Weak: a player can be destroyed mid-sentence. */
+	TWeakObjectPtr<AActor> FacingTarget;
 };

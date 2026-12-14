@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
+#include "UWAITestTags.h"
 #include "AI/UWSmartLocationTypes.h"
 #include "AI/UWAmbientRuleSet.h"
 
@@ -212,7 +213,7 @@ void FTupleSpaceRuleMatchingSpec::Define()
 
 		// Low priority rule: sit if seat available
 		FUWAmbientRule LowRule;
-		LowRule.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		LowRule.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		LowRule.StateName = NAME_None;
 		LowRule.Priority = 10;
 		FUWTuplePredicate SeatPred;
@@ -220,15 +221,15 @@ void FTupleSpaceRuleMatchingSpec::Define()
 		SeatPred.ArgPattern = {NAME_None};
 		SeatPred.bNegated = false;
 		LowRule.Preconditions.Add(SeatPred);
-		LowRule.ActionTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Action.Sit"), false);
+		LowRule.ActionTag = TAG_UWTest_Action_Sit.GetTag();
 
 		// High priority rule: also requires seat available
 		FUWAmbientRule HighRule;
-		HighRule.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		HighRule.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		HighRule.StateName = NAME_None;
 		HighRule.Priority = 50;
 		HighRule.Preconditions.Add(SeatPred);
-		HighRule.ActionTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Action.Dance"), false);
+		HighRule.ActionTag = TAG_UWTest_Action_Dance.GetTag();
 
 		// Add low first, high second — FindMatchingRule should still pick high
 		RuleSet->Rules.Add(LowRule);
@@ -237,7 +238,7 @@ void FTupleSpaceRuleMatchingSpec::Define()
 		FUWTupleSpace Space;
 		Space.Add(FUWTuple::Make(FName("seat"), {FName("chair1")}));
 
-		const FGameplayTag SitterRole = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		const FGameplayTag SitterRole = TAG_UWTest_Role_Sitter.GetTag();
 		const FUWAmbientRule* Match = RuleSet->FindMatchingRule(SitterRole, NAME_None, Space);
 
 		TestNotNull(TEXT("Found a match"), Match);
@@ -253,7 +254,7 @@ void FTupleSpaceRuleMatchingSpec::Define()
 		UUWAmbientRuleSet* RuleSet = NewObject<UUWAmbientRuleSet>();
 
 		FUWAmbientRule Rule;
-		Rule.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		Rule.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		Rule.StateName = NAME_None;
 		Rule.Priority = 10;
 		FUWTuplePredicate SeatPred;
@@ -267,7 +268,7 @@ void FTupleSpaceRuleMatchingSpec::Define()
 		// Empty tuple space — no seats
 		FUWTupleSpace Space;
 
-		const FGameplayTag SitterRole = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		const FGameplayTag SitterRole = TAG_UWTest_Role_Sitter.GetTag();
 		const FUWAmbientRule* Match = RuleSet->FindMatchingRule(SitterRole, NAME_None, Space);
 
 		TestNull(TEXT("No match when preconditions fail"), Match);
@@ -279,25 +280,25 @@ void FTupleSpaceRuleMatchingSpec::Define()
 
 		// Rule for "sitter" role in "idle" state
 		FUWAmbientRule SitterIdleRule;
-		SitterIdleRule.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		SitterIdleRule.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		SitterIdleRule.StateName = FName("idle");
 		SitterIdleRule.Priority = 10;
-		SitterIdleRule.ActionTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Action.Sit"), false);
+		SitterIdleRule.ActionTag = TAG_UWTest_Action_Sit.GetTag();
 		// No preconditions — always matches if role+state correct
 
 		// Rule for "talker" role — different role
 		FUWAmbientRule TalkerRule;
-		TalkerRule.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Talker"), false);
+		TalkerRule.RoleTag = TAG_UWTest_Role_Talker.GetTag();
 		TalkerRule.StateName = NAME_None;
 		TalkerRule.Priority = 20;
-		TalkerRule.ActionTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Action.Talk"), false);
+		TalkerRule.ActionTag = TAG_UWTest_Action_Talk.GetTag();
 
 		// Rule for "sitter" role in "sitting" state
 		FUWAmbientRule SitterSittingRule;
-		SitterSittingRule.RoleTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		SitterSittingRule.RoleTag = TAG_UWTest_Role_Sitter.GetTag();
 		SitterSittingRule.StateName = FName("sitting");
 		SitterSittingRule.Priority = 15;
-		SitterSittingRule.ActionTag = FGameplayTag::RequestGameplayTag(FName("UW.AI.Action.StandUp"), false);
+		SitterSittingRule.ActionTag = TAG_UWTest_Action_StandUp.GetTag();
 
 		RuleSet->Rules.Add(SitterIdleRule);
 		RuleSet->Rules.Add(TalkerRule);
@@ -306,7 +307,7 @@ void FTupleSpaceRuleMatchingSpec::Define()
 		FUWTupleSpace Space;
 
 		// Query as sitter in idle state — should match SitterIdleRule, not TalkerRule or SitterSittingRule
-		const FGameplayTag SitterRole = FGameplayTag::RequestGameplayTag(FName("UW.AI.Role.Sitter"), false);
+		const FGameplayTag SitterRole = TAG_UWTest_Role_Sitter.GetTag();
 		const FUWAmbientRule* Match = RuleSet->FindMatchingRule(SitterRole, FName("idle"), Space);
 
 		TestNotNull(TEXT("Found sitter idle match"), Match);

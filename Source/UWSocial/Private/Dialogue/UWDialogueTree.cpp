@@ -30,6 +30,12 @@ void UUWDialogueTree::RebuildNodeCache() const
 		}
 	}
 	bNodeCacheDirty = false;
+	CachedNodeCount = Nodes.Num();
+}
+
+void UUWDialogueTree::MarkNodesChanged()
+{
+	bNodeCacheDirty = true;
 }
 
 const FUWDialogueNode* UUWDialogueTree::FindNode(FName NodeID) const
@@ -39,7 +45,11 @@ const FUWDialogueNode* UUWDialogueTree::FindNode(FName NodeID) const
 		return nullptr;
 	}
 
-	if (bNodeCacheDirty)
+	// The cache is checked against the array it indexes rather than trusted. It used to be
+	// invalidated only by PostEditChangeProperty, which is editor-only: a tree whose Nodes
+	// array is filled in from C++ - exactly what a quest generator does - answered every
+	// later lookup from an index built when the array was still empty or shorter.
+	if (bNodeCacheDirty || CachedNodeCount != Nodes.Num())
 	{
 		RebuildNodeCache();
 	}
@@ -47,7 +57,19 @@ const FUWDialogueNode* UUWDialogueTree::FindNode(FName NodeID) const
 	const int32* IndexPtr = NodeIndexCache.Find(NodeID);
 	if (IndexPtr && Nodes.IsValidIndex(*IndexPtr))
 	{
-		return &Nodes[*IndexPtr];
+		if (Nodes[*IndexPtr].NodeID == NodeID)
+		{
+			return &Nodes[*IndexPtr];
+		}
+
+		// Same length, different contents: nodes were reordered or renamed in place. One
+		// rebuild, one retry - if it is still not there, it genuinely is not there.
+		RebuildNodeCache();
+		IndexPtr = NodeIndexCache.Find(NodeID);
+		if (IndexPtr && Nodes.IsValidIndex(*IndexPtr))
+		{
+			return &Nodes[*IndexPtr];
+		}
 	}
 
 	return nullptr;

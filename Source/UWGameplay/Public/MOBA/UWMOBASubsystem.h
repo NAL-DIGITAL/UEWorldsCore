@@ -118,6 +118,22 @@ public:
 	 * of every champion on that team.  Used by client-side fog-of-war culling
 	 * and AI threat assessment.
 	 */
+	/**
+	 * Live-minion registry. AUWMinion adds itself in BeginPlay and removes itself in EndPlay,
+	 * which lets targeting sweep a short array instead of the world's actor list:
+	 * TActorIterator<AUWMinion> walks EVERY actor in the level and type-checks each one, and
+	 * SelectTarget runs once per minion per tick. Weak pointers, so a minion destroyed without
+	 * EndPlay (level teardown) cannot be handed out as a target.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW MOBA|Minion")
+	void RegisterMinion(AUWMinion* Minion);
+
+	UFUNCTION(BlueprintCallable, Category = "UW MOBA|Minion")
+	void UnregisterMinion(AUWMinion* Minion);
+
+	/** The registry itself. Entries may have gone stale; callers must check .Get(). */
+	const TArray<TWeakObjectPtr<AUWMinion>>& GetLiveMinions() const { return LiveMinions; }
+
 	UFUNCTION(BlueprintCallable, Category = "UW MOBA|Vision")
 	TArray<AActor*> GetVisibleActorsForTeam(int32 TeamID) const;
 
@@ -178,6 +194,9 @@ protected:
 
 	UPROPERTY()
 	TArray<TWeakObjectPtr<AUWWardVolume>> ActiveWards;
+
+	/** Live minions in this world; see RegisterMinion. */
+	TArray<TWeakObjectPtr<AUWMinion>> LiveMinions;
 
 	/** Find an item descriptor by ID.  Returns nullptr if missing. */
 	const FUWMOBAItem* FindItem(FName ItemID) const;

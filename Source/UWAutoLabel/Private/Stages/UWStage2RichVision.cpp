@@ -1,6 +1,7 @@
 // Copyright NALWorlds Team. All Rights Reserved.
 
 #include "Stages/UWStage2RichVision.h"
+#include "UWAutoLabel.h"   // LogUWAutoLabel
 #include "Backend/UWVisionBackendClient.h"
 #include "Backend/UWBackendEndpoints.h"
 #include "Backend/UWBackendContract.h"
@@ -52,10 +53,32 @@ FUWStageResult UUWStage2RichVision::Run(FUWTagProfile& InOutProfile, const FUWSt
     Req.Views = { TEXT("front"), TEXT("threequarter"), TEXT("top") };
 
     FUWStageResult Result; Result.Status = EUWStageStatus::Skipped;
+
+    // The stage contract is synchronous — Run returns FUWStageResult by value —
+    // but CallEndpoint is asynchronous. Capturing InOutProfile and Result by
+    // reference is only safe while this frame is still on the stack, which is
+    // the case for the mock transport (it answers inline) and is NOT the case
+    // for a real backend: that reply arrived seconds later and wrote into a
+    // destroyed stack frame. That was the EXCEPTION_ACCESS_VIOLATION in
+    // UnrealEditor-HTTP.dll which killed every long headless test run.
+    //
+    // This flag makes a late reply a no-op instead of memory corruption. It does
+    // not make late results usable — applying them needs an asynchronous stage
+    // contract, which is a design decision, not a bug fix. See
+    // UWLife/docs/DUPLICATES_AND_OWNERSHIP.md §5a.
+    TSharedRef<bool> bFrameAlive = MakeShared<bool>(true);
+
     Client->CallEndpoint(UWAutoLabelEndpoints::RichVision, Req,
         FUWBackendCallback::CreateLambda(
-            [&InOutProfile, &Result, this](const FUWLabelResponse& Resp, bool bOk, const FString& Err)
+            [&InOutProfile, &Result, bFrameAlive, this](const FUWLabelResponse& Resp, bool bOk, const FString& Err)
             {
+                if (!*bFrameAlive)
+                {
+                    UE_LOG(LogUWAutoLabel, Warning,
+                        TEXT("Stage2_RichVision: backend replied after the stage returned; "
+                             "result discarded. The stage runs synchronously while the client is async."));
+                    return;
+                }
                 if (!bOk) { Result.Status = EUWStageStatus::Failed; Result.Detail = Err; return; }
                 for (const TPair<FName, FUWLabelAxisResult>& Pair : Resp.Axes)
                 {
@@ -99,6 +122,8 @@ FUWStageResult UUWStage2RichVision::Run(FUWTagProfile& InOutProfile, const FUWSt
         }
     }
 
+    // Any reply arriving from here on must not touch this frame.
+    *bFrameAlive = false;
     return Result;
 }
 

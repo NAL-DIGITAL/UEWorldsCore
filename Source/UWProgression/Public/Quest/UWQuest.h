@@ -145,6 +145,27 @@ public:
 
 	// ========== Functions ==========
 
+	/**
+	 * Resolve a quest asset by its QuestID field.
+	 *
+	 * This is the one place in the plugin that answers "which quest is called
+	 * X?". Everything that dispatches quests by name — the job system, the AI
+	 * Editor agent commands, save restore — goes through here rather than
+	 * growing its own scan; that is what stopped the job system from silently
+	 * dispatching nothing (see UWLife/docs/DUPLICATES_AND_OWNERSHIP.md §3).
+	 *
+	 * Order of resolution:
+	 *   1. Quests already in memory (covers PIE, tests, and anything a level
+	 *      has loaded), so the common case costs no disk access.
+	 *   2. The asset registry, preferring an asset whose file name matches the
+	 *      ID before loading the rest to compare their QuestID fields.
+	 *
+	 * @param InQuestID  QuestID to look for. NAME_None returns null.
+	 * @return The matching quest, or null when no asset carries that ID.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UW Quest")
+	static UUWQuest* FindByID(FName InQuestID);
+
 	/** Get primary asset ID for asset registry */
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 
