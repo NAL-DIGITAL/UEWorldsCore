@@ -7,7 +7,7 @@ UUWFlowNode_ExecutePCG::UUWFlowNode_ExecutePCG()
 {
 #if WITH_EDITOR
 	Category = TEXT("Procedural");
-	NodeStyle = EFlowNodeStyle::Custom;
+	NodeDisplayStyle = FlowNodeStyle::Custom;
 #endif
 
 	InputPins = {

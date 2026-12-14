@@ -29,6 +29,7 @@ public class UWGameplay : ModuleRules
 			"UWCharacter",         // Forward-declared AUWCharacter in mutator/save headers
 			"UWInventory",         // UWSaveHelpers.h includes UWInventoryComponent.h
 			"UWProgression",       // UWSaveHelpers.h includes UWQuestComponent.h
+			"Niagara",             // AUWCampfire exposes UNiagaraComponent in public header
 		});
 
 		// ── Private dependencies ─────────────────────────────────────
@@ -74,10 +75,6 @@ public class UWGameplay : ModuleRules
 
 			// Experience system (UWGameModeBase.cpp LoadExperience)
 			"ModularGameplayExperiences",
-
-			// Particles — only forward-declared in public header (TSoftObjectPtr<UNiagaraSystem>),
-			// actual NiagaraComponent spawning is in FeedbackSubsystem.cpp
-			"Niagara",
 		});
 
 		// NOTE: The following modules were previously listed but have NO actual

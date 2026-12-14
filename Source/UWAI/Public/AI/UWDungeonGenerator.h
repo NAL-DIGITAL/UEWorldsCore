@@ -54,7 +54,7 @@ public:
 
 protected:
 	// -- ADungeonGenerator overrides --
-	virtual URoomData* ChooseFirstRoomData_Implementation() override;
+	virtual URoomData* ChooseFirstRoomData_Implementation(FRoomTransform& Transform) override;
 	virtual URoomData* ChooseNextRoomData_Implementation(const URoomData* CurrentRoom,
 		const TScriptInterface<IReadOnlyRoom>& CurrentRoomInstance,
 		const FDoorDef& DoorData, int& DoorIndex) override;

@@ -7,7 +7,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/PointLightComponent.h"
-#include "Particles/ParticleSystemComponent.h"
+#include "NiagaraComponent.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/Pawn.h"
 #include "TimerManager.h"
@@ -39,7 +39,7 @@ AUWCampfire::AUWCampfire()
 	LightComponent->SetLightColor(FLinearColor(1.0f, 0.6f, 0.2f));
 	LightComponent->SetAttenuationRadius(600.0f);
 
-	FireParticle = CreateDefaultSubobject<UParticleSystemComponent>(TEXT("FireParticle"));
+	FireParticle = CreateDefaultSubobject<UNiagaraComponent>(TEXT("FireParticle"));
 	FireParticle->SetupAttachment(SceneRoot);
 	FireParticle->SetRelativeLocation(FVector(0.0f, 0.0f, 10.0f));
 	FireParticle->bAutoActivate = false;

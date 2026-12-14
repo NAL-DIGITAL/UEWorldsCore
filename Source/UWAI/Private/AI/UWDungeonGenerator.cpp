@@ -37,7 +37,7 @@ void AUWDungeonGenerator::OnPreGeneration_Implementation()
 // ChooseFirstRoomData: pick a room at Progress=0 (beginning, low intensity)
 // ---------------------------------------------------------------------------
 
-URoomData* AUWDungeonGenerator::ChooseFirstRoomData_Implementation()
+URoomData* AUWDungeonGenerator::ChooseFirstRoomData_Implementation(FRoomTransform& Transform)
 {
 	URoomData* Room = SelectRoom(0.0f);
 	if (Room)

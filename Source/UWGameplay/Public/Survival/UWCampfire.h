@@ -10,7 +10,7 @@
 class UStaticMeshComponent;
 class USphereComponent;
 class UPointLightComponent;
-class UParticleSystemComponent;
+class UNiagaraComponent;
 class USceneComponent;
 
 /**
@@ -59,7 +59,7 @@ public:
 	TObjectPtr<UPointLightComponent> LightComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW|Campfire")
-	TObjectPtr<UParticleSystemComponent> FireParticle;
+	TObjectPtr<UNiagaraComponent> FireParticle;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UW|Campfire")
 	TObjectPtr<USphereComponent> CookingCollision;

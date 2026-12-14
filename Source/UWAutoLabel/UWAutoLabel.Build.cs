@@ -26,8 +26,7 @@ public class UWAutoLabel : ModuleRules
             "JsonUtilities",
             "ImageWrapper",
             "RenderCore",
-            "RHI",
-            "UWVisionTagger"
+            "RHI"
         });
     }
 }

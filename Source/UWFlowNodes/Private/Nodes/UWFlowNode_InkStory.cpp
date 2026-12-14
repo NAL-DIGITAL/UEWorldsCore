@@ -9,7 +9,7 @@ UUWFlowNode_InkStory::UUWFlowNode_InkStory()
 {
 #if WITH_EDITOR
 	Category = TEXT("Narrative");
-	NodeStyle = EFlowNodeStyle::Custom;
+	NodeDisplayStyle = FlowNodeStyle::Custom;
 #endif
 
 	InputPins = {

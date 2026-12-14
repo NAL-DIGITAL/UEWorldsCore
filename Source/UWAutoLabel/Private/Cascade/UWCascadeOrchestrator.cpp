@@ -5,10 +5,19 @@
 #include "Capture/UWCaptureCache.h"
 #include "TagProfile/UWTagProfileStore.h"
 #include "UWAutoLabel.h"
-#include "UWMeshCapture.h"
+#include "Stages/UWVisionLocalAdapter.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Features/IModularFeatures.h"
+#include "UWAutoLabelSettings.h"
+#include "Stages/UWStage0ZeroCost.h"
+#include "Stages/UWStage1WholeMeshVision.h"
+#include "Stages/UWStage2RichVision.h"
+#include "Stages/UWStage3PartLevel.h"
+#include "Stages/UWStage5BehaviorInference.h"
+#include "Stages/UWStage6Validation.h"
+#include "TagProfile/UWAxisDefinitions.h"
 
 void UUWCascadeOrchestrator::RegisterStage(TScriptInterface<IUWStageRunner> Runner)
 {
@@ -83,23 +92,18 @@ FUWCascadeRunResult UUWCascadeOrchestrator::RunCascade(FUWTagProfile& InOutProfi
                 Context.Captures->Get(InOutProfile.ContentHash) != nullptr;
             if (!bAlreadyCached)
             {
-                UUWMeshCapture* Cap = NewObject<UUWMeshCapture>();
-                Cap->CaptureResolution = 224;
-                Cap->LightingMode = EUWCaptureLighting::ThreePoint;
-                const FUWMeshCaptureResult Res = Cap->CaptureMesh(World, Mesh);
-                TArray<FUWCachedView> Views;
-                Views.Reserve(Res.Views.Num());
-                for (const FUWMeshCaptureView& V : Res.Views)
+                const FName FeatureName = IUWLocalVisionClassifierFeature::GetModularFeatureName();
+                IModularFeatures& Features = IModularFeatures::Get();
+                if (Features.IsModularFeatureAvailable(FeatureName))
                 {
-                    FUWCachedView C;
-                    C.Azimuth = V.Azimuth;
-                    C.Elevation = V.Elevation;
-                    C.Width = V.Width;
-                    C.Height = V.Height;
-                    C.RgbaPixels = V.Pixels;
-                    Views.Add(MoveTemp(C));
+                    const IUWLocalVisionClassifierFeature& LocalVision =
+                        Features.GetModularFeature<IUWLocalVisionClassifierFeature>(FeatureName);
+                    TArray<FUWCachedView> Views;
+                    if (LocalVision.CaptureMeshViews(World, Mesh, Views))
+                    {
+                        Context.Captures->Put(InOutProfile.ContentHash, MoveTemp(Views));
+                    }
                 }
-                Context.Captures->Put(InOutProfile.ContentHash, MoveTemp(Views));
             }
         }
     }
@@ -134,4 +138,25 @@ FUWCascadeRunResult UUWCascadeOrchestrator::RunCascade(FUWTagProfile& InOutProfi
     }
 
     return RunResult;
+}
+
+void UUWCascadeOrchestrator::RegisterDefaultStages()
+{
+    ResetStages();
+
+    RegisterStage(NewObject<UUWStage0ZeroCost>(this));
+    RegisterStageRequiringAxis(NewObject<UUWStage1WholeMeshVision>(this), UWAutoLabelAxes::Taxonomy);
+
+    const UUWAutoLabelSettings* Settings = GetDefault<UUWAutoLabelSettings>();
+    if (Settings && Settings->bEnableStage2)
+    {
+        RegisterStageRequiringAxis(NewObject<UUWStage2RichVision>(this), UWAutoLabelAxes::Function);
+    }
+    if (Settings && Settings->bEnableStage3)
+    {
+        RegisterStageRequiringAxis(NewObject<UUWStage3PartLevel>(this), UWAutoLabelAxes::Affordance);
+    }
+
+    RegisterStage(NewObject<UUWStage5BehaviorInference>(this));
+    RegisterStage(NewObject<UUWStage6Validation>(this));
 }

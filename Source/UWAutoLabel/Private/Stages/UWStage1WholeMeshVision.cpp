@@ -8,11 +8,10 @@
 #include "Stages/UWVisionLocalAdapter.h"
 #include "TagProfile/UWAxisDefinitions.h"
 #include "UWAutoLabelSettings.h"
-#include "UWVisionTaggerSubsystem.h"
 #include "Engine/Engine.h"
-#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Features/IModularFeatures.h"
 #include "Misc/Base64.h"
 
 FUWStageResult UUWStage1WholeMeshVision::Run(FUWTagProfile& InOutProfile, const FUWStageContext& Context)
@@ -29,22 +28,23 @@ FUWStageResult UUWStage1WholeMeshVision::Run(FUWTagProfile& InOutProfile, const 
             FUWStageResult R; R.Status = EUWStageStatus::Skipped;
             R.Detail = TEXT("Local CLIP needs Mesh+World"); return R;
         }
-        UGameInstance* GI = World->GetGameInstance();
-        UUWVisionTaggerSubsystem* Sub = GI ? GI->GetSubsystem<UUWVisionTaggerSubsystem>() : nullptr;
-        if (!Sub)
+        const FName FeatureName = IUWLocalVisionClassifierFeature::GetModularFeatureName();
+        IModularFeatures& Features = IModularFeatures::Get();
+        if (!Features.IsModularFeatureAvailable(FeatureName))
         {
             FUWStageResult R; R.Status = EUWStageStatus::Skipped;
             R.Detail = TEXT("Vision tagger subsystem missing"); return R;
         }
 
-        // UUWVisionTaggerSubsystem::ClassifyMesh is synchronous and returns
-        // FUWMeshTagResult { TopLabel, TopScore, FullResult.ModelName }.
-        const FUWMeshTagResult Tagged = Sub->ClassifyMesh(World, Mesh);
+        const IUWLocalVisionClassifierFeature& LocalClassifier =
+            Features.GetModularFeature<IUWLocalVisionClassifierFeature>(FeatureName);
 
         FUWVisionLocalResult Mapped;
-        Mapped.Label = Tagged.TopLabel;
-        Mapped.Score = Tagged.TopScore;
-        Mapped.ModelVersion = Tagged.FullResult.ModelName;
+        if (!LocalClassifier.ClassifyMesh(World, Mesh, Mapped))
+        {
+            FUWStageResult R; R.Status = EUWStageStatus::Skipped;
+            R.Detail = TEXT("Vision tagger subsystem missing"); return R;
+        }
 
         const bool bApplied = FUWVisionLocalAdapter::ApplyToProfile(Mapped, InOutProfile);
         if (bApplied && !Mapped.ModelVersion.IsEmpty())

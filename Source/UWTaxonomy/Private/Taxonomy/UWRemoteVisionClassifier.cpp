@@ -487,7 +487,7 @@ FString UUWRemoteVisionClassifier::LoadAndEncodeImageFile(const FString& FilePat
 	UE_LOG(LogVisionClassifier, Log,
 		TEXT("Compressed %s: PNG %lld bytes → JPEG %lld bytes (q%d)"),
 		*FPaths::GetCleanFilename(FilePath),
-		FileData.Num(), JpegData.Num(), Settings.JPEGQuality);
+		static_cast<int64>(FileData.Num()), static_cast<int64>(JpegData.Num()), Settings.JPEGQuality);
 
 	return FBase64::Encode(JpegData.GetData(), JpegData.Num());
 }
