@@ -5,7 +5,7 @@
 [![Unreal Engine](https://img.shields.io/badge/Unreal_Engine-5.9-0E1128?logo=unrealengine)](https://www.unrealengine.com/)
 [![Version](https://img.shields.io/badge/version-0.5.0--ue5.9-blue)](https://github.com/NAL-DIGITAL/UEWorldsCore/releases)
 [![Modules](https://img.shields.io/badge/modules-27_(25_runtime_+_MCP_+_tests)-informational)](#architecture--modules)
-[![Tests](https://img.shields.io/badge/headless_tests-1,597%2F1,597_passing-brightgreen)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/headless_tests-1,597%2F1,597_passing-brightgreen)](Docs/TESTING.md)
 [![Shipping](https://img.shields.io/badge/Win64_Shipping-verified-brightgreen)](#building--testing)
 [![License](https://img.shields.io/badge/license-Apache_2.0_+_Commons_Clause-orange)](LICENSE)
 
@@ -17,13 +17,13 @@
 
 | Capability | What You Get Out of the Box |
 |---|---|
-| **Worlds-as-Text (`*.uworld.json`)** | Human-readable, Git-diffable, LLM-native world documents (`SchemaVersion = 2`) with stable logical aliases (`uw:door`, `uw:switch`, …), nested `documentRef` composition with cycle protection, and a **World Style Bible** for style-locked AI generation. See [WORLD_TEXT.md](docs/WORLD_TEXT.md). |
+| **Worlds-as-Text (`*.uworld.json`)** | Human-readable, Git-diffable, LLM-native world documents (`SchemaVersion = 2`) with stable logical aliases (`uw:door`, `uw:switch`, …), nested `documentRef` composition with cycle protection, and a **World Style Bible** for style-locked AI generation. See [WORLD_TEXT.md](Docs/WORLD_TEXT.md). |
 | **Native UE 5.9 MCP Toolset** | `UWCreatorToolset` (`UToolsetDefinition`, auto-registered via `UToolsetRegistry`) exposes `ListWorldDocuments`, `ValidateWorldDocument`, `ResolvePrimitiveAlias`, `ListPrimitiveAliases`, `QueryTaxonomyTags`, `InspectEditorWorldSignals`, and `ExportEditorWorldToJson` directly over UE 5.9's built-in `ModelContextProtocol` (`http://127.0.0.1:8000/mcp`). |
-| **Hardened Lua Sandbox (`uw.*`)** | `UUWLuaState` (34+ `uw.*` functions + extensible plugin registry `IUWLuaExtension`) with preemptive bytecode instruction quotas (`LUA_MASKCOUNT`), memory caps, spawn rate-limiting, reflection allowlists, and deterministic replay PRNG (`uw.seed` / `uw.random`). See [LUA_API.md](docs/LUA_API.md). |
-| **3-Axis Tag Ontology (~2,933 tags)** | Every object is classified along **Taxonomy** (what it IS), **Property** (what it HAS), and **Affordance** (what it CAN DO). See [TAG_TAXONOMY.md](docs/TAG_TAXONOMY.md) and [TAG_TAXONOMY_COMPACT.md](docs/TAG_TAXONOMY_COMPACT.md). |
-| **32 Composable Primitives + Signal Bus** | Doors, switches, platforms, pressure plates, logic gates, counters, timers, spawners, destructibles, breachable walls, teleporters, water, campfires (Niagara) wired by `FUWSignalPayload` with max depth + per-chain dispatch budget (`1000`). See [PRIMITIVES.md](docs/PRIMITIVES.md). |
-| **Multiplayer & UE 5.9 Iris Ready** | PushModel dirty-marking + `GetLifetimeReplicatedProps` across primitives, characters, inventory, and game modes, plus a ready-to-use UE 5.9 Iris `FieldOfViewNetObjectPrioritizer` config. See [IRIS_REPLICATION.md](docs/IRIS_REPLICATION.md). |
-| **Battle-Tested Engineering** | Verified on UE 5.9.0 (`BuildSettingsVersion.V8`, `Unreal5_9` include order, Win64 Editor + monolithic Win64 Shipping) with **1,597 passing headless automation tests** and zero UBT circular dependencies. See [TESTING.md](docs/TESTING.md) and [PERFORMANCE.md](docs/PERFORMANCE.md). |
+| **Hardened Lua Sandbox (`uw.*`)** | `UUWLuaState` (34+ `uw.*` functions + extensible plugin registry `IUWLuaExtension`) with preemptive bytecode instruction quotas (`LUA_MASKCOUNT`), memory caps, spawn rate-limiting, reflection allowlists, and deterministic replay PRNG (`uw.seed` / `uw.random`). See [LUA_API.md](Docs/LUA_API.md). |
+| **3-Axis Tag Ontology (~2,933 tags)** | Every object is classified along **Taxonomy** (what it IS), **Property** (what it HAS), and **Affordance** (what it CAN DO). See [TAG_TAXONOMY.md](Docs/TAG_TAXONOMY.md) and [TAG_TAXONOMY_COMPACT.md](Docs/TAG_TAXONOMY_COMPACT.md). |
+| **32 Composable Primitives + Signal Bus** | Doors, switches, platforms, pressure plates, logic gates, counters, timers, spawners, destructibles, breachable walls, teleporters, water, campfires (Niagara) wired by `FUWSignalPayload` with max depth + per-chain dispatch budget (`1000`). See [PRIMITIVES.md](Docs/PRIMITIVES.md). |
+| **Multiplayer & UE 5.9 Iris Ready** | PushModel dirty-marking + `GetLifetimeReplicatedProps` across primitives, characters, inventory, and game modes, plus a ready-to-use UE 5.9 Iris `FieldOfViewNetObjectPrioritizer` config. See [IRIS_REPLICATION.md](Docs/IRIS_REPLICATION.md). |
+| **Battle-Tested Engineering** | Verified on UE 5.9.0 (`BuildSettingsVersion.V8`, `Unreal5_9` include order, Win64 Editor + monolithic Win64 Shipping) with **1,597 passing headless automation tests** and zero UBT circular dependencies. See [TESTING.md](Docs/TESTING.md) and [PERFORMANCE.md](Docs/PERFORMANCE.md). |
 
 ---
 
@@ -57,16 +57,16 @@ Pair `UEWorldsCore` with our sibling open-source plugins and **UE 5.9-compatible
 
 | Guide | Description |
 |---|---|
-| [docs/WORLD_TEXT.md](docs/WORLD_TEXT.md) | `*.uworld.json` format, `documentRef` nesting, overrides, logical `uw:*` aliases |
-| [docs/TAG_TAXONOMY.md](docs/TAG_TAXONOMY.md) | Canonical 3-axis tag ontology (~2,933 `UW.*` tags) |
-| [docs/TAG_TAXONOMY_COMPACT.md](docs/TAG_TAXONOMY_COMPACT.md) | Token-efficient taxonomy reference for LLM / MCP context injection |
-| [docs/LUA_API.md](docs/LUA_API.md) | Complete `uw.*` Lua scripting reference & sandbox security model |
-| [docs/PRIMITIVES.md](docs/PRIMITIVES.md) | Reference for all 32 built-in interactive primitives & signal routing |
-| [docs/IRIS_REPLICATION.md](docs/IRIS_REPLICATION.md) | UE 5.9 Iris + `FieldOfViewNetObjectPrioritizer` multiplayer setup |
-| [docs/DESTRUCTION.md](docs/DESTRUCTION.md) | Breachable walls & structural collapse systems |
-| [docs/GENRE_MODULES.md](docs/GENRE_MODULES.md) | Built-in genre systems (RTS formations, BTPP, Match-3, Auto-Battler, Time Rewind, Tech Tree, etc.) |
-| [docs/TESTING.md](docs/TESTING.md) | Running & writing headless UE 5.9 automation tests |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Measured optimizations & profiling methodology |
+| [Docs/WORLD_TEXT.md](Docs/WORLD_TEXT.md) | `*.uworld.json` format, `documentRef` nesting, overrides, logical `uw:*` aliases |
+| [Docs/TAG_TAXONOMY.md](Docs/TAG_TAXONOMY.md) | Canonical 3-axis tag ontology (~2,933 `UW.*` tags) |
+| [Docs/TAG_TAXONOMY_COMPACT.md](Docs/TAG_TAXONOMY_COMPACT.md) | Token-efficient taxonomy reference for LLM / MCP context injection |
+| [Docs/LUA_API.md](Docs/LUA_API.md) | Complete `uw.*` Lua scripting reference & sandbox security model |
+| [Docs/PRIMITIVES.md](Docs/PRIMITIVES.md) | Reference for all 32 built-in interactive primitives & signal routing |
+| [Docs/IRIS_REPLICATION.md](Docs/IRIS_REPLICATION.md) | UE 5.9 Iris + `FieldOfViewNetObjectPrioritizer` multiplayer setup |
+| [Docs/DESTRUCTION.md](Docs/DESTRUCTION.md) | Breachable walls & structural collapse systems |
+| [Docs/GENRE_MODULES.md](Docs/GENRE_MODULES.md) | Built-in genre systems (RTS formations, BTPP, Match-3, Auto-Battler, Time Rewind, Tech Tree, etc.) |
+| [Docs/TESTING.md](Docs/TESTING.md) | Running & writing headless UE 5.9 automation tests |
+| [Docs/PERFORMANCE.md](Docs/PERFORMANCE.md) | Measured optimizations & profiling methodology |
 
 ---
 
