@@ -163,6 +163,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "GeometryScripting",
+			"Enabled": true
+		},
+		{
 			"Name": "ALS",
 			"Enabled": true
 		},

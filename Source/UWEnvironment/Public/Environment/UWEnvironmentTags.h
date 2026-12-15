@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "Core/UWSimulationTags.h"
 #include "NativeGameplayTags.h"
 
 /**
@@ -26,16 +27,9 @@ namespace UWTags
 	extern UWENVIRONMENT_API FNativeGameplayTag Weather_Wind;
 
 	// ========== Biome Types ==========
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Forest;
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Desert;
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Tundra;
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Swamp;
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Mountain;
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Ocean;
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Cave;
+	// Core biomes (Forest, Desert, Tundra, Swamp, Mountain, Ocean, Cave, Grassland, Urban)
+	// are declared in Core/UWSimulationTags.h (UEWorldsCore) to avoid monolithic ODR collisions.
 	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Volcanic;
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Grassland;
-	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Urban;
 	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Dungeon;
 	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Ruins;
 	extern UWENVIRONMENT_API FNativeGameplayTag Biome_Jungle;

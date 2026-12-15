@@ -19,17 +19,8 @@ namespace UWTags
 	UE_DEFINE_GAMEPLAY_TAG(Weather_Hail, "UW.Weather.Hail");
 	UE_DEFINE_GAMEPLAY_TAG(Weather_Wind, "UW.Weather.Wind");
 
-	// Biome Types
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Forest, "UW.Biome.Forest");
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Desert, "UW.Biome.Desert");
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Tundra, "UW.Biome.Tundra");
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Swamp, "UW.Biome.Swamp");
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Mountain, "UW.Biome.Mountain");
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Ocean, "UW.Biome.Ocean");
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Cave, "UW.Biome.Cave");
+	// Biome Types (core 9 biomes are defined in UEWorldsCore/Private/Core/UWSimulationTags.cpp)
 	UE_DEFINE_GAMEPLAY_TAG(Biome_Volcanic, "UW.Biome.Volcanic");
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Grassland, "UW.Biome.Grassland");
-	UE_DEFINE_GAMEPLAY_TAG(Biome_Urban, "UW.Biome.Urban");
 	UE_DEFINE_GAMEPLAY_TAG(Biome_Dungeon, "UW.Biome.Dungeon");
 	UE_DEFINE_GAMEPLAY_TAG(Biome_Ruins, "UW.Biome.Ruins");
 	UE_DEFINE_GAMEPLAY_TAG(Biome_Jungle, "UW.Biome.Jungle");
