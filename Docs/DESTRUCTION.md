@@ -1,6 +1,6 @@
 # Destruction Architecture
 
-> Destructible levels in NALWorlds (UE 5.8). How walls get walkable holes, how buildings
+> Destructible levels in NALWorlds (UE 5.9). How walls get walkable holes, how buildings
 > collapse, the taxonomy that classifies it, and the networking model that ties it together.
 
 **Audience:** engineers, other agents, and designers wiring destruction into worlds.

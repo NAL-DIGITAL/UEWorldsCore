@@ -60,7 +60,7 @@ Canonical affordance tags (verified in `UWInteractionTags.cpp`):
 
 - `bEnableStage2`, `bEnableStage3` — per-stage feature flags
 - `bEnableShareCache`, `ShareCacheUrl` — opt-in worlds-service tier
-- `bPreferLocalCLIP` — Stage 1 path selector (local SigLIP via `UUWVisionTaggerSubsystem` vs remote `/v1/label/whole-mesh`)
+- `bPreferLocalCLIP` — Stage 1 path selector (optional local vision provider registered via `IModularFeatures` under `IUWLocalVisionClassifierFeature::GetModularFeatureName()`, implemented by the separate `UWVisionTagger` plugin with zero compile dependency from `UWAutoLabel`, vs remote `/v1/label/whole-mesh`)
 
 ## Console commands
 

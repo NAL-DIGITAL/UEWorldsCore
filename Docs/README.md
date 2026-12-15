@@ -1,26 +1,26 @@
 # UEWorldsCore Plugin
 
-Tag-based game mechanics plugin for Unreal Engine 5.8. Universal world simulator foundation with composable, reusable primitives, signal routing, and 11 game modes.
+Tag-based game mechanics plugin for Unreal Engine 5.9. Universal world simulator foundation with composable, reusable primitives, signal routing, Worlds-as-Text (`*.uworld.json`), native UE 5.9 MCP tooling, and 11 game modes.
 
 ## Overview
 
 UEWorldsCore is the foundation of the NALWorlds ecosystem. It provides:
 
 - **32 Primitives** — modular building blocks (switches, doors, platforms, spawners, logic gates, etc.)
-- **Signal System** — event routing between primitives with max depth 64
-- **15 Runtime Modules** — character, combat, inventory, progression, AI, gameplay modes, UI
-- **GameplayTag Classification** — 2,933+ tags for taxonomy and state tracking
-- **HTTP API** — editor control via localhost:8090 (PIE only)
-- **Lua Scripting** — 35+ uw.* functions for world manipulation and queries
-- **Save System** — serialization to/from JSON (FUWWorldDocument format)
-- **Multiplayer Ready** — replicated properties, network optimization components
-- **11 Game Modes** — Deathmatch, CTF, KotH, Elimination, Race, BattleRoyale, Survival, TowerDefense, Sports, Creator, + variants
+- **Signal System** — event routing between primitives with max depth 64 and per-chain dispatch budget (`1000`)
+- **27 C++ Modules** — 25 runtime modules (character, combat, inventory, progression, AI, gameplay modes, UI, avatar, auto-label, emergent simulation) + `UWCreatorToolset` (Editor-only native UE 5.9 MCP) + `UWTests` (DeveloperTool)
+- **GameplayTag Classification** — 2,933+ 3-axis tags (`TAG_TAXONOMY.md`, `TAG_TAXONOMY_COMPACT.md`)
+- **HTTP API & Native UE 5.9 MCP** — PIE HTTP API on `localhost:8090` + Editor-time `UWCreatorToolset` on UE 5.9 Native MCP (`http://127.0.0.1:8000/mcp`)
+- **Hardened Lua Scripting** — 34+ `uw.*` functions with preemptive bytecode instruction quotas (`LUA_MASKCOUNT`), memory cap, spawn rate-limiting, and deterministic `uw.seed`/`uw.random` PRNG
+- **Worlds-as-Text & Save System** — `FUWWorldDocument` (`*.uworld.json`, `SchemaVersion = 2`, logical `uw:*` aliases, `FUWWorldStyleBible`, compressed `.uwld` binary)
+- **Multiplayer & UE 5.9 Iris Ready** — PushModel dirty-marking + `GetLifetimeReplicatedProps` + ready-to-use Iris `FieldOfViewNetObjectPrioritizer` config (`IRIS_REPLICATION.md`)
+- **11 Game Modes** — Deathmatch, CTF, KotH, Elimination, Race, BattleRoyale, Survival, TowerDefense, Sports, Creator, Horror
 
 ## Quick Start
 
 ### 1. Enable the Plugin
 
-In your UE 5.8 project:
+In your UE 5.9 project:
 1. Copy `UEWorldsCore/` folder to `YourProject/Plugins/NAL/`
 2. Edit `YourProject.uproject`, add:
    ```json
@@ -118,6 +118,15 @@ ML-powered motion capture via NNE (Neural Network Engine). Auto-selects montages
 - **Branch** — conditional flow
 - **AddScore** — modify player/team score
 - **ApplyEffect** — apply status effect (stun, slow, heal)
+
+### Additional Runtime, Editor & Test Modules (12 modules)
+
+- **UWAutoLabel** — 6-stage asset auto-labelling cascade (heuristic affordance probes, PBR sampler, DBSCAN scene analyzer, share-cache tier, decoupled local vision via `IUWLocalVisionClassifierFeature` `IModularFeature`)
+- **UWAvatar / UWAvatarUI** — VRM avatar profile, customization data, and CommonUI editor widgets
+- **UWSimulation / UWMaterial / UWBio / UWPsych / UWEcoSim / UWMacroEconomy** — universal emergent simulation suite (director/scheduler, material phase transitions, physiology, OCEAN/Plutchik/OCC psychology, Lotka-Volterra chunk ecology, Vic3-style macro market)
+- **UWSimHarness** — headless deterministic simulation harness with machine-parseable `DIAG` output
+- **UWCreatorToolset** *(Editor-only, UE 5.9 Native MCP)* — `UToolsetDefinition` exposing `ListWorldDocuments`, `ValidateWorldDocument`, `ResolvePrimitiveAlias`, `ListPrimitiveAliases`, `QueryTaxonomyTags`, `InspectEditorWorldSignals`, `ExportEditorWorldToJson` over `ModelContextProtocol` (`:8000/mcp`)
+- **UWTests** *(DeveloperTool)* — headless automation test suite linking all 25 runtime modules (+ `UWCreatorToolset` in Editor) with cross-platform RFC 6234 SHA-256 verification
 - **Counter** — increment/decrement counter
 - **Delay** — wait N seconds
 - **EndMatch** — finish match
@@ -342,7 +351,7 @@ Free-for-all elimination. Last player standing wins. Configure via:
 - `TimeLimit` — match duration in seconds
 - `SpawnPoints` — array of player spawn locations
 
-Class: `/Script/UEWorldsGameplay.UWDeathmatchGameMode`
+Class: `/Script/UWGameplay.UWDeathmatchGameMode`
 
 ### Capture The Flag (CTF)
 
@@ -351,7 +360,7 @@ Two teams, capture enemy flag and return to base. Requires:
 - `2× FlagSpawn` volumes (flag spawn locations)
 - Team-based scoring
 
-Class: `/Script/UEWorldsGameplay.UWCaptureTheFlagGameMode`
+Class: `/Script/UWGameplay.UWCaptureTheFlagGameMode`
 
 ### King of the Hill (KotH)
 
@@ -360,7 +369,7 @@ Control the hill zone longest. Requires:
 - Configure `ScoreLimitToWin` (default 250 points)
 - Configure `PointsPerSecond` (default 1 per team per second controlling)
 
-Class: `/Script/UEWorldsGameplay.UWKingOfTheHillGameMode`
+Class: `/Script/UWGameplay.UWKingOfTheHillGameMode`
 
 ### Elimination
 
@@ -369,7 +378,7 @@ Team vs. team, elimination-style. Each player has N lives. Last team standing wi
 - Configure `RoundsToWin` (e.g., 5 rounds)
 - Configure `LivesPerRound` (e.g., 3 lives)
 
-Class: `/Script/UEWorldsGameplay.UWEliminationGameMode`
+Class: `/Script/UWGameplay.UWEliminationGameMode`
 
 ### Race
 
@@ -378,7 +387,7 @@ Lap-based racing. Collect checkpoints in order, finish fastest. Requires:
 - `UWGoalVolume` (finish line)
 - Configure `LapCount` and `CountdownTime`
 
-Class: `/Script/UEWorldsGameplay.UWRaceGameMode`
+Class: `/Script/UWGameplay.UWRaceGameMode`
 
 ### Battle Royale
 
@@ -387,7 +396,7 @@ Last survivor wins. Map shrinks over time, dealing damage outside safe zone. Req
 - Spawn points around map perimeter
 - Configure `ShrinkInterval` and `DamageOutside`
 
-Class: `/Script/UEWorldsGameplay.UWBattleRoyaleGameMode`
+Class: `/Script/UWGameplay.UWBattleRoyaleGameMode`
 
 ### Survival
 
@@ -396,7 +405,7 @@ Waves of enemies. Survive as long as possible. Requires:
 - Configure `WaveCount` and `Difficulty` scaling
 - Optional turret placement zones
 
-Class: `/Script/UEWorldsGameplay.UWSurvivalGameMode`
+Class: `/Script/UWGameplay.UWSurvivalGameMode`
 
 ### Tower Defense
 
@@ -405,7 +414,7 @@ Defend lanes from waves of enemies. Place towers, earn gold, level up. Requires:
 - `UWTowerBase` primitives (tower placement spots)
 - Configure `WaveConfig` (spawn rates, enemy types)
 
-Class: `/Script/UEWorldsGameplay.UWTowerDefenseGameMode`
+Class: `/Script/UWGameplay.UWTowerDefenseGameMode`
 
 ### Sports (Soccer/Basketball)
 
@@ -414,13 +423,13 @@ Team sport with ball physics. Score by moving ball into goal zone. Requires:
 - Goal zones (team-colored)
 - Player/AI teammates
 
-Class: `/Script/UEWorldsGameplay.UWSportsGameMode`
+Class: `/Script/UWGameplay.UWSportsGameMode`
 
 ### Creator Mode
 
 Sandbox mode. No match state, no scoring. Free building and testing. Used by AI Editor.
 
-Class: `/Script/UEWorldsGameplay.UWCreatorGameMode`
+Class: `/Script/UWGameplay.UWCreatorGameMode`
 
 ## World Document Format
 
@@ -432,7 +441,7 @@ Worlds are serialized to/from JSON as `FUWWorldDocument`:
     "worldName": "My Level",
     "author": "Level Designer",
     "formatVersion": 1,
-    "gameModeClass": "/Script/UEWorldsGameplay.UWDeathmatchGameMode",
+    "gameModeClass": "/Script/UWGameplay.UWDeathmatchGameMode",
     "worldTags": ["UW.World.Indoor", "UW.Difficulty.Medium"]
   },
   "actors": [

@@ -183,12 +183,17 @@ duplicates — derived from the class and a running number, never from a GUID, b
 changes between runs turns every save into a rewrite of the whole file),
 `FUWDocumentComposer::DirectReferences()` (what a document places, without following it).
 
+## Schema Versioning (`SchemaVersion = 2`), Logical Aliases & Style Bible (UE 5.9)
+
+- **`metadata.schemaVersion`** (current: `2`, `UWWorldFormat::CURRENT_SCHEMA_VERSION`): older documents (`0`/`1`) are automatically upgraded in-place by `UUWWorldSerializer::MigrateDocument()` during `JsonToDocument()`, including legacy `/Script/UEWorldsGameplay.*` → `/Script/UWObjects.*` class-path redirects.
+- **Stable logical aliases (`uw:*`)**: authors and AI agents may write `"classPath": "uw:door"`, `"uw:switch"`, `"uw:campfire"`, etc. (23 built-in aliases) instead of brittle C++ module paths. `UUWWorldSerializer::ResolveClassPath()` resolves them transparently at spawn time, and `GetLogicalAliasForClassPath()` / `GetAllLogicalAliases()` provide reverse lookup and full discovery.
+- **World Style Bible (`metadata.styleBible`)**: optional `FUWWorldStyleBible` block (`theme`, `lightingPreset`, `paletteKeywords`, `preferredMaterialTags`, `allowedAssetPacks`, `forbiddenTags`, `guidanceNotes`) injected automatically into LLM prompts by `UUWLuaContextProvider::CollectStyleBible()` to keep AI-authored worlds visually coherent.
+- **Native UE 5.9 MCP Toolset (`UWCreatorToolset`)**: Editor builds automatically expose `ListWorldDocuments`, `ValidateWorldDocument`, `ResolvePrimitiveAlias`, `ListPrimitiveAliases`, `QueryTaxonomyTags`, `InspectEditorWorldSignals`, and `ExportEditorWorldToJson` over UE 5.9 `ModelContextProtocol` (`http://127.0.0.1:8000/mcp`).
+
 ## Not done yet
 
 - **No commandlet builds a `.umap` from these files.** The documents compose into a
   `FUWWorldDocument`; spawning that into a saved level is the existing `UUWCreatorSubsystem` path and
   has not been wired to a headless `-run=` yet.
-- **Nothing writes these files from the editor.** Round-tripping a level you built by hand into text
-  needs a save path that walks the world; today the text is authored, or produced by code.
-- **`Content/Worlds` is not cooked.** Loose `.json` under `Content` is ignored by the cooker, so a
-  packaged build does not carry them. They are an authoring format today, not a shipping one.
+- **`Content/Worlds` is not cooked.** Loose `.json` under `Content` is ignored by the cooker; runtime/UGC
+  worlds are loaded dynamically from text or `.uwld` buffers rather than cooked `.umap` packages.

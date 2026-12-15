@@ -375,13 +375,13 @@ end
 Set the game mode (takes effect on next map load).
 
 **Parameters:**
-- `mode_class` (string) — Full mode class path, e.g. `/Script/UEWorldsGameplay.UWDeathmatchGameMode`
+- `mode_class` (string) — Full mode class path, e.g. `/Script/UWGameplay.UWDeathmatchGameMode`
 
 **Returns:** true if set, false on error
 
 **Example:**
 ```lua
-uw.set_game_mode("/Script/UEWorldsGameplay.UWCaptureTheFlagGameMode")
+uw.set_game_mode("/Script/UWGameplay.UWCaptureTheFlagGameMode")
 ```
 
 ### Context & Camera
@@ -546,9 +546,25 @@ if uw.get_player_count() < 2 then
 end
 ```
 
+#### `uw.seed(seed_int)`
+
+Seed the per-VM deterministic PRNG (`FRandomStream`) backing `uw.random()` so procedural scripts and replays produce identical results across runs.
+
+**Parameters:**
+- `seed_int` (integer) — Seed value
+
+**Example:**
+```lua
+uw.seed(424242)
+local a = uw.random(0, 100)
+uw.seed(424242)
+local b = uw.random(0, 100)
+assert(a == b)
+```
+
 #### `uw.random(min, max) → number`
 
-Generate random number between min and max (inclusive).
+Generate a deterministic floating-point random number in `[min, max]` from the VM's `FRandomStream` (seeded via `uw.seed()`).
 
 **Parameters:**
 - `min`, `max` (number) — Range
@@ -691,7 +707,12 @@ The Lua runtime is sandboxed:
 | **math** | Yes | Trigonometry, random, etc. |
 | **string** | Yes | String operations |
 | **table** | Yes | Table operations |
-| **Execution time** | 5s max | Runaway scripts killed (configure `MaxExecutionTime`) |
+| **Execution time** | 5s max | Wall-clock deadline (configure `MaxExecutionTime`) |
+| **Instruction quota** | 500,000 max | Preemptive `LUA_MASKCOUNT` hook (step 500); infinite loops abort in ~15 ms (`MaxInstructionsPerExecution`) |
+| **VM memory cap** | 16 MB max | Per-VM heap budget checked via `lua_gc(LUA_GCCOUNT)` (`MaxMemoryKB`) |
+| **Spawn rate** | 100/sec max | Rolling per-second + per-execution spawn cap + `UWClassAllowlist` (`MaxSpawnsPerSecond`) |
+| **Signal chain budget** | 1,000/chain | Max depth 64 AND max 1,000 total dispatches per root signal chain (`UWSignal::MaxDispatchesPerChain`) |
+| **Global isolation** | Resettable | `ResetGlobals()` restores stdlib and re-strips `load`/`loadstring`/`dofile`/`loadfile`/`require`/`package`/`string.dump` |
 
 ### Why Sandbox?
 
@@ -721,6 +742,8 @@ For bulk operations, prefer HTTP API `/api/batch` endpoint.
 
 ## Further Reading
 
-- **README.md** — Main plugin overview, HTTP API, game modes
-- **PRIMITIVES.md** — Properties and signal behavior for each primitive
-- TAG_TAXONOMY_COMPACT.md** — All 2,933 gameplay tags for queries and filtering
+- **[README.md](README.md)** — Main plugin overview, HTTP API, game modes
+- **[PRIMITIVES.md](PRIMITIVES.md)** — Properties and signal behavior for each primitive
+- **[TAG_TAXONOMY_COMPACT.md](TAG_TAXONOMY_COMPACT.md)** — All 2,933 gameplay tags for queries and filtering
+- **[WORLD_TEXT.md](WORLD_TEXT.md)** — `*.uworld.json` format, `uw:*` aliases, and World Style Bible
+- **[IRIS_REPLICATION.md](IRIS_REPLICATION.md)** — UE 5.9 Iris networking & view-cone prioritizer profile

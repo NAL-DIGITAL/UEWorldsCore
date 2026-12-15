@@ -1,6 +1,6 @@
 # Headless Automation Testing — Traps and Recipes
 
-> How the ~1400 automation tests in this project are run, and the engine behaviours that make a
+> How the ~1,597 automation tests in this project are run on UE 5.9, and the engine behaviours that make a
 > headless test lie to you. Every entry here is a trap that actually cost a debugging session:
 > the symptom is what you see, the cause is verified against engine source, the fix is the line
 > that makes it go away.
@@ -12,26 +12,28 @@ per-plugin `Private/Tests` folders.
 
 ## 1. Running the suite
 
-`RunUAT RunTests` does **not** exist in UE 5.8. Drive the editor directly:
+`RunUAT RunTests` does **not** exist in UE 5.8/5.9. Drive the editor directly:
 
 ```bash
-"D:/UE/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" \
+"D:/UE/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" \
   "D:/Developer/UE/NALWorlds/NALWorlds/NALWorlds.uproject" \
   -unattended -nopause -NullRHI -nosplash -nosound -stdout -FullStdOutLogOutput \
-  -ExecCmds="Automation RunTests UEWorlds+UWLife+JankYard+UWTransport+UWT.+UW.; Quit" \
+  -ExecCmds="Automation RunTests UEWorlds+UWLife+JankYard+UWTransport+UWMechanics+UWMotionCapture+UWAIEditor+UWConnect+UWVisionTagger+UWT.+UW.; Quit" \
   -TestExit="Automation Test Queue Empty" \
   -ReportExportPath="D:/Developer/UE/NALWorlds/.claude/reports/test-<tag>"
 ```
 
-- Filters combine with `+`. The project's test roots are `UEWorlds.*`, `UW.*`, `UWT.*`,
-  `UWLife.*`, `JankYard.*`, `UWTransport.*` — a single prefix misses most of the suite.
+- Filters combine with `+`. The full suite covers all 25 runtime modules of `UEWorldsCore` + `UWCreatorToolset` + sibling NAL plugins (~1,597 tests in ~2m15s on UE 5.9).
 - Results land in `<ReportExportPath>/index.json`. Read it with **`encoding='utf-8-sig'`**;
   the BOM breaks a plain `json.load`.
-- **The process never exits.** `-TestExit` prints the verdict and then the editor hangs on
-  shutdown, so always finish with `taskkill /F /IM UnrealEditor-Cmd.exe /T`. Leaked
-  `UnrealEditor-Cmd` processes hold gigabytes and the next build dies on memory.
-- Build log output is detected as binary and MSVC diagnostics arrive in a mangled codepage;
-  filter with `tr -d '\r' | grep -a`.
+- **UE 5.9 clean exit:** Unlike UE 5.8, UE 5.9 exits cleanly with `ExitCode=0` after `-TestExit`
+  (still keep a timeout + `taskkill /F /IM UnrealEditor-Cmd.exe /T` safety guard in CI scripts).
+- **Local Windows builds:** Always pass **`-NoUBA`** to `D:/UE/UE_5.9/Engine/Build/BatchFiles/Build.bat`
+  to avoid local Unreal Build Accelerator linker deadlocks.
+- **Cross-platform E2E SHA-256:** `UWBuildWorldHelpers.cpp` uses a portable RFC 6234 SHA-256
+  implementation (zero `Bcrypt.lib` / Windows-only dependency).
+- Build log output may contain MSVC diagnostics in the OS codepage; filter with `tr -d '\r' | grep -a`
+  or PowerShell `Select-String`.
 
 ---
 
